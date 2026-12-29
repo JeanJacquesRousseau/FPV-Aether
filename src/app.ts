@@ -133,6 +133,7 @@ export async function startApp(): Promise<void> {
     last = now;
     const size = resizeRenderer(renderer, canvas);
     rig.setAspect(size.aspect);
+    fitSettingsPanel();
 
     if (loop && world) {
       if (shouldAdvanceFlight(flying)) {
@@ -300,6 +301,17 @@ export async function startApp(): Promise<void> {
   function syncCameraButton(): void {
     requireElement("camera-toggle").textContent = rig.mode === "fpv" ? "Chase cam" : "FPV cam";
   }
+
+  function fitSettingsPanel(): void {
+    const panel = requireElement("settings-panel");
+    const height = `${window.innerHeight}px`;
+    panel.style.maxHeight = height;
+    panel.style.height = height;
+    panel.style.top = "0px";
+  }
+
+  window.addEventListener("resize", fitSettingsPanel);
+  fitSettingsPanel();
 }
 
 function fillSelectors(

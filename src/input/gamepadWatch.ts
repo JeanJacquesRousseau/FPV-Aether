@@ -29,8 +29,9 @@ export class GamepadWatch {
   }
 
   noteDisconnected(id: string, index?: number): void {
-    const idMatch = !this.liveId || !id || id === this.liveId;
-    const indexMatch = index === undefined || this.liveIndex < 0 || index === this.liveIndex;
+    if (!this.liveId || this.liveIndex < 0) return;
+    const idMatch = !id || id === this.liveId;
+    const indexMatch = index === undefined || index === this.liveIndex;
     if (idMatch && indexMatch) this.eventDisconnected = true;
   }
 
