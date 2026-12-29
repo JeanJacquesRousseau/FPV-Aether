@@ -403,7 +403,7 @@ describe("ENV unit", () => {
   it("ENV-U05 transition on Apply (model level)", () => {
     const c0 = configForPreset("calm", LOC["test-field"]); const c1 = configForPreset("windy", LOC["test-field"]); c1.wind.turbulenceEnabled = false; c1.wind.gust10Mps = c1.wind.speed10Mps;
     const m = new E.EnvironmentModel(c0); let prev = m.sample(0.001, pos()).windNed.x; prev = Math.hypot(m.sample(0.002, pos()).windNed.x, m.sample(0.002, pos()).windNed.y);
-    m.setConfig(c1); const s = m.sample(0.003, pos()); const jump = Math.abs(Math.hypot(s.windNed.x, s.windNed.y) - prev);
+    m.setConfig(c1, { transitionS: 3 }); const s = m.sample(0.003, pos()); const jump = Math.abs(Math.hypot(s.windNed.x, s.windNed.y) - prev);
     const app = readFileSync(join(root, "src/app.ts"), "utf8");
     R["ENV-U05"] = { singleStepJumpMps: jump, appUsesSetConfigDirectly: /applyWeather[\s\S]{0,800}envModel\.setConfig/.test(app), appHasTransition: /transition|blend|ramp/i.test(app) };
     expect(jump).toBeLessThanOrEqual(1);

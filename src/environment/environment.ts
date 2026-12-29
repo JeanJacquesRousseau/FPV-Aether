@@ -70,6 +70,10 @@ export interface EnvironmentSnapshot {
   previous: Vec3;
   velocity: Vec3;
   hasPrevious: boolean;
+  transitionFrom?: EnvironmentConfig | null;
+  transitionTo?: EnvironmentConfig | null;
+  transitionStartS?: number;
+  transitionDurationS?: number;
 }
 
 /**
@@ -93,6 +97,24 @@ export class EnvironmentModel implements EnvironmentProvider {
   private hasPrevious = false;
   private buildup = 0;
   private gust = { active: false, elapsed: 0, duration: 3, wait: 3, amplitude: 0, lateral: 0 };
+  private transitionFrom: EnvironmentConfig | null = null;
+  private transitionTo: EnvironmentConfig | null = null;
+  private transitionStartS = 0;
+  private transitionDurationS = 0;
+  private groundCacheN = Number.NaN;
+  private groundCacheE = Number.NaN;
+  private groundCacheH = 0;
+  private windCacheValid = false;
+  private windCacheX = 0;
+  private windCacheY = 0;
+  private windCacheZ = 0;
+  private readonly windCache = vec3();
+  private airCacheAlt = Number.NaN;
+  private airCacheConfig: EnvironmentConfig["atmosphere"] | null = null;
+  private heightSpeed = 0;
+  private heightSpeedH = Number.NaN;
+  private precipCacheTemp = Number.NaN;
+  private precipCacheConfig: EnvironmentConfig["precipitation"] | null = null;
 
   constructor(config: EnvironmentConfig = createCalmConfig(), readonly world: EnvironmentWorld = FLAT_ENVIRONMENT_WORLD, seed = 1) {
     this.validateWorld(world);
@@ -116,10 +138,43 @@ export class EnvironmentModel implements EnvironmentProvider {
     this.gust = { active: false, elapsed: 0, duration: 3, wait: 2 + 3 * this.gustRng.next(), amplitude: 0, lateral: 0 };
     this.hasPrevious = false;
     this.velocity.x = this.velocity.y = this.velocity.z = 0;
+    this.transitionFrom = null;
+    this.transitionTo = null;
+    this.transitionDurationS = 0;
+    this.windCacheValid = false;
   }
 
-  setConfig(config: EnvironmentConfig): void {
-    this.state.config = checkedConfig(config);
+  setConfig(config: EnvironmentConfig, options?: { transitionS?: number }): void {
+    const next = checkedConfig(config);
+    const transitionS = options?.transitionS ?? 0;
+    if (!(transitionS > 0)) {
+      this.state.config = next;
+      this.transitionFrom = null;
+      this.transitionTo = null;
+      this.transitionDurationS = 0;
+      this.windCacheValid = false;
+      return;
+    }
+    this.applyTransition();
+    this.transitionFrom = structuredClone(this.state.config);
+    this.transitionTo = next;
+    this.transitionStartS = this.state.timeS;
+    this.transitionDurationS = transitionS;
+    this.windCacheValid = false;
+    this.applyTransition();
+  }
+
+  private applyTransition(): void {
+    if (!this.transitionFrom || !this.transitionTo || this.transitionDurationS <= 0) return;
+    const progress = clamp((this.state.timeS - this.transitionStartS) / this.transitionDurationS, 0, 1);
+    if (progress >= 1) {
+      this.state.config = this.transitionTo;
+      this.transitionFrom = null;
+      this.transitionTo = null;
+      this.transitionDurationS = 0;
+      return;
+    }
+    this.state.config = blendConfig(this.transitionFrom, this.transitionTo, progress);
   }
 
   private validateWorld(world: EnvironmentWorld): void {
@@ -132,21 +187,32 @@ export class EnvironmentModel implements EnvironmentProvider {
   /** Replace the map provider. Reset the flight after changing maps. */
   setWorld(world: EnvironmentWorld): void {
     this.validateWorld(world);
-    this.shelter.world = world;
+    this.shelter.setWorld(world);
+    this.windCacheValid = false;
+  }
+
+  private groundAt(north: number, east: number): number {
+    if (north === this.groundCacheN && east === this.groundCacheE) return this.groundCacheH;
+    this.groundCacheN = north;
+    this.groundCacheE = east;
+    this.groundCacheH = groundElevation(this.shelter.world, north, east);
+    return this.groundCacheH;
   }
 
   private agl(p: ReadonlyVec3): number {
     const w = this.shelter.world;
-    return Math.max(0, w.origin.elevationM - p.z - groundElevation(w, p.x, p.y));
+    return Math.max(0, w.origin.elevationM - p.z - this.groundAt(p.x, p.y));
   }
 
   sampleMeanWind(p: ReadonlyVec3, out: Vec3): Vec3 {
     const w = this.state.config.wind;
     const world = this.shelter.world;
     const alt = world.origin.elevationM - p.z;
-    const h = Math.max(0, alt - groundElevation(world, p.x, p.y));
+    const h = Math.max(0, alt - this.groundAt(p.x, p.y));
     windDirection(h, w, this.dir);
     const speed = windSpeedAtHeight(h, w);
+    this.heightSpeed = speed;
+    this.heightSpeedH = h;
     const sh = this.shelter.sample(p.x, p.y, alt, this.dir.north, this.dir.east, speed, w.shelteringEnabled);
     const hs = speed * sh.horizontalFactor;
     out.x = this.dir.north * hs + 0;
@@ -172,6 +238,7 @@ export class EnvironmentModel implements EnvironmentProvider {
   step(p: ReadonlyVec3, velocityNed: ReadonlyVec3, dt: number): void {
     if (!Number.isFinite(dt) || dt < 0 || dt > 1) throw new RangeError("Environment dt must be in [0, 1] seconds.");
     if (dt === 0) return;
+    this.applyTransition();
     const s = this.state;
     const c = s.config;
     this.sampleMeanWind(p, this.mean2);
@@ -182,7 +249,12 @@ export class EnvironmentModel implements EnvironmentProvider {
 
     const rain = c.precipitation.rainMmH;
     const snow = c.precipitation.snowWaterMmH;
-    sampleAtmosphere(this.shelter.world.origin.elevationM - p.z, c.atmosphere, this.air);
+    const airAlt = this.shelter.world.origin.elevationM - p.z;
+    if (airAlt !== this.airCacheAlt || c.atmosphere !== this.airCacheConfig) {
+      sampleAtmosphere(airAlt, c.atmosphere, this.air);
+      this.airCacheAlt = airAlt;
+      this.airCacheConfig = c.atmosphere;
+    }
     const tc = this.air.temperatureK - 273.15;
     const melt = s.snowDepthM > 0 && tc > 0 ? Math.min(s.snowDepthM, 0.000001 * tc * dt) : 0;
     s.snowDepthM = clamp(s.snowDepthM + snow / 360000 * dt - melt, 0, 3);
@@ -195,6 +267,8 @@ export class EnvironmentModel implements EnvironmentProvider {
     s.wetness = clamp(target + (s.wetness - target) * Math.exp(-rates * dt), 0, 1);
 
     const pf = precipitationFactors(c.precipitation, this.air.temperatureK, this.reusable.precipitation);
+    this.precipCacheTemp = this.air.temperatureK;
+    this.precipCacheConfig = c.precipitation;
     const tau = pf.targetAddedMassFraction > s.addedMassFraction ? 120 : 300;
     s.addedMassFraction = pf.targetAddedMassFraction +
       (s.addedMassFraction - pf.targetAddedMassFraction) * Math.exp(-dt / tau);
@@ -206,7 +280,33 @@ export class EnvironmentModel implements EnvironmentProvider {
       this.buildup = 0;
     }
     s.timeS += dt;
+    this.applyTransition();
+    this.composeWind(p, this.windCache);
+    this.windCacheX = p.x;
+    this.windCacheY = p.y;
+    this.windCacheZ = p.z;
+    this.windCacheValid = true;
     this.savePosition(p);
+  }
+
+  /** Combine the mean wind, gust, and turbulence already advanced for this step. */
+  private composeWind(p: ReadonlyVec3, out: Vec3): Vec3 {
+    const w = this.state.config.wind;
+    const sh = this.shelter.result;
+    const h = this.agl(p);
+    const dn = this.dir.north, de = this.dir.east;
+    const ratio = w.speed10Mps > 0 ? (h === this.heightSpeedH ? this.heightSpeed : windSpeedAtHeight(h, w)) / w.speed10Mps : 0;
+    const g = this.gust;
+    const envelope = g.active ? 0.5 * (1 - Math.cos(2 * Math.PI * g.elapsed / g.duration)) : 0;
+    const gust = w.speed10Mps > 0
+      ? 0.5 * Math.max(0, w.gust10Mps - w.speed10Mps) * g.amplitude * envelope * ratio * sh.horizontalFactor
+      : 0;
+    const u = gust + this.turb.u;
+    const v = gust * g.lateral + this.turb.v;
+    out.x = this.mean2.x + (dn * u - de * v) + 0;
+    out.y = this.mean2.y + (de * u + dn * v) + 0;
+    out.z = this.mean2.z - this.turb.w + 0;
+    return out;
   }
 
   private advanceGust(dt: number): void {
@@ -239,33 +339,33 @@ export class EnvironmentModel implements EnvironmentProvider {
   }
 
   private writeWind(p: ReadonlyVec3, out: Vec3): Vec3 {
-    const w = this.state.config.wind;
     this.sampleMeanWind(p, this.mean);
     const sh = this.shelter.result;
     this.updateParameters(p, sh.turbulenceMultiplier);
     this.turb.evaluate(this.params, 1, 0, false);
 
-    const h = this.agl(p);
-    const dn = this.dir.north, de = this.dir.east;
-    const ratio = w.speed10Mps > 0 ? windSpeedAtHeight(h, w) / w.speed10Mps : 0;
-    const g = this.gust;
-    const envelope = g.active ? 0.5 * (1 - Math.cos(2 * Math.PI * g.elapsed / g.duration)) : 0;
-    const gust = w.speed10Mps > 0
-      ? 0.5 * Math.max(0, w.gust10Mps - w.speed10Mps) * g.amplitude * envelope * ratio * sh.horizontalFactor
-      : 0;
-    const u = gust + this.turb.u;
-    const v = gust * g.lateral + this.turb.v;
-    out.x = this.mean.x + (dn * u - de * v) + 0;
-    out.y = this.mean.y + (de * u + dn * v) + 0;
-    out.z = this.mean.z - this.turb.w + 0;
-    return out;
+    this.mean2.x = this.mean.x;
+    this.mean2.y = this.mean.y;
+    this.mean2.z = this.mean.z;
+    return this.composeWind(p, out);
   }
 
   sampleInto(p: ReadonlyVec3, out: EnvironmentSample): EnvironmentSample {
-    this.writeWind(p, out.windNed);
+    if (this.windCacheValid && p.x === this.windCacheX && p.y === this.windCacheY && p.z === this.windCacheZ) {
+      out.windNed.x = this.windCache.x;
+      out.windNed.y = this.windCache.y;
+      out.windNed.z = this.windCache.z;
+    } else {
+      this.writeWind(p, out.windNed);
+      this.windCacheValid = false;
+    }
     const world = this.shelter.world;
     const alt = world.origin.elevationM - p.z;
-    sampleAtmosphere(alt, this.state.config.atmosphere, this.air);
+    if (alt !== this.airCacheAlt || this.state.config.atmosphere !== this.airCacheConfig) {
+      sampleAtmosphere(alt, this.state.config.atmosphere, this.air);
+      this.airCacheAlt = alt;
+      this.airCacheConfig = this.state.config.atmosphere;
+    }
     out.density = this.air.densityKgM3;
     out.densityRatio = out.density / RHO0;
     out.temperatureK = this.air.temperatureK;
@@ -274,7 +374,13 @@ export class EnvironmentModel implements EnvironmentProvider {
     out.aglM = this.agl(p);
     out.turbulenceMultiplier = this.shelter.result.turbulenceMultiplier;
     const pc = this.state.config.precipitation;
-    precipitationFactors(pc, out.temperatureK, out.precipitation);
+    if (out.temperatureK === this.precipCacheTemp && pc === this.precipCacheConfig && out.precipitation !== this.reusable.precipitation) {
+      Object.assign(out.precipitation, this.reusable.precipitation);
+    } else if (out.temperatureK !== this.precipCacheTemp || pc !== this.precipCacheConfig || out.precipitation !== this.reusable.precipitation) {
+      precipitationFactors(pc, out.temperatureK, out.precipitation);
+      this.precipCacheTemp = out.temperatureK;
+      this.precipCacheConfig = pc;
+    }
     out.precipitation.thrustMultiplier = pc.icingAndBuildupEnabled === true
       ? 1 - MAX_BUILDUP_THRUST_LOSS * clamp(this.buildup, 0, 1)
       : 1;
@@ -295,6 +401,7 @@ export class EnvironmentModel implements EnvironmentProvider {
     if (!Number.isFinite(t) || t < 0) throw new RangeError("Invalid simulation time.");
     const delta = t - this.state.timeS;
     if (delta < -1e-6) throw new RangeError("Simulation time moved backwards; reset the environment.");
+    this.applyTransition();
     if (delta > 1e-9) {
       if (this.hasPrevious) {
         this.velocity.x = (p.x - this.previous.x) / delta;
@@ -334,6 +441,8 @@ export class EnvironmentModel implements EnvironmentProvider {
       buildup: this.buildup,
       turbulence: this.turb.snapshot(), gustRandom: this.gustRng.snapshot(),
       gust: this.gust, previous: this.previous, velocity: this.velocity, hasPrevious: this.hasPrevious,
+      transitionFrom: this.transitionFrom, transitionTo: this.transitionTo,
+      transitionStartS: this.transitionStartS, transitionDurationS: this.transitionDurationS,
     });
   }
 
@@ -352,7 +461,64 @@ export class EnvironmentModel implements EnvironmentProvider {
     this.previous.x = s.previous.x; this.previous.y = s.previous.y; this.previous.z = s.previous.z;
     this.velocity.x = s.velocity.x; this.velocity.y = s.velocity.y; this.velocity.z = s.velocity.z;
     this.hasPrevious = s.hasPrevious;
+    this.transitionFrom = s.transitionFrom ?? null;
+    this.transitionTo = s.transitionTo ?? null;
+    this.transitionStartS = s.transitionStartS ?? 0;
+    this.transitionDurationS = s.transitionDurationS ?? 0;
   }
+}
+
+function lerp(a: number, b: number, t: number): number {
+  return a + (b - a) * t;
+}
+
+function lerpAngle(a: number, b: number, t: number): number {
+  const delta = ((b - a + 540) % 360) - 180;
+  return a + delta * t;
+}
+
+function blendConfig(from: EnvironmentConfig, to: EnvironmentConfig, t: number): EnvironmentConfig {
+  return {
+    id: t < 1 ? from.id : to.id,
+    wind: {
+      speed10Mps: lerp(from.wind.speed10Mps, to.wind.speed10Mps, t),
+      gust10Mps: lerp(from.wind.gust10Mps, to.wind.gust10Mps, t),
+      fromDeg: lerpAngle(from.wind.fromDeg, to.wind.fromDeg, t),
+      profile: t < 1 ? from.wind.profile : to.wind.profile,
+      roughnessM: lerp(from.wind.roughnessM, to.wind.roughnessM, t),
+      powerExponent: lerp(from.wind.powerExponent, to.wind.powerExponent, t),
+      veeringDegAt300m: lerp(from.wind.veeringDegAt300m, to.wind.veeringDegAt300m, t),
+      turbulenceEnabled: from.wind.turbulenceEnabled || to.wind.turbulenceEnabled,
+      turbulenceMultiplier: lerp(
+        from.wind.turbulenceEnabled ? from.wind.turbulenceMultiplier : 0,
+        to.wind.turbulenceEnabled ? to.wind.turbulenceMultiplier : 0,
+        t,
+      ),
+      convectiveSigmaMps: lerp(from.wind.convectiveSigmaMps, to.wind.convectiveSigmaMps, t),
+      turbulenceLengthScale: lerp(from.wind.turbulenceLengthScale, to.wind.turbulenceLengthScale, t),
+      shelteringEnabled: from.wind.shelteringEnabled || to.wind.shelteringEnabled,
+    },
+    atmosphere: {
+      referenceAltitudeMslM: lerp(from.atmosphere.referenceAltitudeMslM, to.atmosphere.referenceAltitudeMslM, t),
+      temperatureC: lerp(from.atmosphere.temperatureC, to.atmosphere.temperatureC, t),
+      pressurePa: lerp(from.atmosphere.pressurePa, to.atmosphere.pressurePa, t),
+      relativeHumidity: lerp(from.atmosphere.relativeHumidity, to.atmosphere.relativeHumidity, t),
+      uniform: t < 1 ? from.atmosphere.uniform : to.atmosphere.uniform,
+    },
+    precipitation: {
+      rainMmH: lerp(from.precipitation.rainMmH, to.precipitation.rainMmH, t),
+      snowWaterMmH: lerp(from.precipitation.snowWaterMmH, to.precipitation.snowWaterMmH, t),
+      icingAndBuildupEnabled: t < 1 ? from.precipitation.icingAndBuildupEnabled : to.precipitation.icingAndBuildupEnabled,
+    },
+    visual: {
+      cloudCover: lerp(from.visual.cloudCover, to.visual.cloudCover, t),
+      cloudBaseMslM: lerp(from.visual.cloudBaseMslM, to.visual.cloudBaseMslM, t),
+      cloudThicknessM: lerp(from.visual.cloudThicknessM, to.visual.cloudThicknessM, t),
+      visibilityM: lerp(from.visual.visibilityM, to.visual.visibilityM, t),
+      initialWetness: lerp(from.visual.initialWetness, to.visual.initialWetness, t),
+      initialSnowDepthM: lerp(from.visual.initialSnowDepthM, to.visual.initialSnowDepthM, t),
+    },
+  };
 }
 
 

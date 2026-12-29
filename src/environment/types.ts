@@ -208,7 +208,7 @@ export interface EnvironmentProvider extends WindField {
   /** Advance to time t if needed and return the combined local NED sample. */
   sample(t: number, position: Vec3): EnvironmentSample;
   /** Change weather between fixed steps without resetting elapsed time or turbulence. */
-  setConfig(config: EnvironmentConfig): void;
+  setConfig(config: EnvironmentConfig, options?: { transitionS?: number }): void;
   /** Explicit owner-driven advance. Call once before integrating each physics step. */
   step(position: ReadonlyVec3, velocity: ReadonlyVec3, dt: number): void;
   /** Read-only combined sample at the current time. */

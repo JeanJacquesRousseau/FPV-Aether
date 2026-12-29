@@ -502,7 +502,7 @@ export async function startApp(): Promise<void> {
     weatherSettings.byLocation[location.id] = weather;
     weatherSettings.quality = quality;
     saveWeatherSettings(store, weatherSettings);
-    envModel.setConfig(configForPreset(presetId, hints.location, weather.localHour));
+    envModel.setConfig(configForPreset(presetId, hints.location, weather.localHour), { transitionS: restart ? 0 : 3 });
     previewConfig = null;
     environmentRenderer.setQuality(quality);
     environmentRenderer.setClock(weather.localDate, weather.localHour);
