@@ -194,9 +194,16 @@ describe("canonical RC frame", () => {
       id: "Unknown Controller",
       mapping: "",
       axes: [0, 1, 0, 0],
-      buttons: [true, false, false, false],
+      buttons: [false, false, false, false],
     });
     const input = new InputManager(defaultSettings(), fakeWindow, { store, readPad: () => current });
+    input.sample(0.001);
+    current = pad({
+      id: "Unknown Controller",
+      mapping: "",
+      axes: [0, 1, 0, 0],
+      buttons: [true, false, false, false],
+    });
     input.sample(0.001);
     expect(input.isArmed()).toBe(false);
     expect(input.getArmBlockReason()).toBe("BIND AXES");

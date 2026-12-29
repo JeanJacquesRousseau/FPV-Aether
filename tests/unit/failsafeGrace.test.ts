@@ -30,7 +30,7 @@ function disconnected(): RawGamepadSnapshot {
 
 describe("F23 failsafe grace recovery", () => {
   it("stays armed when the same latched pad returns within the grace window", () => {
-    let current = pad({ buttons: [true, false, false, false] });
+    let current = pad({ buttons: [false, false, false, false] });
     const listeners = new Map<string, (event: { gamepad: { id: string; index: number } }) => void>();
     const target = {
       addEventListener(type: string, listener: (event: { gamepad: { id: string; index: number } }) => void) {
@@ -43,6 +43,8 @@ describe("F23 failsafe grace recovery", () => {
       readPad: () => current,
     });
 
+    input.sample(0.001);
+    current = pad({ buttons: [true, false, false, false] });
     input.sample(0.001);
     expect(input.isArmed()).toBe(true);
 

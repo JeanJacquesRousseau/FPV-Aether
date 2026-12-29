@@ -38,11 +38,13 @@ describe("F25 DS4 Bluetooth fingerprint", () => {
       expect(defaultBindingsForPad(rest).axes.roll).toBe(3);
       expect(padNeedsBind(rest, null)).toBe(false);
 
-      const live = pad(id, [0, 0, -1, 0, 0, -1], { buttons: [true, false, false, false] });
+      let live = pad(id, [0, 0, -1, 0, 0, -1], { buttons: [false, false, false, false] });
       const input = new InputManager(defaultSettings(), { addEventListener() {}, removeEventListener() {} } as unknown as Window, {
         store: null,
         readPad: () => live,
       });
+      input.sample(0.001);
+      live = pad(id, [0, 0, -1, 0, 0, -1], { buttons: [true, false, false, false] });
       const command = input.sample(0.001);
       expect(command.roll).toBe(0);
       expect(input.needsBind()).toBe(false);

@@ -29,6 +29,8 @@ function disconnected(): RawGamepadSnapshot {
 }
 
 function armThenFailsafe(input: InputManager, setPad: (next: RawGamepadSnapshot) => void): void {
+  setPad(pad({ buttons: [false, false, false, false] }));
+  input.sample(0.001);
   setPad(pad({ buttons: [true, false, false, false] }));
   input.sample(0.001);
   expect(input.isArmed()).toBe(true);

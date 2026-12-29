@@ -20,8 +20,10 @@ function pad(partial: Partial<RawGamepadSnapshot> = {}): RawGamepadSnapshot {
 
 describe("arming and pad latch", () => {
   it("F7: first arm is blocked unless throttle is at or below 5%", () => {
-    let current = pad({ axes: [0, -1, 0, 0], buttons: [true, false, false, false] });
+    let current = pad({ axes: [0, -1, 0, 0], buttons: [false, false, false, false] });
     const input = new InputManager(defaultSettings(), fakeWindow, { store: null, readPad: () => current });
+    input.sample(0.001);
+    current = pad({ axes: [0, -1, 0, 0], buttons: [true, false, false, false] });
     const command = input.sample(0.001);
     expect(input.isArmed()).toBe(false);
     expect(input.getArmBlockReason()).toBe("THROTTLE");
@@ -29,13 +31,15 @@ describe("arming and pad latch", () => {
   });
 
   it("F4: steady connected input does not failsafe when the timestamp is unchanged", () => {
-    let current = pad({ timestamp: 1, axes: [0, 1, 0, 0], buttons: [true, false, false, false] });
+    let current = pad({ timestamp: 1, axes: [0, 1, 0, 0], buttons: [false, false, false, false] });
     let now = 0;
     const input = new InputManager(defaultSettings(), fakeWindow, {
       store: null,
       readPad: () => current,
       now: () => now,
     });
+    input.sample(0.001);
+    current = pad({ timestamp: 1, axes: [0, 1, 0, 0], buttons: [true, false, false, false] });
     input.sample(0.001);
     expect(input.isArmed()).toBe(true);
     current = pad({ timestamp: 2, axes: [0, -0.6, 0.4, 0], buttons: [false, false, false, false] });
@@ -50,9 +54,10 @@ describe("arming and pad latch", () => {
   });
 
   it("F5: a second pad never takes over while the latched pad is armed", () => {
+    const firstUp = pad({ id: "Pad A", index: 0, axes: [0, 1, 0, 0], buttons: [false, false, false, false] });
     const first = pad({ id: "Pad A", index: 0, axes: [0, 1, 0, 0], buttons: [true, false, false, false] });
     const second = pad({ id: "Pad B", index: 1, axes: [0.7, -1, 0, 0], buttons: [false, false, false, false] });
-    let pads = [first, second];
+    let pads = [firstUp, second];
     const input = new InputManager(defaultSettings(), fakeWindow, {
       store: null,
       readPad: () => pads.find((item) => item.id === "Pad A") ?? {
@@ -65,6 +70,8 @@ describe("arming and pad latch", () => {
         index: -1,
       },
     });
+    input.sample(0.001);
+    pads = [first, second];
     input.sample(0.001);
     expect(input.isArmed()).toBe(true);
 

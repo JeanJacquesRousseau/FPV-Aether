@@ -59,6 +59,10 @@ export class InputManager {
   private requireRearm = false;
   private armBlockReason: string | null = null;
   private timestampWarning = false;
+  private armPrevByPad = new Map<string, boolean>();
+  private armReleasedSinceGate = new Map<string, boolean>();
+  private lastArmPadKey = "";
+  private keyboardArmReleased = false;
 
   constructor(settings: InputSettings, target: Window = window, options: InputManagerOptions = {}) {
     this.settings = settings;
@@ -67,6 +71,7 @@ export class InputManager {
     this.readPad = options.readPad ?? (() => readPreferredGamepad(this.armed ? this.latchedPad : null));
     this.now = options.now ?? (() => (typeof performance === "undefined" ? Date.now() : performance.now()));
     this.failsafeGraceS = options.failsafeGraceS ?? DEFAULT_FAILSAFE_GRACE_S;
+    this.beginArmGate();
     target.addEventListener("gamepadconnected", (event) => {
       this.watch.noteConnected(event.gamepad.id, event.gamepad.index);
     });
@@ -123,6 +128,7 @@ export class InputManager {
     this.incrementalThrottle = 0;
     this.latchedPad = null;
     this.watch.reset();
+    this.beginArmGate();
   }
 
   getLastProcessed(): ProcessedInput | null {
@@ -144,6 +150,7 @@ export class InputManager {
       this.failsafeStage = 1;
       this.failsafeElapsed = 0;
       this.requireRearm = true;
+      this.beginArmGate();
     }
 
     if (this.failsafeStage === 1) {
@@ -238,7 +245,7 @@ export class InputManager {
       this.incrementalThrottle = throttle;
     }
 
-    const armToggle = this.buttonEdge(pad, resolved.buttons.arm) || keys.armPressed;
+    const armToggle = this.consumeArmEdge(pad, resolved.buttons.arm, keys.armPressed);
     const reset = this.buttonEdge(pad, resolved.buttons.reset) || keys.resetPressed;
     const cameraToggle = this.buttonEdge(pad, resolved.buttons.camera) || keys.cameraPressed;
     const debugToggle = this.buttonEdge(pad, resolved.buttons.debug) || keys.debugPressed;
@@ -314,6 +321,7 @@ export class InputManager {
       this.latchedPad = null;
       this.watch.reset();
       this.armBlockReason = null;
+      this.beginArmGate();
       return;
     }
     if (needsBind && source === "gamepad") {
@@ -348,6 +356,7 @@ export class InputManager {
     this.incrementalThrottle = 0;
     this.latchedPad = null;
     this.watch.reset();
+    this.beginArmGate();
   }
 
   private holdLastCommand(pad: RawGamepadSnapshot): PilotCommand {
@@ -374,6 +383,42 @@ export class InputManager {
       invert: { ...resolved.hardwareInvert },
       buttons: { ...resolved.buttons },
     };
+  }
+
+  private beginArmGate(): void {
+    this.armReleasedSinceGate.clear();
+    this.keyboardArmReleased = false;
+  }
+
+  private consumeArmEdge(pad: RawGamepadSnapshot, armButton: number, keyboardPressed: boolean): boolean {
+    let padEdge = false;
+    if (pad.connected) {
+      const key = `${pad.index}:${pad.id}`;
+      if (key !== this.lastArmPadKey) {
+        // A newly selected pad starts from a fresh observation, not the previous pad's buttons.
+        this.armPrevByPad.delete(key);
+        this.lastArmPadKey = key;
+      }
+      const down = pad.buttons[armButton] === true;
+      if (!down) this.armReleasedSinceGate.set(key, true);
+      if (!this.armPrevByPad.has(key)) {
+        // First sight of this pad: a button already held is not a fresh press.
+        this.armPrevByPad.set(key, down);
+      } else {
+        const was = this.armPrevByPad.get(key) === true;
+        padEdge = down && !was && this.armReleasedSinceGate.get(key) === true;
+        this.armPrevByPad.set(key, down);
+      }
+    } else {
+      this.lastArmPadKey = "";
+    }
+
+    // Keyboard arm is already a keydown edge. After a disarm or failsafe, ignore a press
+    // until a sample arrives with Space up, then require a new keydown.
+    if (!keyboardPressed) this.keyboardArmReleased = true;
+    const keyboardEdge = keyboardPressed && this.keyboardArmReleased;
+    if (keyboardEdge) this.keyboardArmReleased = false;
+    return padEdge || keyboardEdge;
   }
 
   private buttonEdge(pad: RawGamepadSnapshot, index: number): boolean {

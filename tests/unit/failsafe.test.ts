@@ -67,6 +67,7 @@ describe("RX loss failsafe", () => {
       now: () => now,
     });
 
+    input.sample(0.001);
     current = pad({ timestamp: 2, axes: [0, 1, 0, 0], buttons: [true, false, false, false] });
     now = 16;
     let command = input.sample(0.001);
