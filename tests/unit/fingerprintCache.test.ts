@@ -34,7 +34,9 @@ describe("F27 fingerprint cache key", () => {
         now: () => now,
       });
       input.sample(0.001);
-      now = 500;
+      current = { ...current, axes: [0, 0, 0, 0, 0, -1] };
+      input.sample(0.001);
+      current = { ...current, axes: [0, 0, 0, -1, 0, -1] };
       input.sample(0.001);
       expect(input.needsBind()).toBe(false);
 
@@ -52,7 +54,7 @@ describe("F27 fingerprint cache key", () => {
       };
       input.sample(0.001);
       expect(input.needsBind()).toBe(true);
-      expect(input.getOsdHint()).toBe("BIND AXES");
+      expect(input.getOsdHint()).toContain("BIND AXES");
 
       current = { ...current, axes: [0, 0, 0, -1] };
       input.sample(0.001);

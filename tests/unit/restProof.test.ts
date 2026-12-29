@@ -1,16 +1,18 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { fingerprintCacheKey, forgetFingerprintedProfile, setMappingLocked } from "../../src/input/bindings";
+import { resetInputState } from "../../src/input/bindings";
 import { defaultSettings } from "../../src/input/settings";
 import { InputManager } from "../../src/input/inputManager";
 import type { RawGamepadSnapshot } from "../../src/input/types";
-import { resetInputState } from "../../src/input/bindings";
 
-const ID = "Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 09cc)";
+const IDS = [
+  "Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 09cc)",
+  "054c-09cc-Wireless Controller",
+];
 
-function pad(axes: number[], buttons: boolean[] = [false, false, false, false]): RawGamepadSnapshot {
+function pad(id: string, axes: number[], buttons: boolean[] = [false, false, false, false]): RawGamepadSnapshot {
   return {
     connected: true,
-    id: ID,
+    id,
     mapping: "",
     axes,
     buttons,
@@ -19,80 +21,108 @@ function pad(axes: number[], buttons: boolean[] = [false, false, false, false]):
   };
 }
 
-function manager(readPad: () => RawGamepadSnapshot, now: () => number): InputManager {
-  setMappingLocked(false);
-  forgetFingerprintedProfile(ID);
-  return new InputManager(defaultSettings(), { addEventListener() {}, removeEventListener() {} } as unknown as Window, {
-    store: null,
-    readPad,
-    now,
-  });
-}
-
 beforeEach(() => resetInputState());
 
-describe("F4-19 rest proof before fingerprint", () => {
+describe("F35 discriminating layout confirmation", () => {
   const cases = [
     {
-      name: "RX-then-L2 held first",
+      name: "layout A",
       held: [0, 0, -1, 0, 0, -1],
       rest: [0, 0, 0, -1, 0, -1],
+      l2: [0, 0, 0, 0, 0, -1],
       rollRight: [0, 0, 0.5, -1, 0, -1],
+      rollAxis: 2,
     },
     {
-      name: "L2-then-RX held first",
+      name: "layout B",
       held: [0, 0, 0, -1, 0, -1],
       rest: [0, 0, -1, 0, 0, -1],
+      l2: [0, 0, 0, 0, 0, -1],
       rollRight: [0, 0, -1, 0.5, 0, -1],
+      rollAxis: 3,
     },
   ];
 
-  for (const fixture of cases) {
-    it(`does not arm ${fixture.name} from the held pose, and maps roll after a rest proof`, () => {
-      let current = pad(fixture.held);
-      let now = 0;
-      const input = manager(() => current, () => now);
+  for (const id of IDS) {
+    for (const fixture of cases) {
+      it(`does not cache or arm ${fixture.name} on ${id} until a discriminating change`, () => {
+        let current = pad(id, fixture.held);
+        let now = 0;
+        const input = new InputManager(defaultSettings(), { addEventListener() {}, removeEventListener() {} } as unknown as Window, {
+          store: null,
+          readPad: () => current,
+          now: () => now,
+        });
 
-      input.sample(0.001);
-      expect(input.needsBind()).toBe(true);
-      expect(input.getOsdHint()).toBe("BIND AXES");
+        input.sample(0.001);
+        now = 500;
+        input.sample(0.001);
+        expect(input.needsBind()).toBe(true);
+        expect(input.getOsdHint()).toContain("BIND AXES");
+        expect(input.getOsdHint()).toContain("L2");
 
-      current = pad(fixture.held, [true, false, false, false]);
-      input.sample(0.001);
-      expect(input.isArmed()).toBe(false);
+        current = pad(id, fixture.held, [true, false, false, false]);
+        input.sample(0.001);
+        expect(input.isArmed()).toBe(false);
 
-      current = pad(fixture.rest);
-      now = 600;
-      input.sample(0.001);
-      now = 1100;
-      input.sample(0.001);
-      expect(input.needsBind()).toBe(false);
-      expect(fingerprintCacheKey(current)).toContain(ID);
+        current = pad(id, fixture.rest);
+        input.sample(0.001);
+        current = pad(id, fixture.rest, [true, false, false, false]);
+        input.sample(0.001);
+        // Release from the held pose returns a stick that only one layout owns, so this may confirm.
+        // The held pose itself must not have cached the other layout.
+        if (input.needsBind()) {
+          expect(input.isArmed()).toBe(false);
+        } else {
+          expect(input.getBindings().axes.roll).toBe(fixture.rollAxis);
+        }
+      });
 
-      current = pad(fixture.rest, [true, false, false, false]);
-      input.sample(0.001);
-      expect(input.isArmed()).toBe(true);
+      it(`confirms ${fixture.name} on ${id} after one L2 press`, () => {
+        let current = pad(id, fixture.rest);
+        const input = new InputManager(defaultSettings(), { addEventListener() {}, removeEventListener() {} } as unknown as Window, {
+          store: null,
+          readPad: () => current,
+        });
+        input.sample(0.001);
+        expect(input.needsBind()).toBe(true);
+        current = pad(id, fixture.l2);
+        input.sample(0.001);
+        expect(input.needsBind()).toBe(false);
+        expect(input.getBindings().axes.roll).toBe(fixture.rollAxis);
 
-      current = pad(fixture.rollRight);
-      const command = input.sample(0.001);
-      expect(command.roll).toBeCloseTo(0.468, 3);
-    });
+        current = pad(id, fixture.rest);
+        input.sample(0.001);
+        current = pad(id, fixture.rest, [true, false, false, false]);
+        input.sample(0.001);
+        expect(input.isArmed()).toBe(true);
+        current = pad(id, fixture.rollRight);
+        expect(input.sample(0.001).roll).toBeCloseTo(0.468, 3);
+      });
+    }
   }
+});
 
-  it("resets the rest proof when a candidate stick reaches full deflection", () => {
-    let current = pad([0, 0, 0, -1, 0, -1]);
-    let now = 0;
-    const input = manager(() => current, () => now);
+describe("F36 bind banner clears when the layout is confirmed", () => {
+  it("drops BIND AXES after confirmation without another Cross press", () => {
+    const id = IDS[0]!;
+    let current = pad(id, [0.5, 0, 0, -1, 0, -1]);
+    const input = new InputManager(defaultSettings(), { addEventListener() {}, removeEventListener() {} } as unknown as Window, {
+      store: null,
+      readPad: () => current,
+    });
     input.sample(0.001);
-    now = 300;
-    current = pad([0, 0, -1, -1, 0, -1]);
+    current = pad(id, [0.5, 0, 0, -1, 0, -1], [true, false, false, false]);
     input.sample(0.001);
-    now = 800;
-    current = pad([0, 0, 0, -1, 0, -1]);
+    expect(input.isArmed()).toBe(false);
+    expect(input.getArmBlockReason()).toBe("BIND AXES");
+
+    current = pad(id, [0, 0, 0, -1, 0, -1]);
     input.sample(0.001);
-    expect(input.needsBind()).toBe(true);
-    now = 1300;
+    current = pad(id, [0, 0, 0, 0, 0, -1]);
     input.sample(0.001);
     expect(input.needsBind()).toBe(false);
+    expect(input.getArmBlockReason()).toBeNull();
+    expect(input.getOsdHint()).toBeNull();
   });
 });

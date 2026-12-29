@@ -31,7 +31,9 @@ describe("F3-12 DS4 layout lock", () => {
     });
 
     input.sample(0.001);
-    now = 500;
+    current = pad([0, 0, 0, 0, 0, -1]);
+    input.sample(0.001);
+    current = pad([0, 0, 0, -1, 0, -1]);
     input.sample(0.001);
     expect(input.getBindings().axes.roll).toBe(2);
     expect(input.getBindings().axes.pitch).toBe(4);

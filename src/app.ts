@@ -162,6 +162,7 @@ export async function startApp(): Promise<void> {
     last = now;
     const size = resizeRenderer(renderer, canvas);
     rig.setAspect(size.aspect);
+    fitSettingsPanel();
 
     if (worldLoading) {
       requireElement("loading-map").classList.remove("hidden");
@@ -208,6 +209,7 @@ export async function startApp(): Promise<void> {
       }
       const ground = world.getGroundDown(state.position.x, state.position.y) ?? 0;
       if (flying) osd.update(state, ground, aircraft.cellCount, frameDt, input.getOsdHint());
+      settingsPanel.refreshCalibrationStatus();
       const settingsOpen = settingsPanel.isOpen();
       const hideBanners = settingsOpen || !flying;
       const inputHint = requireElement("input-hint");
@@ -406,6 +408,17 @@ export async function startApp(): Promise<void> {
     banner.textContent = message;
     banner.classList.remove("hidden");
   }
+
+  function fitSettingsPanel(): void {
+    const panel = requireElement("settings-panel");
+    const height = `${window.innerHeight}px`;
+    panel.style.maxHeight = height;
+    panel.style.height = height;
+    panel.style.top = "0px";
+  }
+
+  window.addEventListener("resize", fitSettingsPanel);
+  fitSettingsPanel();
 }
 
 function renderAttributions(open: Attribution[], google: Attribution[]): void {

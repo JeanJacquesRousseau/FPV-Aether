@@ -126,6 +126,9 @@ export function forgetFingerprintedProfile(padId: string): void {
     if (key === padId || key.startsWith(`${padId}|`)) fingerprintedProfiles.delete(key);
   }
   if (restProof && (restProof.key === padId || restProof.key.startsWith(`${padId}|`))) restProof = null;
+  for (const key of [...lastAxesByKey.keys()]) {
+    if (key === padId || key.startsWith(`${padId}|`)) lastAxesByKey.delete(key);
+  }
 }
 
 /** Drop cached layouts for this pad so the next disarmed rest sample fingerprints again. */
@@ -157,30 +160,32 @@ const CANDIDATE_PROFILES = [
   { id: "l2-then-rx", bindings: DS4_BT_L2_THEN_RX, sticks: [0, 1, 3, 4], triggers: [2, 5] },
 ] as const;
 
-/** Union of stick axes across both candidate layouts. */
-const CANDIDATE_STICK_AXES = [0, 1, 2, 3, 4];
-
 let restProof: { key: string; profileId: string; startedMs: number } | null = null;
+const lastAxesByKey = new Map<string, number[]>();
 
-function profileFitsRest(axes: number[], profile: (typeof CANDIDATE_PROFILES)[number]): boolean {
+export const IDENTIFY_HINT = "BIND AXES — press L2 / R2 once to identify your controller";
+
+function triggerMovedOffRest(previous: number[], axes: number[], profile: (typeof CANDIDATE_PROFILES)[number]): boolean {
   const sticksRest = profile.sticks.every((index) => near(axes[index], 0, PROOF_STICK_REST));
-  const triggersRest = profile.triggers.every((index) => near(axes[index], -1, PROOF_TRIGGER_REST));
-  return sticksRest && triggersRest;
-}
-
-function candidateStickAtFullDeflection(axes: number[], fitting: (typeof CANDIDATE_PROFILES)[number] | null): boolean {
-  return CANDIDATE_STICK_AXES.some((index) => {
-    // A trigger at rest sits at -1. That axis is a stick only for the other profile.
-    if (fitting && (fitting.triggers as readonly number[]).includes(index)) return false;
-    return Math.abs(axes[index] ?? 0) >= PROOF_FULL_DEFLECT;
+  if (!sticksRest) return false;
+  return profile.triggers.some((index) => {
+    const before = previous[index];
+    const after = axes[index];
+    return typeof before === "number" && typeof after === "number" && near(before, -1, PROOF_TRIGGER_REST) && after > before + 0.15;
   });
 }
 
+function stickReturnedToCenter(previous: number[], axes: number[], axis: number): boolean {
+  const before = previous[axis];
+  const after = axes[axis];
+  return typeof before === "number" && typeof after === "number" && Math.abs(before) >= PROOF_FULL_DEFLECT && Math.abs(after) <= PROOF_STICK_REST;
+}
+
 /**
- * Confirm a mapping "" layout only after a rest proof.
- * A single snapshot cannot tell a trigger at rest (-1) from a stick at full deflection (-1).
+ * Confirm a mapping "" layout only after a discriminating change.
+ * A still pose can match either layout, so rest alone never confirms.
  */
-export function observeRestProof(pad: FingerprintPad, nowMs: number, hasSavedBinding = false): void {
+export function observeRestProof(pad: FingerprintPad, _nowMs: number, hasSavedBinding = false): void {
   if (mappingLocked || hasSavedBinding) return;
   if (!pad.id || pad.mapping !== "") {
     restProof = null;
@@ -197,30 +202,37 @@ export function observeRestProof(pad: FingerprintPad, nowMs: number, hasSavedBin
     return;
   }
 
-  const fitting = CANDIDATE_PROFILES.filter((profile) => profileFitsRest(pad.axes, profile));
-  const unique = fitting.length === 1 ? fitting[0] : null;
-  if (!unique || candidateStickAtFullDeflection(pad.axes, unique)) {
-    restProof = null;
+  const previous = lastAxesByKey.get(key);
+  lastAxesByKey.set(key, [...pad.axes]);
+  if (!previous) return;
+
+  const explained = CANDIDATE_PROFILES.filter((profile) => triggerMovedOffRest(previous, pad.axes, profile));
+  const explainedProfile = explained[0];
+  if (explained.length === 1 && explainedProfile) {
+    fingerprintedProfiles.set(key, cloneBindings(explainedProfile.bindings));
     return;
   }
-  if (!restProof || restProof.key !== key || restProof.profileId !== unique.id) {
-    restProof = { key, profileId: unique.id, startedMs: nowMs };
-    return;
-  }
-  if (nowMs - restProof.startedMs >= REST_PROOF_MS) {
-    fingerprintedProfiles.set(key, cloneBindings(unique.bindings));
-    restProof = null;
+
+  const returned = [2, 3].filter((axis) => stickReturnedToCenter(previous, pad.axes, axis));
+  const axis = returned[0];
+  if (returned.length !== 1 || axis === undefined) return;
+  const owners = CANDIDATE_PROFILES.filter((profile) => (profile.sticks as readonly number[]).includes(axis));
+  const owner = owners[0];
+  if (owners.length === 1 && owner) {
+    fingerprintedProfiles.set(key, cloneBindings(owner.bindings));
   }
 }
 
 export function resetRestProof(): void {
   restProof = null;
+  lastAxesByKey.clear();
 }
 
 /** Clear fingerprint cache, rest proof, and the armed mapping lock. Tests call this between cases. */
 export function resetInputState(): void {
   fingerprintedProfiles.clear();
   restProof = null;
+  lastAxesByKey.clear();
   mappingLocked = false;
 }
 
