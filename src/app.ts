@@ -32,7 +32,6 @@ import {
   environmentWorldFrom,
   locationHints,
 } from "./environment/worldBridge";
-import { EnvironmentRenderer } from "./render/environment/environmentRenderer";
 import { beginFlight, shouldAdvanceFlight } from "./sim/flightGate";
 import { PHYSICS_DT, SimulationLoop } from "./sim/loop";
 import { requireElement } from "./ui/dom";
@@ -52,6 +51,7 @@ export async function startApp(): Promise<void> {
   const canvas = requireElement<HTMLCanvasElement>("sim-canvas");
   const renderer = createRenderer(canvas);
   const scene = new THREE.Scene();
+  const { EnvironmentRenderer } = await import("./render/environment/environmentRenderer");
   const environmentRenderer = new EnvironmentRenderer({ scene, renderer });
 
   const [aircraftCatalog, locationsCatalog] = await Promise.all([
