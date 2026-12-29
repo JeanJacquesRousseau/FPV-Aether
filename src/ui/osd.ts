@@ -15,10 +15,13 @@ export class Osd {
     this.flightTime = 0;
   }
 
-  update(state: RigidBodyState, groundHeight: number, cellCount: number, dt: number, failsafe = false): void {
+  update(state: RigidBodyState, groundHeight: number, cellCount: number, dt: number, hint: string | null = null): void {
     if (state.armed) this.flightTime += dt;
-    if (failsafe) {
-      this.armed.textContent = "RX LOSS / FAILSAFE";
+    if (hint === "RX LOSS / FAILSAFE") {
+      this.armed.textContent = hint;
+      this.armed.className = "failsafe";
+    } else if (hint && !state.armed) {
+      this.armed.textContent = hint;
       this.armed.className = "failsafe";
     } else {
       this.armed.textContent = state.armed ? "ARMED" : "DISARMED";
