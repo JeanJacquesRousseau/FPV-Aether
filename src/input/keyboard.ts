@@ -48,6 +48,12 @@ export class KeyboardInput {
     this.target.removeEventListener("keyup", this.onKeyUp);
   }
 
+  takeReset(): boolean {
+    const pressed = this.resetEdge;
+    this.resetEdge = false;
+    return pressed;
+  }
+
   sample(): KeyboardState {
     const pitch = (this.held("KeyW") || this.held("ArrowUp") ? 1 : 0) + (this.held("KeyS") || this.held("ArrowDown") ? -1 : 0);
     // Canonical frame: W / ArrowUp = stick forward = pitch +1 = nose down.
