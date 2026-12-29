@@ -27,9 +27,45 @@ export function closeRing(ring: Array<[number, number]>): Array<[number, number]
   return closed;
 }
 
+function samePoint(a: [number, number], b: [number, number], eps = 1e-4): boolean {
+  return Math.abs(a[0] - b[0]) <= eps && Math.abs(a[1] - b[1]) <= eps;
+}
+
+function crossEastNorth(a: [number, number], b: [number, number], c: [number, number]): number {
+  return (b[1] - a[1]) * (c[0] - b[0]) - (b[0] - a[0]) * (c[1] - b[1]);
+}
+
+/** Drop consecutive duplicates and nearly collinear vertices that make degenerate roof ears. */
+export function cleanBuildingRing(ring: Array<[number, number]>): Array<[number, number]> {
+  const open = closeRing(ring);
+  const unique: Array<[number, number]> = [];
+  for (const point of open) {
+    if (unique.length === 0 || !samePoint(unique[unique.length - 1]!, point)) unique.push(point);
+  }
+  if (unique.length >= 2 && samePoint(unique[0]!, unique[unique.length - 1]!)) unique.pop();
+  let cleaned = unique;
+  let changed = true;
+  while (changed && cleaned.length >= 3) {
+    changed = false;
+    const next: Array<[number, number]> = [];
+    for (let i = 0; i < cleaned.length; i++) {
+      const prev = cleaned[(i + cleaned.length - 1) % cleaned.length]!;
+      const curr = cleaned[i]!;
+      const after = cleaned[(i + 1) % cleaned.length]!;
+      if (Math.abs(crossEastNorth(prev, curr, after)) <= 1e-3) {
+        changed = true;
+        continue;
+      }
+      next.push(curr);
+    }
+    cleaned = next;
+  }
+  return cleaned;
+}
+
 /** Force a counter-clockwise ring in the east/north plane, without a repeated closing vertex. */
 export function normalizeRingCcw(ring: Array<[number, number]>): Array<[number, number]> {
-  const open = closeRing(ring);
+  const open = cleanBuildingRing(ring);
   if (open.length < 3) return open;
   if (ringSignedAreaEastNorth(open) < 0) open.reverse();
   return open;
@@ -154,6 +190,7 @@ export function buildBuildingsMesh(buildings: BuildingFootprint[], grid: Terrain
         ib = ic;
         ic = swap;
       }
+      if (float32RoofArea(positions, ia, ib, ic) <= 1e-4) continue;
       indices.push(ia, ib, ic);
     }
   }
@@ -163,6 +200,16 @@ export function buildBuildingsMesh(buildings: BuildingFootprint[], grid: Terrain
   geometry.computeVertexNormals();
   const material = new THREE.MeshStandardMaterial({ color: 0xb7aa98, roughness: 0.85, metalness: 0.02 });
   return new THREE.Mesh(geometry, material);
+}
+
+function float32RoofArea(positions: number[], ia: number, ib: number, ic: number): number {
+  const na = Math.fround(positions[ia * 3]!);
+  const ea = Math.fround(positions[ia * 3 + 1]!);
+  const nb = Math.fround(positions[ib * 3]!);
+  const eb = Math.fround(positions[ib * 3 + 1]!);
+  const nc = Math.fround(positions[ic * 3]!);
+  const ec = Math.fround(positions[ic * 3 + 1]!);
+  return (eb - ea) * (nc - na) - (nb - na) * (ec - ea);
 }
 
 function triangleSignedAreaEastNorth(positions: number[], ia: number, ib: number, ic: number): number {

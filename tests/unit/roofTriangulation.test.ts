@@ -36,7 +36,6 @@ function roofFaces(mesh: THREE.Mesh): Array<{
     const ic = index.getX(i + 2);
     const normal = faceNormalNed(positions, ia, ib, ic);
     const horizontal = Math.hypot(normal.x, normal.y);
-    if (Math.hypot(normal.x, normal.y, normal.z) < 1e-2) continue;
     if (Math.abs(normal.z) <= horizontal) continue;
     faces.push({
       normal,
