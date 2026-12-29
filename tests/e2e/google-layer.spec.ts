@@ -184,3 +184,100 @@ for (const status of [401, 403, 429]) {
     await expect.poll(async () => page.evaluate(() => document.body.dataset.openDataVisible)).toBe("true");
   });
 }
+
+test("Google stays off by default and makes no Google requests until the user enables it", async ({ page }) => {
+  const mocked = await mockGoogle(page);
+  const googleRequests: string[] = [];
+  page.on("request", (request) => {
+    if (/googleapis\.com|google\.com\/maps/.test(request.url())) googleRequests.push(request.url());
+  });
+  await page.goto("/");
+  await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
+  await page.getByTestId("location-selector").selectOption("montreal");
+  await enableMockKey(page);
+  await page.getByTestId("fly-button").click();
+  await expect(page.getByTestId("google-toggle")).toBeEnabled();
+  await expect(page.getByTestId("google-toggle")).toHaveText("Photorealistic 3D (Google)");
+  await page.waitForTimeout(800);
+  expect(mocked.roots).toEqual([]);
+  expect(googleRequests).toEqual([]);
+  expect(await page.evaluate(() => document.body.dataset.googleVisible)).toBe("false");
+});
+
+test("hiding and re-enabling the layer reuses one Google session", async ({ page }) => {
+  const mocked = await mockGoogle(page);
+  await page.goto("/");
+  await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
+  await page.getByTestId("location-selector").selectOption("montreal");
+  await enableMockKey(page);
+  await page.getByTestId("fly-button").click();
+  for (let i = 0; i < 6; i++) {
+    await page.getByTestId("google-toggle").click();
+    await expect.poll(async () => page.evaluate(() => document.body.dataset.googleVisible)).toBe("true");
+    await page.getByTestId("google-toggle").click();
+    await expect.poll(async () => page.evaluate(() => document.body.dataset.googleVisible)).toBe("false");
+  }
+  expect(mocked.roots).toHaveLength(1);
+  await expect(page.getByTestId("google-toggle")).toBeEnabled();
+  await expect(page.getByTestId("google-toggle")).toHaveText("Photorealistic 3D (Google)");
+});
+
+test("an unsupported world does not lock the Google layer", async ({ page }) => {
+  const mocked = await mockGoogle(page);
+  await page.goto("/");
+  await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
+  await page.getByTestId("location-selector").selectOption("montreal");
+  await enableMockKey(page);
+  await page.getByTestId("fly-button").click();
+  await page.getByTestId("google-toggle").click();
+  await expect.poll(async () => page.evaluate(() => document.body.dataset.googleVisible)).toBe("true");
+  await page.getByTestId("menu-toggle").click();
+  await page.getByTestId("location-selector").selectOption("cabarete");
+  await expect(page.getByTestId("google-toggle")).toBeDisabled();
+  await page.getByTestId("location-selector").selectOption("montreal");
+  await expect(page.getByTestId("google-toggle")).toBeEnabled();
+  await page.getByTestId("fly-button").click();
+  await page.getByTestId("google-toggle").click();
+  await expect.poll(async () => page.evaluate(() => document.body.dataset.googleVisible)).toBe("true");
+  expect(mocked.roots).toHaveLength(1);
+});
+
+test("guard limits persist across reloads and refuse another root request", async ({ page }) => {
+  const mocked = await mockGoogle(page);
+  await page.goto("/");
+  await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
+  await page.getByTestId("location-selector").selectOption("montreal");
+  await enableMockKey(page);
+  await page.getByTestId("fly-button").click();
+  await page.getByTestId("google-toggle").click();
+  await expect.poll(async () => page.evaluate(() => document.body.dataset.googleVisible)).toBe("true");
+  expect(mocked.roots).toHaveLength(1);
+  const stored = await page.evaluate(() => localStorage.getItem("aether.google3d.usage.v1"));
+  expect(stored).toBeTruthy();
+  expect(JSON.parse(stored!).dayCount).toBe(1);
+
+  await page.reload();
+  await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
+  const afterReload = await page.evaluate(() => JSON.parse(localStorage.getItem("aether.google3d.usage.v1")!));
+  expect(afterReload.dayCount).toBe(1);
+
+  await page.evaluate(() => {
+    const day = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "America/Los_Angeles",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(new Date());
+    localStorage.setItem(
+      "aether.google3d.usage.v1",
+      JSON.stringify({ version: 1, day, dayCount: 30, month: day.slice(0, 7), monthCount: 30, recent: [] }),
+    );
+  });
+  await page.reload();
+  await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
+  await page.getByTestId("fly-button").click();
+  await page.getByTestId("google-toggle").click();
+  await expect(page.getByTestId("map-banner")).toContainText("Daily limit");
+  await expect(page.getByTestId("google-toggle")).toBeDisabled();
+  expect(mocked.roots).toHaveLength(1);
+});
