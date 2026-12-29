@@ -132,6 +132,22 @@ describe("aircraft catalog", () => {
     expect(() => parseAircraftCatalog(raw)).toThrow();
   });
 
+  it("pins current source-of-truth drag and LiHV chemistry", () => {
+    const source = JSON.parse(readFileSync(join(root, "data/drone-catalog.json"), "utf8")) as {
+      aircraft: Array<{ id: string; aero: { quadDrag: { x: number } }; battery: { chemistry: string } }>;
+    };
+    const catalog = parseAircraftCatalog(readCatalog());
+    const nazgulSource = source.aircraft.find((craft) => craft.id === "iflight-nazgul-evoque-f5-v3");
+    const nazgul = catalog.aircraft.find((craft) => craft.id === "iflight-nazgul-evoque-f5-v3");
+    expect(nazgulSource?.aero.quadDrag.x).toBe(0.12975);
+    expect(nazgul?.physics.aero.quadDrag.x).toBe(0.12975);
+    expect(nazgul?.dragQuadratic).toBe(0.12975);
+    for (const id of ["betafpv-air65", "generic-tiny-whoop"]) {
+      expect(source.aircraft.find((craft) => craft.id === id)?.battery.chemistry).toBe("lihv");
+      expect(catalog.aircraft.find((craft) => craft.id === id)?.physics.battery.chemistry).toBe("lihv");
+    }
+  });
+
   it("rejects a catalog missing required physics fields", () => {
     const raw = readCatalog() as { aircraft: Array<Record<string, unknown>> };
     delete raw.aircraft[0]!.massKg;
