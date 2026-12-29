@@ -34,6 +34,8 @@ import {
   type StreamingHold,
 } from "./streamingSafety";
 import { decodeTerrainBin, sampleTerrainHeight, terrainDown, type TerrainGrid } from "./terrainGrid";
+import { MATERIAL_BY_ID } from "./materials";
+import { sampleByteRaster, sampleFloatRaster, type RasterHeader } from "./rasterGrid";
 import type { SpawnPoint, World, WorldLoadContext, WorldLoadResult } from "./types";
 
 interface MapManifest {
@@ -44,6 +46,10 @@ interface MapManifest {
   waterUrl?: string;
   surfacesUrl?: string;
   heroUrl?: string;
+  waterDepthUrl?: string;
+  waterDepthHeaderUrl?: string;
+  surfaceMaterialUrl?: string;
+  surfaceMaterialHeaderUrl?: string;
   terrain: { url: string; backdropUrl?: string };
   chunks: Array<{ id: string; boundsLocal: [number, number, number, number] }>;
   landmarks?: Array<{ id: string; url: string; collisionUrl?: string }>;
@@ -67,6 +73,10 @@ export class GeodataWorld implements World {
   private surfaceWays: SurfaceWay[] = [];
   private buildingCells = new Map<string, BuildingFootprint[]>();
   private hero: MaleconHeroData | null = null;
+  private depthHeader: RasterHeader | null = null;
+  private depthValues: Float32Array | null = null;
+  private materialHeader: RasterHeader | null = null;
+  private materialValues: Uint8Array | null = null;
   /** Per 512 m chunk: 256 x 256 cells of 2 m. 0 = unknown, 1 = land, 2 = water. */
   private readonly environmentWater = new Map<number, Uint8Array>();
   private environmentWaterChunk = Number.NaN;
@@ -118,6 +128,16 @@ export class GeodataWorld implements World {
       this.waterIndex = new WaterPolygonIndex(this.waterPolygons);
       if (manifest.heroUrl) {
         this.hero = (await fetchJson(manifest.heroUrl)) as MaleconHeroData;
+      }
+      if (manifest.waterDepthUrl && manifest.waterDepthHeaderUrl) {
+        this.depthHeader = (await fetchJson(manifest.waterDepthHeaderUrl)) as RasterHeader;
+        const depthBuf = await fetchBuffer(manifest.waterDepthUrl);
+        this.depthValues = new Float32Array(depthBuf.slice(0));
+      }
+      if (manifest.surfaceMaterialUrl && manifest.surfaceMaterialHeaderUrl) {
+        this.materialHeader = (await fetchJson(manifest.surfaceMaterialHeaderUrl)) as RasterHeader;
+        const materialBuf = await fetchBuffer(manifest.surfaceMaterialUrl);
+        this.materialValues = new Uint8Array(materialBuf.slice(0));
       }
       if (manifest.surfacesUrl) {
         const surfaces = (await fetchJson(manifest.surfacesUrl)) as {
@@ -195,6 +215,10 @@ export class GeodataWorld implements World {
     this.surfaceWays = [];
     this.buildingCells.clear();
     this.hero = null;
+    this.depthHeader = null;
+    this.depthValues = null;
+    this.materialHeader = null;
+    this.materialValues = null;
     this.environmentWater.clear();
     this.environmentWaterChunk = Number.NaN;
     this.environmentWaterMask = null;
@@ -249,6 +273,19 @@ export class GeodataWorld implements World {
   getTerrainElevationM(north: number, east: number): number {
     if (!this.grid) return NaN;
     return sampleTerrainHeight(this.grid, north, east) ?? NaN;
+  }
+
+  /** Metres positive down from sea level 0 m. Land and the coastline read as 0. */
+  getWaterDepth(north: number, east: number): number | null {
+    if (!this.depthHeader || !this.depthValues) return null;
+    return sampleFloatRaster(this.depthHeader, this.depthValues, north, east);
+  }
+
+  getSurfaceMaterial(north: number, east: number): SurfaceMaterial | null {
+    if (!this.materialHeader || !this.materialValues) return null;
+    const id = sampleByteRaster(this.materialHeader, this.materialValues, north, east);
+    if (id === null) return null;
+    return MATERIAL_BY_ID[id] ?? null;
   }
 
   getWaterSurfaceElevationM(north: number, east: number): number | null {

@@ -166,6 +166,38 @@ describe("Malecón hero acceptance", () => {
     expect(ceiling.position.z).toBe(-300);
   });
 
+  it("water depth is about 0 at the coastline and increases offshore", async () => {
+    const world = await loadWorld();
+    const water = JSON.parse(readFileSync(join(root, "public/maps/puerto-plata/water.json"), "utf8")) as {
+      shoreline: Array<[number, number]>;
+    };
+    expect(water.shoreline.length).toBeGreaterThan(10);
+    const coast = water.shoreline.find((point) => point[0] > -700 && point[0] < -600 && point[1] > 900 && point[1] < 1000)!;
+    const atShore = world.getWaterDepth(coast[0], coast[1]);
+    const near = world.getWaterDepth(coast[0] + 40, coast[1]);
+    const offshore = world.getWaterDepth(coast[0] + 200, coast[1]);
+    expect(atShore).not.toBeNull();
+    expect(atShore!).toBeLessThan(0.5);
+    expect(near!).toBeGreaterThan(atShore!);
+    expect(offshore!).toBeGreaterThan(near!);
+    expect(offshore!).toBeGreaterThan(8);
+    world.unload();
+  });
+
+  it("promenade is concrete and Long Beach is sand", async () => {
+    const world = await loadWorld();
+    const promenade = world.getSpawnPoints().find((item) => item.id === "pp-malecon-promenade")!;
+    const beach = world.getSpawnPoints().find((item) => item.id === "pp-long-beach")!;
+    expect(world.getSurfaceMaterial(promenade.position.x, promenade.position.y)).toBe("concrete");
+    expect(world.getSurfaceMaterial(beach.position.x, beach.position.y)).toBe("sand");
+    const promenadeGround = world.sampleGround(promenade.position.x, promenade.position.y);
+    expect(promenadeGround.loaded && promenadeGround.material).toBe("concrete");
+    world.respawn("pp-long-beach");
+    const beachGround = world.sampleGround(beach.position.x, beach.position.y);
+    expect(beachGround.loaded && beachGround.material).toBe("sand");
+    world.unload();
+  });
+
   it("M-H21 M-H22 attribution and licence scan", () => {
     const credits = openDataAttributions("puerto-plata")
       .map((item) => (item.type === "text" ? item.text : ""))

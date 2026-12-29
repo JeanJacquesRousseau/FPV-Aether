@@ -93,6 +93,49 @@ Open-data credits stay visible during flight. When Google tiles are visible, the
 - Render uses the canonical glTF basis: +X east, +Y up, -Z north.
 - `getGroundDown` returns the NED Down coordinate of the highest loaded surface, or `null` if collision is not loaded.
 
+## Water depth
+
+`/maps/puerto-plata/water-depth.bin` is a row-major `float32` raster. `/maps/puerto-plata/water-depth.json` is the header:
+
+```json
+{
+  "cols": 732,
+  "rows": 745,
+  "cellM": 5,
+  "minNorth": -2597,
+  "minEast": -1526,
+  "encoding": "float32",
+  "units": "m",
+  "seaLevelM": 0,
+  "positive": "down"
+}
+```
+
+Cell `(row, col)` is at NED `north = minNorth + row * cellM`, `east = minEast + col * cellM`. Depth is metres positive down from sea level 0 m orthometric. Land is 0. Offshore values come from GEBCO 2020 and blend into a nearshore ramp that is 0 m on the OSM coastline. `GeodataWorld.getWaterDepth(north, east)` bilinear-samples this raster.
+
+The coastline used for the sea polygon is exported as `water.json` `shoreline`, an array of `[north, east]` NED points.
+
+## Surface materials
+
+`/maps/puerto-plata/surface-material.bin` is a row-major `uint8` raster with the same header shape in `surface-material.json`. Ids match `src/world/materials.json`:
+
+| Id | Material |
+| --- | --- |
+| 1 | grass |
+| 2 | asphalt |
+| 3 | concrete |
+| 4 | wood |
+| 5 | snow |
+| 6 | sand |
+| 7 | rock |
+| 8 | building |
+| 9 | landmark |
+| 10 | water |
+
+The Malecón raster tags the promenade, sidewalk, and seawall as `concrete`, the avenue as `asphalt`, Long Beach as `sand`, and the sea as `water`. `GeodataWorld.getSurfaceMaterial(north, east)` reads the nearest cell.
+
+`src/world/materials.json` is the shared materials table. Each entry has `id`, `albedoLinear` (linear RGB), `roughness`, and `texture`. `src/world/materials.ts` exports it as `MATERIAL_TABLE`. The build copies the same file to `/maps/puerto-plata/materials.json`.
+
 ## Adding a location
 
 1. Append a version 2 entry to `public/data/locations.json`.

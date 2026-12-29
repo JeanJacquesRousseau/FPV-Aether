@@ -8,6 +8,7 @@ export const OPEN_DATA_CREDITS = {
   copernicusNotice:
     "The organisations in charge of the Copernicus programme by law or by delegation do not incur any liability for any use of the Copernicus WorldDEM-30",
   heroModels: "Puerto Plata landmark models, Aether FPV, placed on OpenStreetMap geometry.",
+  gebco: "GEBCO Compilation Group, GEBCO 2020 Grid",
   terrainCa:
     "Canadian terrain contains information licensed under the Open Government Licence – Canada. 3DEP and other terrain data courtesy of the U.S. Geological Survey. Via AWS Terrain Tiles.",
   montreal: "Bâtiments 3D 2020, Ville de Montréal, CC BY 4.0. Converted and simplified for Aether FPV.",
@@ -35,6 +36,11 @@ export function openDataAttributions(locationId: string): Attribution[] {
     });
     items.push({ type: "text", text: OPEN_DATA_CREDITS.copernicusNotice });
     items.push({ type: "text", text: OPEN_DATA_CREDITS.heroModels });
+    items.push({
+      type: "text",
+      text: OPEN_DATA_CREDITS.gebco,
+      url: "https://www.gebco.net/data_and_products/gridded_bathymetry_data/",
+    });
   } else {
     items.push({ type: "text", text: OPEN_DATA_CREDITS.terrainDr, url: "https://registry.opendata.aws/terrain-tiles/" });
   }
