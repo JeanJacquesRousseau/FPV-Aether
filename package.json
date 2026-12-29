@@ -14,7 +14,8 @@
     "e2e": "playwright test",
     "typecheck": "tsc --noEmit",
     "maps:build": "node scripts/build-maps.mjs",
-    "postinstall": "node scripts/copy-decoders.mjs"
+    "postinstall": "node scripts/copy-decoders.mjs",
+    "catalog": "node scripts/build-aircraft-catalog.mjs"
   },
   "dependencies": {
     "3d-tiles-renderer": "^0.5.5",

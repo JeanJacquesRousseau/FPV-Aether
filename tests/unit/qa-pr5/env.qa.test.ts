@@ -6,7 +6,7 @@ import { configForPreset, findPreset } from "../../../src/environment/presetsUi"
 import { defaultLocationWeather, loadWeatherSettings, saveWeatherSettings, defaultWeatherSettings, WEATHER_SETTINGS_KEY } from "../../../src/environment/weatherSettings";
 import { QUALITY_BUDGETS, particleCount } from "../../../src/environment/quality";
 import { nedToRender, renderToNed } from "../../../src/render/environment/renderCoordinates";
-import { parseAircraftCatalog } from "../../../src/data/aircraftCatalog";
+import { findAircraft, parseAircraftCatalog } from "../../../src/data/aircraftCatalog";
 import { PlaceholderQuadModel } from "../../../src/physics/placeholderQuad";
 import { FlatWorld } from "../../../src/physics/flatWorld";
 
@@ -26,7 +26,7 @@ function uniformWind(speed: number, from: number) {
 }
 function aircraft() {
   const cat = parseAircraftCatalog(JSON.parse(readFileSync(join(root, "public/data/aircraft.json"), "utf8")));
-  return cat.aircraft.find((a: any) => a.id === "freestyle-5in")!;
+  return findAircraft(cat, "freestyle-5in")!;
 }
 function quad(z = -50) {
   const m = new PlaceholderQuadModel();

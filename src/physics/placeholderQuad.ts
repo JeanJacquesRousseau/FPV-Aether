@@ -1,4 +1,5 @@
 import type { AircraftDefinition } from "../data/aircraftCatalog";
+import { GLTF_RENDER_BASIS, type RenderBasis } from "./frames";
 import { cloneState, type CollisionWorld, type FlightInputs, type FlightModel, type RigidBodyState, type SpawnPose } from "./types";
 import {
   createSpawnState,
@@ -12,11 +13,21 @@ export class PlaceholderQuadModel implements FlightModel {
   private aircraft: AircraftDefinition | null = null;
   private params: PlaceholderParams | null = null;
   private state: RigidBodyState | null = null;
+  private basis: RenderBasis = GLTF_RENDER_BASIS;
+
+  setRenderBasis(basis: RenderBasis): void {
+    this.basis = basis;
+  }
 
   init(aircraft: AircraftDefinition, spawn: SpawnPose): void {
     this.aircraft = aircraft;
     this.params = paramsFromAircraft(aircraft);
-    this.state = createSpawnState(spawn, spawn.position.z + this.params.collisionRadius, this.params.collisionRadius);
+    this.state = createSpawnState(
+      spawn,
+      spawn.position.z + this.params.collisionRadius,
+      this.params.collisionRadius,
+      this.basis,
+    );
   }
 
   step(inputs: FlightInputs, dt: number, world: CollisionWorld): void {
@@ -37,7 +48,12 @@ export class PlaceholderQuadModel implements FlightModel {
     if (!this.aircraft || !this.params) {
       throw new Error("PlaceholderQuadModel.reset called before init");
     }
-    this.state = createSpawnState(spawn, spawn.position.z + this.params.collisionRadius, this.params.collisionRadius);
+    this.state = createSpawnState(
+      spawn,
+      spawn.position.z + this.params.collisionRadius,
+      this.params.collisionRadius,
+      this.basis,
+    );
   }
 
   overrideState(state: RigidBodyState): void {

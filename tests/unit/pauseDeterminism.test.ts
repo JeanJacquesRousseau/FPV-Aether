@@ -3,7 +3,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { beforeEach, describe, expect, it } from "vitest";
 import { resetInputState } from "../../src/input/bindings";
-import { parseAircraftCatalog } from "../../src/data/aircraftCatalog";
+import { findAircraft, parseAircraftCatalog } from "../../src/data/aircraftCatalog";
 import { EnvironmentModel } from "../../src/environment/environment";
 import { configForPreset } from "../../src/environment/presetsUi";
 import { ENVIRONMENT_LOCATIONS } from "../../src/environment/maps";
@@ -19,7 +19,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
 
 function aircraft() {
   const catalog = parseAircraftCatalog(JSON.parse(readFileSync(join(root, "public/data/aircraft.json"), "utf8")));
-  return catalog.aircraft.find((item) => item.id === "freestyle-5in")!;
+  return findAircraft(catalog, "freestyle-5in")!;
 }
 
 function run(steps: number, pauseAt: number | null): RigidBodyState {

@@ -48,7 +48,7 @@ function memoryStore() {
 
 function aircraft() {
   const catalog = parseAircraftCatalog(JSON.parse(readFileSync(join(root, "public/data/aircraft.json"), "utf8")));
-  return catalog.aircraft.find((item) => item.id === "freestyle-5in")!;
+  return catalog.aircraft.find((item) => item.id === "generic-5-freestyle")!;
 }
 
 function bodyRates(command: { roll: number; pitch: number; yaw: number }) {

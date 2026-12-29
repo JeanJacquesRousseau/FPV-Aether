@@ -49,6 +49,12 @@ export class ShelterModel {
   private wakeCross = new Float64Array(32);
   private sideCross = new Float64Array(32);
   private roofCross = new Float64Array(32);
+  private h08 = new Float64Array(32);
+  private h13 = new Float64Array(32);
+  private h15 = new Float64Array(32);
+  private h16 = new Float64Array(32);
+  private wakeVert = new Float64Array(32);
+  private frontVert = new Float64Array(32);
   private shapeSeen = new Int32Array(32);
   private shapeGeneration = 1;
   private shapeDn = Number.NaN;
@@ -56,7 +62,12 @@ export class ShelterModel {
   private seen = new Int32Array(32);
   private seenCount = 0;
   private readonly collect = (building: BuildingProxy): void => {
-    this.seen[this.seenCount++] = this.slot(building);
+    let index = this.identity.get(building);
+    if (index === undefined) {
+      index = this.slot(building);
+      this.identity.set(building, index);
+    }
+    this.seen[this.seenCount++] = index;
     if (this.seenCount === this.seen.length) this.growSeen();
   };
 
@@ -109,6 +120,12 @@ export class ShelterModel {
     this.wakeCross = copy(this.wakeCross);
     this.sideCross = copy(this.sideCross);
     this.roofCross = copy(this.roofCross);
+    this.h08 = copy(this.h08);
+    this.h13 = copy(this.h13);
+    this.h15 = copy(this.h15);
+    this.h16 = copy(this.h16);
+    this.wakeVert = copy(this.wakeVert);
+    this.frontVert = copy(this.frontVert);
     const nextShapes = new Int32Array(n);
     nextShapes.set(this.shapeSeen);
     this.shapeSeen = nextShapes;
@@ -169,6 +186,12 @@ export class ShelterModel {
     this.wakeCross[i] = 1.15 * (width + 0.15 * this.wakes[i]!) + 0.5;
     this.sideCross[i] = width + 0.6 * height + 0.5;
     this.roofCross[i] = 1.2 * width + 0.5;
+    this.h08[i] = 0.8 * height;
+    this.h13[i] = 1.3 * height;
+    this.h15[i] = 1.5 * height;
+    this.h16[i] = 1.6 * height;
+    this.wakeVert[i] = Math.max(1, 0.3 * height);
+    this.frontVert[i] = Math.max(1, 0.5 * height);
   }
 
   private apply(i: number): void {
@@ -178,19 +201,23 @@ export class ShelterModel {
     const e = this.east - this.easts[i]!;
     if (n * n + e * e > this.reach2[i]!) return;
     const z = this.alt - this.bases[i]!;
-    if (z < -2 || z > 1.6 * H) return;
+    const h16 = this.h16[i]!;
+    if (z < -2 || z > h16) return;
     const dn = this.dn, de = this.de;
     const depth = this.depths[i]!;
     const width = this.widths[i]!;
     const along = n * dn + e * de;
     const wakeLength = this.wakes[i]!;
-    if (along >= depth + wakeLength || along <= -depth - 1.5 * H) return;
+    const h15 = this.h15[i]!;
+    if (along >= depth + wakeLength || along <= -depth - h15) return;
     const cross = Math.abs(n * -de + e * dn);
     const wakeCross = this.wakeCross[i]!;
     const sideCross = this.sideCross[i]!;
     const roofCross = this.roofCross[i]!;
     if (cross > wakeCross && cross > sideCross && (z < H || cross > roofCross)) return;
-    const verticalMask = z >= 1.3 * H ? 0 : z <= 0.8 * H ? 1 : 1 - smooth(0.8 * H, 1.3 * H, z);
+    const h08 = this.h08[i]!;
+    const h13 = this.h13[i]!;
+    const verticalMask = z >= h13 ? 0 : z <= h08 ? 1 : 1 - smooth(h08, h13, z);
     const x = along - depth;
 
     if (x >= 0 && x < wakeLength) {
@@ -201,16 +228,16 @@ export class ShelterModel {
         const influence = Math.exp(-x / this.expScale[i]!) * lateral * end * verticalMask;
         this.deficit = 1 - (1 - this.deficit) * (1 - 0.7 * influence);
         this.wake = Math.max(this.wake, influence);
-        this.vertical -= this.speed * 0.12 * influence * smooth(0, Math.max(1, 0.3 * H), z);
+        this.vertical -= this.speed * 0.12 * influence * smooth(0, this.wakeVert[i]!, z);
       }
     } else if (along <= -depth) {
       const front = -depth - along;
-      if (front < 1.5 * H) {
+      if (front < h15) {
         const lateral = cross >= 1.2 * width + 0.5 ? 0 : cross <= 0.8 * width ? 1 : 1 - smooth(0.8 * width, 1.2 * width + 0.5, cross);
         if (lateral > 0) {
-          const influence = (1 - smooth(0, 1.5 * H, front)) * lateral;
+          const influence = (1 - smooth(0, h15, front)) * lateral;
           this.deficit = 1 - (1 - this.deficit) * (1 - 0.35 * influence * verticalMask);
-          this.vertical += this.speed * 0.20 * influence * smooth(0, Math.max(1, 0.5 * H), z) * (1 - smooth(H, 1.5 * H, z));
+          this.vertical += this.speed * 0.20 * influence * smooth(0, this.frontVert[i]!, z) * (1 - smooth(H, h15, z));
         }
       }
     }
@@ -220,8 +247,8 @@ export class ShelterModel {
     if (axial <= 0) return;
     const side = cross <= 0.8 * width || cross >= sideCross ? 0
       : smooth(0.8 * width, width + 0.1 * H, cross) * (1 - smooth(width + 0.1 * H, sideCross, cross));
-    const roof = z <= H || z >= 1.6 * H || cross >= roofCross ? 0
-      : smooth(H, 1.15 * H, z) * (1 - smooth(1.15 * H, 1.6 * H, z)) * (1 - smooth(0.8 * width, roofCross, cross));
+    const roof = z <= H || z >= h16 || cross >= roofCross ? 0
+      : smooth(H, 1.15 * H, z) * (1 - smooth(1.15 * H, h16, z)) * (1 - smooth(0.8 * width, roofCross, cross));
     if (side <= 0 && roof <= 0) return;
     this.speedup = Math.max(this.speedup, 0.15 * axial * Math.max(side * verticalMask, roof));
     this.wake = Math.max(this.wake, 0.5 * axial * Math.max(side * verticalMask, roof));

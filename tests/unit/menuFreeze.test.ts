@@ -13,7 +13,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
 
 function freestyle() {
   const catalog = parseAircraftCatalog(JSON.parse(readFileSync(join(root, "public/data/aircraft.json"), "utf8")));
-  const craft = catalog.aircraft.find((item) => item.id === "freestyle-5in");
+  const craft = catalog.aircraft.find((item) => item.id === "generic-5-freestyle");
   if (!craft) throw new Error("missing freestyle");
   return craft;
 }
@@ -21,6 +21,7 @@ function freestyle() {
 function spawnAtTenMetres() {
   const model = new PlaceholderQuadModel();
   const world = new FlatWorld(0);
+  // NED: 10 m altitude is down = -10.
   model.init(freestyle(), { position: { x: 0, y: 0, z: -10 }, yawRad: 0 });
   const loop = new SimulationLoop(model, world);
   loop.syncFromModel();

@@ -97,7 +97,7 @@ button:hover { border-color: var(--accent); }
 .status-line {
   position: absolute;
   left: 16px;
-  top: 78px;
+  top: 148px;
   z-index: 3;
 }
 
@@ -121,6 +121,7 @@ button:hover { border-color: var(--accent); }
 }
 
 .osd-top { top: 78px; }
+.osd-craft { top: 112px; }
 .osd-bottom { bottom: 36px; }
 
 .osd-craft {
@@ -250,9 +251,19 @@ fieldset {
   place-items: center;
   background: linear-gradient(180deg, rgba(6, 10, 14, 0.28), rgba(6, 10, 14, 0.72));
   z-index: 4;
+  pointer-events: none;
+}
+
+@media (min-width: 900px) {
+  .menu {
+    place-items: center start;
+    padding-left: 32px;
+    background: linear-gradient(90deg, rgba(6, 10, 14, 0.78), rgba(6, 10, 14, 0.18) 52%, rgba(6, 10, 14, 0.08));
+  }
 }
 
 .menu-card {
+  pointer-events: auto;
   width: min(440px, calc(100% - 32px));
   padding: 28px 24px;
   background: rgba(8, 12, 16, 0.9);
@@ -385,7 +396,7 @@ body.weather-open:not(.flying) .weather {
 @media (max-width: 720px) {
   .osd-top, .osd-bottom { font-size: 14px; left: 12px; right: 12px; }
   .osd-top { top: 132px; }
-  .status-line { top: 132px; }
+  .status-line { top: 168px; }
   .topbar { align-items: stretch; }
   .menu-card h1 { font-size: 34px; }
 }

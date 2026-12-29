@@ -14,7 +14,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
 
 function freestyle() {
   const catalog = parseAircraftCatalog(JSON.parse(readFileSync(join(root, "public/data/aircraft.json"), "utf8")));
-  const craft = catalog.aircraft.find((item) => item.id === "freestyle-5in");
+  const craft = catalog.aircraft.find((item) => item.id === "generic-5-freestyle");
   if (!craft) throw new Error("missing freestyle");
   return craft;
 }
