@@ -97,6 +97,16 @@ export function fingerprintDs4BtProfile(
 const fingerprintedProfiles = new Map<string, GamepadBindings>();
 let mappingLocked = false;
 
+type FingerprintPad = Pick<RawGamepadSnapshot, "id" | "mapping" | "axes"> & {
+  buttons?: RawGamepadSnapshot["buttons"];
+};
+
+/** Cache identity includes the live pad shape so two devices that share an id cannot reuse a layout. */
+export function fingerprintCacheKey(pad: FingerprintPad): string {
+  const buttons = pad.buttons?.length ?? 0;
+  return `${pad.id}|${pad.axes.length}|${buttons}|${pad.mapping}`;
+}
+
 /** While armed, mapping must not be re-detected or replaced. */
 export function setMappingLocked(locked: boolean): void {
   mappingLocked = locked;
@@ -105,15 +115,22 @@ export function setMappingLocked(locked: boolean): void {
 /** Forget a cached layout so a later disarmed connect can fingerprint again. */
 export function forgetFingerprintedProfile(padId: string): void {
   if (mappingLocked || !padId) return;
-  fingerprintedProfiles.delete(padId);
+  for (const key of [...fingerprintedProfiles.keys()]) {
+    if (key === padId || key.startsWith(`${padId}|`)) fingerprintedProfiles.delete(key);
+  }
 }
 
-export function padHasKnownProfile(pad: Pick<RawGamepadSnapshot, "id" | "mapping" | "axes">): boolean {
+/** Drop cached layouts for this pad so the next disarmed rest sample fingerprints again. */
+export function beginFingerprintConnect(padId: string): void {
+  forgetFingerprintedProfile(padId);
+}
+
+export function padHasKnownProfile(pad: FingerprintPad): boolean {
   if (pad.mapping === "standard") return true;
   return resolveFingerprintedProfile(pad) !== null;
 }
 
-export function defaultBindingsForPad(pad: Pick<RawGamepadSnapshot, "id" | "mapping" | "axes">): GamepadBindings {
+export function defaultBindingsForPad(pad: FingerprintPad): GamepadBindings {
   if (pad.mapping === "standard") {
     return cloneBindings(STANDARD_BINDINGS);
   }
@@ -122,15 +139,22 @@ export function defaultBindingsForPad(pad: Pick<RawGamepadSnapshot, "id" | "mapp
   return cloneBindings(STANDARD_BINDINGS);
 }
 
-function resolveFingerprintedProfile(pad: Pick<RawGamepadSnapshot, "id" | "mapping" | "axes">): GamepadBindings | null {
-  if (pad.id && fingerprintedProfiles.has(pad.id) && pad.mapping !== "standard") {
-    return cloneBindings(fingerprintedProfiles.get(pad.id)!);
+function resolveFingerprintedProfile(pad: FingerprintPad): GamepadBindings | null {
+  const key = pad.id ? fingerprintCacheKey(pad) : "";
+  if (key && fingerprintedProfiles.has(key) && pad.mapping !== "standard") {
+    return cloneBindings(fingerprintedProfiles.get(key)!);
+  }
+  // A cached layout for the same id but a different axis count, button count, or mapping is a mismatch.
+  if (pad.id && pad.mapping !== "standard") {
+    for (const cached of fingerprintedProfiles.keys()) {
+      if (cached.startsWith(`${pad.id}|`) && cached !== key) return null;
+    }
   }
   // Fingerprint only while disarmed, and only from a resting pose.
   if (mappingLocked) return null;
   const fingerprinted = fingerprintDs4BtProfile(pad);
-  if (fingerprinted && pad.id) {
-    fingerprintedProfiles.set(pad.id, fingerprinted);
+  if (fingerprinted && key) {
+    fingerprintedProfiles.set(key, fingerprinted);
     return fingerprinted;
   }
   return null;

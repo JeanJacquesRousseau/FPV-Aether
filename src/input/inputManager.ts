@@ -2,6 +2,7 @@ import { PHYSICS_DT } from "../sim/loop";
 import {
   cloneBindings,
   defaultBindingsForPad,
+  beginFingerprintConnect,
   forgetFingerprintedProfile,
   savePadBindings,
   setMappingLocked,
@@ -65,6 +66,7 @@ export class InputManager {
   private armReleasedSinceGate = new Map<string, boolean>();
   private lastArmPadKey = "";
   private lastSeenPadId = "";
+  private lastSeenPadShape = "";
   private keyboardArmReleased = false;
 
   constructor(settings: InputSettings, target: Window = window, options: InputManagerOptions = {}) {
@@ -399,12 +401,17 @@ export class InputManager {
     if (!pad.connected || !pad.id) {
       if (this.lastSeenPadId) forgetFingerprintedProfile(this.lastSeenPadId);
       this.lastSeenPadId = "";
+      this.lastSeenPadShape = "";
       return;
     }
+    const shape = `${pad.id}|${pad.axes.length}|${pad.buttons.length}|${pad.mapping}|${pad.index}`;
+    const freshConnect = this.lastSeenPadShape === "" || this.lastSeenPadShape !== shape;
     if (this.lastSeenPadId && this.lastSeenPadId !== pad.id) {
       forgetFingerprintedProfile(this.lastSeenPadId);
     }
+    if (freshConnect) beginFingerprintConnect(pad.id);
     this.lastSeenPadId = pad.id;
+    this.lastSeenPadShape = shape;
   }
 
   private beginArmGate(): void {
