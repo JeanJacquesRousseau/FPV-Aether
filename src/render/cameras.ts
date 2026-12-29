@@ -68,6 +68,12 @@ export class CameraRig {
   private readonly worldOffset = new THREE.Vector3();
   private readonly yawOnly = new THREE.Quaternion();
   private readonly tilt = new THREE.Quaternion();
+  private flightMode = "normal";
+
+  /** DJI FPV Manual locks gimbal tilt to the body. Normal and Sport keep the horizon level. */
+  setFlightMode(mode: string): void {
+    this.flightMode = mode;
+  }
 
   setRenderBasis(_basis: RenderBasis): void {
     // Worlds render through applyNedPose; the catalog basis hook stays for callers.
@@ -124,7 +130,8 @@ export class CameraRig {
     const tiltRad = (this.config.uptiltDeg * Math.PI) / 180;
     this.worldOffset.set(this.config.positionM[0], this.config.positionM[1], this.config.positionM[2]);
 
-    if (this.config.stabilized && this.config.mountType !== "fixed") {
+    const bodyLocked = this.flightMode === "acro" || this.flightMode === "manual";
+    if (!bodyLocked && this.config.stabilized && this.config.mountType !== "fixed") {
       if (this.fpv.parent) this.fpv.parent.remove(this.fpv);
       this.worldOffset.applyQuaternion(aircraft.quaternion);
       this.fpv.position.copy(aircraft.position).add(this.worldOffset);

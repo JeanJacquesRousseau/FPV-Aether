@@ -9,7 +9,9 @@ test("default release menu offers only the DJI FPV Malecón slice", async ({ pag
   await expect(page.getByTestId("location-selector").locator("option")).toHaveCount(1);
   await expect(page.getByTestId("location-selector")).toHaveValue("puerto-plata");
   await expect(page.getByTestId("spawn-selector")).toHaveValue("pp-malecon");
+  await expect(page.getByTestId("spawn-selector").locator("option")).toHaveCount(1);
   await expect(page.getByTestId("weather-toggle")).toBeHidden();
+  await expect(page.getByTestId("slice-time")).toHaveValue("9");
 });
 
 test("dev flag restores the full catalog, maps, and weather", async ({ page }) => {

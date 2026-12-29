@@ -52,9 +52,11 @@ import {
   RELEASE_PROFILE,
   isDevCatalogEnabled,
   releaseWeatherPresetId,
+  sliceEnvironmentConfig,
   visibleAircraft,
   visibleLocations,
 } from "./release/profile";
+import { PUERTO_PLATA_CALM_SUNNY } from "./environment/releasePreset";
 
 export async function startApp(): Promise<void> {
   const canvas = requireElement<HTMLCanvasElement>("sim-canvas");
@@ -132,8 +134,16 @@ export async function startApp(): Promise<void> {
   }
   requireElement("weather-toggle").classList.toggle("hidden", !devCatalog);
   requireElement("weather-toggle-flight").classList.toggle("hidden", !devCatalog);
+  const timeRow = document.getElementById("slice-time-row");
+  const timeSlider = document.getElementById("slice-time") as HTMLInputElement | null;
+  if (timeRow) timeRow.classList.toggle("hidden", devCatalog);
+  timeSlider?.addEventListener("input", () => {
+    if (devCatalog || !timeSlider) return;
+    environmentRenderer.setClock(RELEASE_PROFILE.localDate, Number(timeSlider.value));
+  });
   fillLensSelector(aircraft, 0);
   fillFlightModeSelectors(aircraft, aircraft.physics.control.defaultMode);
+  rig.setFlightMode(aircraft.physics.control.defaultMode);
   syncCameraTiltLimits(aircraft);
   showAircraftNote(aircraft);
 
@@ -169,8 +179,12 @@ export async function startApp(): Promise<void> {
   });
   requireElement("fly-button").addEventListener("click", () => setFlying(true));
   requireElement("menu-toggle").addEventListener("click", () => setFlying(false));
-  requireElement("weather-toggle").addEventListener("click", () => openWeather());
-  requireElement("weather-toggle-flight").addEventListener("click", () => openWeather());
+  requireElement("weather-toggle").addEventListener("click", () => {
+    if (devCatalog) void openWeather();
+  });
+  requireElement("weather-toggle-flight").addEventListener("click", () => {
+    if (devCatalog) void openWeather();
+  });
   requireElement("credits-toggle").addEventListener("click", () => {
     requireElement("credits-panel").classList.toggle("hidden");
   });
@@ -224,6 +238,7 @@ export async function startApp(): Promise<void> {
   const applyFlightMode = (mode: string) => {
     if (model.setFlightMode?.(mode)) {
       fillFlightModeSelectors(aircraft, mode);
+      rig.setFlightMode(mode);
     }
   };
   requireElement<HTMLSelectElement>("flight-mode-selector").addEventListener("change", (event) => {
@@ -279,7 +294,7 @@ export async function startApp(): Promise<void> {
     syncOsdSafeTop(flying);
 
     const menuNav = input.pollMenu(now);
-    if (menuNav.openWeather) {
+    if (menuNav.openWeather && devCatalog) {
       if (weatherOpen()) closeWeather(false);
       else void openWeather();
     }
@@ -419,6 +434,10 @@ export async function startApp(): Promise<void> {
         pose.position,
         envSample,
       );
+      if (!devCatalog) {
+        envSample.density = RELEASE_PROFILE.densityKgM3;
+        envSample.densityRatio = RELEASE_PROFILE.densityKgM3 / 1.225;
+      }
       environmentRenderer.update(
         rig.active(),
         pose.time,
@@ -604,11 +623,17 @@ export async function startApp(): Promise<void> {
   function currentLocationWeather() {
     const presetId = releaseWeatherPresetId(devCatalog, location.id, defaultPresetForLocation(location.id));
     if (!devCatalog) {
-      return defaultLocationWeather(presetId, presetDate(presetId), presetHour(presetId));
+      return defaultLocationWeather(presetId, RELEASE_PROFILE.localDate, RELEASE_PROFILE.localHour);
     }
     const saved = weatherSettings.byLocation[location.id];
     if (saved) return saved;
     return defaultLocationWeather(presetId, presetDate(presetId), presetHour(presetId));
+  }
+
+  function activeEnvironmentConfig(presetId: string, hour: number) {
+    if (!devCatalog) return sliceEnvironmentConfig();
+    const hints = locationHints(location.id, usedFallback);
+    return configForPreset(presetId, hints.location, hour);
   }
 
   function currentPresetId(): string {
@@ -621,10 +646,11 @@ export async function startApp(): Promise<void> {
     const envWorld = environmentWorldFrom(world, location, usedFallback);
     envModel.setWorld(envWorld);
     const weather = currentLocationWeather();
-    envModel.setConfig(configForPreset(weather.presetId, hints.location, weather.localHour));
+    envModel.setConfig(activeEnvironmentConfig(weather.presetId, weather.localHour));
     envModel.reset(weather.seed);
     environmentRenderer.attachWorld(world, hints.location, hints.timeZone);
     environmentRenderer.setClock(weather.localDate, weather.localHour);
+    if (!devCatalog) environmentRenderer.applyReleaseLook(PUERTO_PLATA_CALM_SUNNY);
     geometryLocationId = hints.location.id;
   }
 
@@ -879,10 +905,14 @@ function syncCameraTiltLimits(aircraft: AircraftDefinition): void {
 }
 
 function cameraConfig(aircraft: AircraftDefinition, settings: InputSettings) {
+  const sliceFov =
+    aircraft.id === RELEASE_PROFILE.aircraftId && settings.cameraFovHorizontalDeg === null
+      ? RELEASE_PROFILE.cameraFovHorizontalDeg
+      : settings.cameraFovHorizontalDeg;
   return cameraConfigFromAircraft(
     aircraft.camera,
     settings.cameraUptiltDeg,
-    settings.cameraFovHorizontalDeg,
+    sliceFov,
     aircraft.physics.geometry.wheelbaseM,
   );
 }

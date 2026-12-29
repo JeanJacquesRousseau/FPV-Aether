@@ -1,5 +1,8 @@
 import type { AircraftCatalog, AircraftDefinition } from "../data/aircraftCatalog";
 import type { LocationDefinition, LocationSpawn, LocationsCatalog } from "../data/locationsCatalog";
+import { createCalmConfig } from "../environment/environment";
+import { PUERTO_PLATA_CALM_SUNNY, releasePresetLocalHour } from "../environment/releasePreset";
+import type { EnvironmentConfig } from "../environment/types";
 
 /**
  * First-release vertical slice. Maps can replace the spawn block in a follow-up
@@ -28,8 +31,15 @@ export interface ReleaseProfile {
   locationId: string;
   locationLabel: string;
   defaultSpawnId: string;
-  weatherPresetId: "calm";
+  weatherPresetId: "puerto-plata-calm-sunny";
   weatherLabel: string;
+  cameraFovHorizontalDeg: number;
+  localDate: string;
+  localHour: number;
+  timeZone: string;
+  timeScale: 0;
+  realTime: false;
+  densityKgM3: number;
   spawns: ReleaseSpawn[];
 }
 
@@ -41,8 +51,15 @@ export const RELEASE_PROFILE: ReleaseProfile = {
   locationId: "puerto-plata",
   locationLabel: "Puerto Plata Malecón",
   defaultSpawnId: "pp-malecon",
-  weatherPresetId: "calm",
+  weatherPresetId: "puerto-plata-calm-sunny",
   weatherLabel: "Calm & sunny",
+  cameraFovHorizontalDeg: 150,
+  localDate: PUERTO_PLATA_CALM_SUNNY.sun.localDate,
+  localHour: releasePresetLocalHour(),
+  timeZone: PUERTO_PLATA_CALM_SUNNY.timeZone,
+  timeScale: 0,
+  realTime: false,
+  densityKgM3: PUERTO_PLATA_CALM_SUNNY.atmosphere.densityKgM3,
   spawns: [
     {
       id: "pp-malecon",
@@ -108,10 +125,45 @@ export function visibleLocations(catalog: LocationsCatalog, dev: boolean): Locat
   const locations = dev
     ? catalog.locations
     : catalog.locations.filter((item) => item.id === RELEASE_PROFILE.locationId);
-  return locations.map((item) => (item.id === RELEASE_PROFILE.locationId ? applyReleaseSpawns(item) : item));
+  return locations.map((item) => {
+    if (item.id !== RELEASE_PROFILE.locationId) return item;
+    const sliced = applyReleaseSpawns(item);
+    if (dev) return sliced;
+    return {
+      ...sliced,
+      spawns: sliced.spawns.filter((spawn) => spawn.id === RELEASE_PROFILE.defaultSpawnId),
+    };
+  });
 }
 
 export function releaseWeatherPresetId(dev: boolean, locationId: string, fallback: string): string {
   if (!dev && locationId === RELEASE_PROFILE.locationId) return RELEASE_PROFILE.weatherPresetId;
   return fallback;
+}
+
+/** Slice weather: calm air from the Environment preset, with the pinned density and clock. */
+export function sliceEnvironmentConfig(): EnvironmentConfig {
+  const preset = PUERTO_PLATA_CALM_SUNNY;
+  const config = createCalmConfig();
+  config.id = preset.id;
+  config.wind.speed10Mps = preset.wind.speed10Mps;
+  config.wind.gust10Mps = preset.wind.gust10Mps;
+  config.wind.fromDeg = preset.wind.fromDeg;
+  config.wind.turbulenceEnabled = preset.wind.turbulenceEnabled;
+  config.wind.convectiveSigmaMps = 0;
+  config.atmosphere.referenceAltitudeMslM = preset.atmosphere.referenceAltitudeMslM;
+  config.atmosphere.temperatureC = preset.atmosphere.temperatureC;
+  config.atmosphere.pressurePa = preset.atmosphere.pressurePa;
+  config.atmosphere.relativeHumidity = preset.atmosphere.relativeHumidity;
+  config.visual.cloudCover = preset.sky.clouds.coverage;
+  config.visual.cloudBaseMslM = preset.sky.clouds.baseMslM;
+  config.visual.visibilityM = preset.sky.visibilityM;
+  config.visual.initialWetness = 0;
+  config.visual.initialSnowDepthM = 0;
+  return config;
+}
+
+export function sliceSpawnChoices(dev: boolean): string[] | null {
+  if (dev) return null;
+  return [RELEASE_PROFILE.defaultSpawnId];
 }

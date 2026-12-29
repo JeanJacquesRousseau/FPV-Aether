@@ -3,6 +3,7 @@ import { localTimeToUtc } from "../../environment/solar";
 import { QUALITY_BUDGETS, particleCount } from "../../environment/quality";
 import type { EnvironmentModel } from "../../environment/environment";
 import type { EnvironmentConfig, EnvironmentLocation, QualityTier } from "../../environment/types";
+import type { ReleasePreset } from "../../environment/releasePreset";
 import type { World } from "../../world/types";
 import { solarPositionForRender } from "./renderCoordinates";
 
@@ -63,6 +64,7 @@ export class EnvironmentRenderer {
   private lensScene: THREE.Scene | null = null;
   private lensCamera: THREE.OrthographicCamera | null = null;
   private target: THREE.WebGLRenderTarget | null = null;
+  private releaseLook: ReleasePreset | null = null;
 
   constructor(options: EnvironmentRendererOptions) {
     this.scene = options.scene;
@@ -99,6 +101,7 @@ export class EnvironmentRenderer {
     this.location = location;
     this.timeZone = timeZone;
     this.registerMaterials(world.getRoot());
+    if (this.releaseLook) this.restyleWater(this.releaseLook);
     this.stripForeignLights();
   }
 
@@ -138,8 +141,39 @@ export class EnvironmentRenderer {
     this.lastSunUpdate = -1;
   }
 
+  /**
+   * Closest existing look for the slice preset. Hillaire/Hosek sky, auto exposure,
+   * and swell stay as gaps; fog, AgX, sea colour, and roughness are applied here.
+   */
+  applyReleaseLook(preset: ReleasePreset): void {
+    this.releaseLook = preset;
+    this.renderer.toneMapping = THREE.AgXToneMapping;
+    this.renderer.toneMappingExposure = preset.exposure.toneMappingExposureAtDefaultEv;
+    const fogColour = new THREE.Color(preset.sky.fogFallbackSrgb);
+    this.scene.fog = new THREE.FogExp2(fogColour.getHex(), 1.9776 / preset.sky.visibilityM);
+    if (this.scene.background instanceof THREE.Color) this.scene.background.copy(fogColour);
+    this.restyleWater(preset);
+  }
+
+  private restyleWater(preset: ReleasePreset): void {
+    const root = this.world?.getRoot();
+    if (!root) return;
+    root.traverse((obj) => {
+      if (!(obj instanceof THREE.Mesh)) return;
+      const materials = Array.isArray(obj.material) ? obj.material : [obj.material];
+      for (const material of materials) {
+        if (material.userData.surface !== "water" && obj.userData.surface !== "water") continue;
+        if (material instanceof THREE.MeshStandardMaterial) {
+          material.color.set(preset.sea.deepColourSrgb);
+          material.roughness = preset.sea.roughness;
+          material.metalness = 0;
+        }
+      }
+    });
+  }
+
   applyVisual(config: EnvironmentConfig, wetness: number, snowDepthM: number): void {
-    const visibility = Math.max(50, config.visual.visibilityM);
+    const visibility = Math.max(50, this.releaseLook?.sky.visibilityM ?? config.visual.visibilityM);
     const fog = this.scene.fog;
     if (fog instanceof THREE.FogExp2) {
       fog.density = 1.9776 / visibility;
@@ -150,8 +184,14 @@ export class EnvironmentRenderer {
     this.hemi.intensity = 1.05 + 0.2 * overcast + (snowDepthM > 0.05 ? 0.15 : 0);
     this.sun.intensity = 1.45 * (1 - 0.55 * overcast) * Math.max(0.18, this.dayFactor);
     const horizon = new THREE.Color().setHSL(0.58, 0.35 * (1 - overcast), 0.62 - 0.12 * overcast);
-    if (this.scene.fog instanceof THREE.FogExp2) this.scene.fog.color.copy(horizon);
-    if (this.scene.background instanceof THREE.Color) this.scene.background.copy(horizon);
+    if (this.releaseLook) {
+      const fogColour = new THREE.Color(this.releaseLook.sky.fogFallbackSrgb);
+      if (this.scene.fog instanceof THREE.FogExp2) this.scene.fog.color.copy(fogColour);
+      if (this.scene.background instanceof THREE.Color) this.scene.background.copy(fogColour);
+    } else {
+      if (this.scene.fog instanceof THREE.FogExp2) this.scene.fog.color.copy(horizon);
+      if (this.scene.background instanceof THREE.Color) this.scene.background.copy(horizon);
+    }
     const skyMat = this.sky.material as THREE.ShaderMaterial;
     skyMat.uniforms.uOvercast!.value = overcast;
     skyMat.uniforms.uHorizon!.value.copy(horizon);

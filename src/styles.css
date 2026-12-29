@@ -238,6 +238,13 @@ button:hover { border-color: var(--accent); }
   color: var(--warn);
   font-size: 13px;
 }
+@media (max-width: 480px) {
+  .menu-input-status,
+  .storage-notice,
+  #storage-notice {
+    margin-bottom: 28px;
+  }
+}
 fieldset {
   border: 1px solid var(--line);
   border-radius: 8px;
@@ -335,7 +342,7 @@ fieldset {
 .attribution {
   position: absolute;
   right: 12px;
-  bottom: 72px;
+  bottom: 12px;
   left: auto;
   top: auto;
   max-width: min(360px, calc(100% - 24px));

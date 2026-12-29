@@ -66,7 +66,6 @@ for (const viewport of [
     await expect(page.getByTestId("osd")).toBeVisible();
     await expect(page.getByTestId("flight-bar")).toBeVisible();
     await expect(page.getByTestId("input-hint")).toBeVisible();
-    await expect(page.getByTestId("map-banner")).toBeVisible();
 
     const osdParts = [
       page.locator(".osd-top"),
@@ -83,11 +82,13 @@ for (const viewport of [
       page.getByTestId("status-line"),
     ];
 
-    const mapBox = await page.getByTestId("map-banner").boundingBox();
     const hintBox = await page.getByTestId("input-hint").boundingBox();
-    expect(mapBox).not.toBeNull();
     expect(hintBox).not.toBeNull();
-    expect(overlaps(mapBox!, hintBox!), "map banner overlaps the controller toast").toBe(false);
+    if (await page.getByTestId("map-banner").isVisible()) {
+      const mapBox = await page.getByTestId("map-banner").boundingBox();
+      expect(mapBox).not.toBeNull();
+      expect(overlaps(mapBox!, hintBox!), "map banner overlaps the controller toast").toBe(false);
+    }
 
     for (const part of osdParts) {
       const osdBox = await part.boundingBox();

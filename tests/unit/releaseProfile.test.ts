@@ -8,9 +8,14 @@ import {
   RELEASE_PROFILE,
   applyReleaseSpawns,
   isDevCatalogEnabled,
+  sliceEnvironmentConfig,
   visibleAircraft,
   visibleLocations,
 } from "../../src/release/profile";
+import { PUERTO_PLATA_CALM_SUNNY } from "../../src/environment/releasePreset";
+import { EnvironmentModel } from "../../src/environment/environment";
+import { ENVIRONMENT_LOCATIONS } from "../../src/environment/maps";
+import { localTimeToUtc, solarPosition } from "../../src/environment/solar";
 import { headingDegToYawRad } from "../../src/coords/geo";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -24,9 +29,15 @@ describe("release profile", () => {
     expect(visibleLocations(locations, false).map((item) => item.id)).toEqual(["puerto-plata"]);
     const slice = visibleLocations(locations, false)[0]!;
     expect(slice.defaultSpawnId).toBe("pp-malecon");
-    expect(slice.spawns.map((item) => item.id)).toEqual(["pp-malecon", "pp-fortaleza-san-felipe"]);
+    expect(slice.spawns.map((item) => item.id)).toEqual(["pp-malecon"]);
     expect(RELEASE_PROFILE.summary).toBe("DJI FPV · Puerto Plata Malecón · Calm & sunny");
-    expect(RELEASE_PROFILE.weatherPresetId).toBe("calm");
+    expect(RELEASE_PROFILE.weatherPresetId).toBe("puerto-plata-calm-sunny");
+    expect(RELEASE_PROFILE.localDate).toBe("2026-01-15");
+    expect(RELEASE_PROFILE.localHour).toBe(9);
+    expect(RELEASE_PROFILE.timeScale).toBe(0);
+    expect(RELEASE_PROFILE.realTime).toBe(false);
+    expect(RELEASE_PROFILE.densityKgM3).toBe(1.182634);
+    expect(RELEASE_PROFILE.cameraFovHorizontalDeg).toBe(150);
   });
 
   it("keeps the Maps provisional Malecón and Fortaleza coordinates", () => {
@@ -70,5 +81,25 @@ describe("release profile", () => {
     const puerto = locations.locations.find((item) => item.id === "puerto-plata")!;
     expect(applyReleaseSpawns(puerto).spawns).toHaveLength(2);
     expect(puerto.spawns.length).toBeGreaterThan(2);
+  });
+
+  it("starts the slice on calm air, the pinned density, and the 15 January 09:00 sun", () => {
+    const config = sliceEnvironmentConfig();
+    expect(config.wind.speed10Mps).toBe(0);
+    expect(config.wind.gust10Mps).toBe(0);
+    expect(config.wind.turbulenceEnabled).toBe(false);
+    expect(config.visual.visibilityM).toBe(50000);
+    const model = new EnvironmentModel(config);
+    model.setWorld({
+      origin: ENVIRONMENT_LOCATIONS["puerto-plata"].origin,
+      locationId: "puerto-plata",
+    });
+    const sample = model.sample(0, { x: 0, y: 0, z: 0 });
+    expect(sample.windNed).toEqual({ x: 0, y: 0, z: 0 });
+    expect(sample.density).toBe(PUERTO_PLATA_CALM_SUNNY.atmosphere.densityKgM3);
+    const utc = localTimeToUtc("2026-01-15", 9, "America/Santo_Domingo");
+    const sun = solarPosition(ENVIRONMENT_LOCATIONS["puerto-plata"], utc);
+    expect(sun.elevationDeg).toBeCloseTo(20.051, 2);
+    expect(sun.azimuthDeg).toBeCloseTo(122.548, 2);
   });
 });

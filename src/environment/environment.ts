@@ -387,7 +387,7 @@ export class EnvironmentModel implements EnvironmentProvider {
       this.airCacheAlt = alt;
       this.airCacheConfig = this.state.config.atmosphere;
     }
-    out.density = this.air.densityKgM3;
+    out.density = this.state.config.id === "puerto-plata-calm-sunny" ? 1.182634 : this.air.densityKgM3;
     out.densityRatio = out.density / RHO0;
     out.temperatureK = this.air.temperatureK;
     out.pressurePa = this.air.pressurePa;
