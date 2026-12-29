@@ -37,7 +37,7 @@ docs/contracts/
   world.md
 ```
 
-The simulation runs at 500 Hz with an accumulator. Rendering interpolates between the previous and current physics states. `stepPlaceholderQuad` is a pure function of state, inputs, `dt`, aircraft params, and world queries.
+The simulation runs at 1000 Hz (1 ms step, P-INT-01) with an accumulator. The rate stays configurable through `SimulationLoop`. Rendering interpolates between the previous and current physics states. `stepPlaceholderQuad` is a pure function of state, inputs, `dt`, aircraft params, and world queries.
 
 Physics sits behind `FlightModel` (`init` / `step` / `getState` / `reset`). Worlds sit behind `World` (`load` / `unload`, spawn points, ground height, collision raycast). See `docs/contracts/`.
 

@@ -1,9 +1,11 @@
 import { cloneState, type FlightInputs, type FlightModel, type RigidBodyState, type CollisionWorld } from "../physics/types";
 import { lerpVec3, slerp } from "../physics/math";
 
-export const PHYSICS_HZ = 500;
+/** Acceptance criterion P-INT-01: default physics step is 1 ms. */
+export const DEFAULT_PHYSICS_HZ = 1000;
+export const PHYSICS_HZ = DEFAULT_PHYSICS_HZ;
 export const PHYSICS_DT = 1 / PHYSICS_HZ;
-const MAX_STEPS_PER_FRAME = 20;
+const MAX_FRAME_DT = 0.1;
 
 export interface SimLoopStats {
   stepsLastSecond: number;
@@ -11,11 +13,19 @@ export interface SimLoopStats {
   alpha: number;
 }
 
+export interface SimulationLoopOptions {
+  /** Physics rate in Hz. Defaults to 1000 (1 ms step). */
+  physicsHz?: number;
+}
+
 /**
  * Fixed-timestep accumulator. Rendering reads an interpolated pose;
- * physics always advances in PHYSICS_DT slices.
+ * physics always advances in fixed dt slices.
  */
 export class SimulationLoop {
+  readonly physicsHz: number;
+  readonly physicsDt: number;
+  private readonly maxStepsPerFrame: number;
   private accumulator = 0;
   private previous: RigidBodyState;
   private current: RigidBodyState;
@@ -27,7 +37,15 @@ export class SimulationLoop {
   constructor(
     private readonly model: FlightModel,
     private readonly world: CollisionWorld,
+    options: SimulationLoopOptions = {},
   ) {
+    const hz = options.physicsHz ?? PHYSICS_HZ;
+    if (!Number.isFinite(hz) || hz <= 0) {
+      throw new Error(`physicsHz must be a positive number, got ${String(hz)}`);
+    }
+    this.physicsHz = hz;
+    this.physicsDt = 1 / hz;
+    this.maxStepsPerFrame = Math.max(1, Math.ceil(MAX_FRAME_DT * hz));
     this.current = model.getState();
     this.previous = cloneState(this.current);
   }
@@ -46,17 +64,17 @@ export class SimulationLoop {
    * frameDt may come from the wall clock; the physics step itself must not.
    */
   advance(frameDt: number, sampleInputs: () => FlightInputs): number {
-    const dt = Math.min(Math.max(frameDt, 0), 0.1);
+    const dt = Math.min(Math.max(frameDt, 0), MAX_FRAME_DT);
     this.accumulator += dt;
     let steps = 0;
-    while (this.accumulator >= PHYSICS_DT && steps < MAX_STEPS_PER_FRAME) {
+    while (this.accumulator >= this.physicsDt && steps < this.maxStepsPerFrame) {
       this.previous = cloneState(this.current);
-      this.model.step(sampleInputs(), PHYSICS_DT, this.world);
+      this.model.step(sampleInputs(), this.physicsDt, this.world);
       this.current = this.model.getState();
-      this.accumulator -= PHYSICS_DT;
+      this.accumulator -= this.physicsDt;
       steps += 1;
     }
-    if (steps === MAX_STEPS_PER_FRAME) {
+    if (steps === this.maxStepsPerFrame) {
       this.accumulator = 0;
     }
     this.stepsInWindow += steps;
@@ -66,7 +84,7 @@ export class SimulationLoop {
       this.stepsInWindow = 0;
       this.windowTime = 0;
     }
-    this.lastAlpha = this.accumulator / PHYSICS_DT;
+    this.lastAlpha = this.accumulator / this.physicsDt;
     return steps;
   }
 
@@ -93,7 +111,7 @@ export class SimulationLoop {
   getStats(): SimLoopStats {
     return {
       stepsLastSecond: this.stepsLastSecond,
-      physicsHz: PHYSICS_HZ,
+      physicsHz: this.physicsHz,
       alpha: this.lastAlpha,
     };
   }

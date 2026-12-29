@@ -27,9 +27,32 @@ describe("simulation loop", () => {
         armed: false,
       }));
     }
-    expect(PHYSICS_HZ).toBe(500);
+    expect(PHYSICS_HZ).toBe(1000);
+    expect(PHYSICS_DT).toBe(0.001);
+    expect(steps).toBeGreaterThanOrEqual(999);
+    expect(steps).toBeLessThanOrEqual(1000);
+    expect(loop.getCurrentState().time).toBeCloseTo(steps * PHYSICS_DT, 10);
+  });
+
+  it("keeps the physics rate configurable", () => {
+    const catalog = parseAircraftCatalog(JSON.parse(readFileSync(join(root, "public/data/aircraft.json"), "utf8")));
+    const aircraft = catalog.aircraft[0]!;
+    const model = new PlaceholderQuadModel();
+    model.init(aircraft, { position: { x: 0, y: 1, z: 0 }, yawRad: 0 });
+    const loop = new SimulationLoop(model, new FlatWorld(), { physicsHz: 500 });
+    let steps = 0;
+    for (let i = 0; i < 60; i++) {
+      steps += loop.advance(1 / 60, () => ({
+        throttle: 0,
+        roll: 0,
+        pitch: 0,
+        yaw: 0,
+        armed: false,
+      }));
+    }
+    expect(loop.physicsHz).toBe(500);
+    expect(loop.physicsDt).toBe(0.002);
     expect(steps).toBeGreaterThanOrEqual(499);
     expect(steps).toBeLessThanOrEqual(500);
-    expect(loop.getCurrentState().time).toBeCloseTo(steps * PHYSICS_DT, 10);
   });
 });
