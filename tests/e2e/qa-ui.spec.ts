@@ -202,7 +202,10 @@ for (const viewport of [
 
 for (const viewport of [
   { width: 844, height: 390 },
+  { width: 320, height: 568 },
   { width: 568, height: 320 },
+  { width: 320, height: 240 },
+  { width: 240, height: 160 },
 ]) {
   test(`F3-30: menu controller status stays visible at ${viewport.width}x${viewport.height}`, async ({ page }) => {
     await page.setViewportSize(viewport);

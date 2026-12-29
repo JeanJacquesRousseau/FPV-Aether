@@ -92,6 +92,28 @@ describe("F43 active pad loss after keyboard arm", () => {
     expect(h.input.getOsdHint()).toBe("RX LOSS / FAILSAFE");
   });
 
+  it("fails safe when a pad connected while armed is lost before it is touched", () => {
+    const h = harness();
+    h.sample();
+    h.key("keydown", "Space");
+    h.sample();
+    h.key("keyup", "Space");
+    h.sample();
+    expect(h.input.isArmed()).toBe(true);
+
+    const pad = snap();
+    h.setPads([pad]);
+    h.fire("gamepadconnected", pad);
+    h.sample();
+    h.setPads([null]);
+    h.fire("gamepaddisconnected", pad);
+    h.advance(1500);
+    h.sample();
+    expect(h.input.isArmed()).toBe(false);
+    expect(h.input.isFailsafe()).toBe(true);
+    expect(h.input.getLastProcessed()?.throttle ?? 0).toBe(0);
+  });
+
   it("does not hand the stick throttle to the keyboard", () => {
     const h = harness();
     h.sample();
@@ -151,6 +173,42 @@ describe("F41 coherent layout detector", () => {
       }
       expect(input.needsBind()).toBe(true);
       current = { ...current, axes: B, buttons: [true, false, false, false] };
+      input.sample(0.001);
+      expect(input.isArmed()).toBe(false);
+    });
+
+    it(`does not confirm the opposite layout B sequence when a stick and trigger move together (${id})`, () => {
+      let current = snap({ id, mapping: "", axes: [...B], buttons: [false, false, false, false] });
+      const input = new InputManager(defaultSettings(), { addEventListener() {}, removeEventListener() {} } as unknown as Window, {
+        store: null,
+        readPad: () => current,
+      });
+      for (const axes of [B, [0.4, 0, 1, 0, 0, -1], [0, 0, 0, 0, 0, -1], B]) {
+        current = { ...current, axes };
+        input.sample(0.001);
+      }
+      if (input.needsBind()) expect(input.isArmed()).toBe(false);
+      else expect(input.getBindings().axes.roll).toBe(3);
+    });
+
+    it(`does not treat a layout B stick leaving -1 as a trigger press (${id})`, () => {
+      let current = snap({ id, mapping: "", axes: [0, 0, -1, -1, 0, -1], buttons: [false, false, false, false] });
+      const input = new InputManager(defaultSettings(), { addEventListener() {}, removeEventListener() {} } as unknown as Window, {
+        store: null,
+        readPad: () => current,
+      });
+      for (const axes of [
+        [0, 0, -1, -1, 0, -1],
+        [0, 0, 0, -1, 0, -1],
+        [0, 0, 0, -0.75, 0, -1],
+        [0, 0, 0, 0, 0, -1],
+        B,
+      ]) {
+        current = { ...current, axes };
+        input.sample(0.001);
+      }
+      expect(input.needsBind()).toBe(true);
+      current = { ...current, axes: A, buttons: [true, false, false, false] };
       input.sample(0.001);
       expect(input.isArmed()).toBe(false);
     });

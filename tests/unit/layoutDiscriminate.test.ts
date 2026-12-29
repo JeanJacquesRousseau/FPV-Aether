@@ -70,6 +70,14 @@ describe("F35 ambiguous release does not confirm a layout", () => {
       ]);
       expect(input.needsBind()).toBe(true);
     });
+
+    it(`layout B L2 held then released to halfway stays unconfirmed on ${id}`, () => {
+      const input = run(id, [
+        [0, 0, 1, 0, 0, -1],
+        [0, 0, 0, 0, 0, -1],
+      ]);
+      expect(input.needsBind()).toBe(true);
+    });
   }
 });
 
