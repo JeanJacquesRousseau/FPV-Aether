@@ -32,13 +32,21 @@ export async function loadAircraftVisual(aircraft: AircraftDefinition): Promise<
       root.name = `aircraft-${aircraft.id}`;
       applyAssetTransform(root, aircraft);
       root.add(gltf.scene);
+      enableAircraftShadows(root);
       return { root, source: "gltf", propPivots: collectPropPivots(root, aircraft) };
     } catch {
       // Fall through to procedural geometry so a missing asset never blocks flight.
     }
   }
   const root = createProceduralAircraft(aircraft);
+  enableAircraftShadows(root);
   return { root, source: "procedural", propPivots: collectPropPivots(root, aircraft) };
+}
+
+function enableAircraftShadows(root: THREE.Object3D): void {
+  root.traverse((obj) => {
+    if (obj instanceof THREE.Mesh) obj.castShadow = true;
+  });
 }
 
 export function createProceduralAircraft(aircraft: AircraftDefinition): THREE.Group {
