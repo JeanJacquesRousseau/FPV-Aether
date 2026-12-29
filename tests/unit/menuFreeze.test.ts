@@ -13,7 +13,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
 
 function freestyle() {
   const catalog = parseAircraftCatalog(JSON.parse(readFileSync(join(root, "public/data/aircraft.json"), "utf8")));
-  const craft = catalog.aircraft.find((item) => item.id === "freestyle-5in");
+  const craft = catalog.aircraft.find((item) => item.id === "generic-5-freestyle");
   if (!craft) throw new Error("missing freestyle");
   return craft;
 }
@@ -21,7 +21,8 @@ function freestyle() {
 function spawnAtTenMetres() {
   const model = new PlaceholderQuadModel();
   const world = new FlatWorld(0);
-  model.init(freestyle(), { position: { x: 0, y: 10, z: 0 }, yawRad: 0 });
+  // NED: 10 m altitude is down = -10.
+  model.init(freestyle(), { position: { x: 0, y: 0, z: -10 }, yawRad: 0 });
   const loop = new SimulationLoop(model, world);
   loop.syncFromModel();
   return { model, loop };
@@ -43,20 +44,20 @@ describe("F3-13 menu freeze", () => {
     for (let i = 0; i < 240; i++) {
       if (shouldAdvanceFlight(false)) waited.loop.advance(1 / 60, idle);
     }
-    expect(waited.model.getState().position.y).toBeCloseTo(10, 2);
+    expect(-waited.model.getState().position.z).toBeCloseTo(10, 2);
     expect(waited.model.getState().velocity).toEqual({ x: 0, y: 0, z: 0 });
 
     beginFlight(waited.loop);
     const atFly = waited.loop.getInterpolatedState();
-    expect(atFly.position.y).toBeGreaterThanOrEqual(9.99);
-    expect(atFly.position.y).toBeLessThanOrEqual(10.01);
+    expect(-atFly.position.z).toBeGreaterThanOrEqual(9.99);
+    expect(-atFly.position.z).toBeLessThanOrEqual(10.01);
     expect(atFly.time).toBe(0);
     expect(atFly.velocity).toEqual({ x: 0, y: 0, z: 0 });
 
     const direct = spawnAtTenMetres();
     beginFlight(direct.loop);
     const directFly = direct.loop.getInterpolatedState();
-    expect(directFly.position.y).toBeCloseTo(atFly.position.y, 5);
+    expect(directFly.position.z).toBeCloseTo(atFly.position.z, 5);
     expect(directFly.velocity).toEqual(atFly.velocity);
     expect(directFly.time).toBe(atFly.time);
   });
@@ -64,6 +65,6 @@ describe("F3-13 menu freeze", () => {
   it("would fall if the menu advanced physics, which is the bug this gate prevents", () => {
     const fallen = spawnAtTenMetres();
     for (let i = 0; i < 240; i++) fallen.loop.advance(1 / 60, idle);
-    expect(fallen.model.getState().position.y).toBeLessThan(9);
+    expect(-fallen.model.getState().position.z).toBeLessThan(9);
   });
 });

@@ -30,9 +30,10 @@ test("Aether FPV loads, renders, and selectors work without console errors", asy
   expect(rendered.hasContext).toBe(true);
 
   const aircraft = page.getByTestId("aircraft-selector");
-  await aircraft.selectOption("tinywhoop-65mm");
-  await expect(page.getByTestId("aircraft-name")).toContainText("PLACEHOLDER");
-  await expect(aircraft).toHaveValue("tinywhoop-65mm");
+  await aircraft.selectOption("generic-tiny-whoop");
+  await expect(page.getByTestId("aircraft-name")).toContainText("Tiny Whoop");
+  await expect(page.getByTestId("aircraft-selector").locator("option")).toHaveCount(22);
+  await expect(aircraft).toHaveValue("generic-tiny-whoop");
 
   const location = page.getByTestId("location-selector");
   await location.selectOption("cabarete");

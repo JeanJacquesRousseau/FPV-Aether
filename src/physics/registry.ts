@@ -1,4 +1,5 @@
 import type { AircraftDefinition } from "../data/aircraftCatalog";
+import { DETAILED_FLIGHT_MODEL_ID, PLACEHOLDER_FLIGHT_MODEL_ID } from "../data/aircraftCatalog";
 import { PlaceholderQuadModel } from "./placeholderQuad";
 import type { FlightModel } from "./types";
 
@@ -22,4 +23,14 @@ export function listFlightModelIds(): string[] {
   return [...factories.keys()];
 }
 
-registerFlightModel("placeholder-quad", () => new PlaceholderQuadModel());
+registerFlightModel(PLACEHOLDER_FLIGHT_MODEL_ID, () => new PlaceholderQuadModel());
+
+/**
+ * Reserved slot for the detailed model the physics team will deliver.
+ * Catalog entries keep `placeholder-quad` until that model lands.
+ */
+registerFlightModel(DETAILED_FLIGHT_MODEL_ID, () => {
+  throw new Error(
+    `${DETAILED_FLIGHT_MODEL_ID} is registered for the detailed physics model and is not implemented yet`,
+  );
+});

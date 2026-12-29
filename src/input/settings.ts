@@ -38,7 +38,7 @@ export function defaultSettings(): InputSettings {
     cameraFovHorizontalDeg: null,
     googleMapsApiKey: "",
     cesiumIonToken: "",
-    selectedAircraftId: "freestyle-5in",
+    selectedAircraftId: "generic-5-freestyle",
     selectedLocationId: "test-field",
   };
 }
