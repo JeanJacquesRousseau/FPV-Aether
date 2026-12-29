@@ -24,7 +24,7 @@ import { CALM_ENVIRONMENT } from "./environment/calm";
 import { PHYSICS_DT, SimulationLoop } from "./sim/loop";
 import { requireElement } from "./ui/dom";
 import { DebugOverlay } from "./ui/debugOverlay";
-import { nextFlightMode, selectableFlightModes } from "./ui/flightModes";
+import { flightModeLabel, nextFlightMode, selectableFlightModes } from "./ui/flightModes";
 import { Osd } from "./ui/osd";
 import { SettingsPanel } from "./ui/settingsPanel";
 import { resolveMapKeys } from "./world/mapKeys";
@@ -201,6 +201,7 @@ export async function startApp(): Promise<void> {
           frameDt,
           model.getCrashHint?.() ?? input.getOsdHint(),
           telemetry,
+          flightModeLabel(telemetry?.mode ?? model.getFlightMode?.() ?? "acro", aircraft.physics.control.firmware),
         );
       }
       const settingsOpen = settingsPanel.isOpen();

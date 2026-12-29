@@ -23,6 +23,7 @@ export class Osd {
     dt: number,
     hint: string | null = null,
     telemetry?: FlightTelemetry,
+    modeLabel?: string,
   ): void {
     if (state.armed) this.flightTime += dt;
     if (hint === "RX LOSS / FAILSAFE") {
@@ -36,7 +37,7 @@ export class Osd {
       this.armed.className = state.armed ? "armed" : "disarmed";
     }
     this.timer.textContent = formatTimer(this.flightTime);
-    this.mode.textContent = (telemetry?.mode ?? "acro").toUpperCase();
+    this.mode.textContent = (modeLabel ?? telemetry?.mode ?? "acro").toUpperCase();
     const volts = telemetry ? telemetry.batteryVoltage : cellCount * 4.2;
     this.voltage.textContent = `${volts.toFixed(1)}V`;
     this.throttle.textContent = `THR ${Math.round(state.throttle * 100)}%`;
