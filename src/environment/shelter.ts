@@ -6,7 +6,9 @@ const GRID_V = 2;
 const GRID_MASK = 511;
 
 function smooth(lo: number, hi: number, x: number): number {
-  const t = clamp((x - lo) / (hi - lo), 0, 1);
+  let t = (x - lo) / (hi - lo);
+  if (t <= 0) return 0;
+  if (t >= 1) return 1;
   return t * t * (3 - 2 * t);
 }
 
@@ -83,6 +85,18 @@ export class ShelterModel {
   private gridDe = NaN;
   private gridValid = false;
   private gi = 0; private gj = 0; private gk = 0;
+  private terrainN0 = Number.NaN;
+  private terrainE0 = Number.NaN;
+  private terrainH0 = Number.NaN;
+  private terrainN1 = Number.NaN;
+  private terrainE1 = Number.NaN;
+  private terrainH1 = Number.NaN;
+  private terrainN2 = Number.NaN;
+  private terrainE2 = Number.NaN;
+  private terrainH2 = Number.NaN;
+  private terrainN3 = Number.NaN;
+  private terrainE3 = Number.NaN;
+  private terrainH3 = Number.NaN;
 
   constructor(public world: EnvironmentWorld) {}
 
@@ -95,6 +109,7 @@ export class ShelterModel {
     this.gridValid = false;
     this.gridWorld = null;
     this.vertexValid.fill(0);
+    this.terrainN0 = Number.NaN;
   }
 
   private grow(): void {
@@ -349,12 +364,12 @@ export class ShelterModel {
     let slope = 0;
     let lee = 0;
     if (w.getTerrainElevationM) {
-      const terrain = w.getTerrainElevationM(north, east);
+      const terrain = this.terrainAt(w, north, east, 0);
       if (Number.isFinite(terrain)) {
         const h = Math.max(0, altitudeMsl - terrain);
-        const ahead = w.getTerrainElevationM(north + 10 * dirNorth, east + 10 * dirEast);
-        const behind = w.getTerrainElevationM(north - 10 * dirNorth, east - 10 * dirEast);
-        const upwind = w.getTerrainElevationM(north - 40 * dirNorth, east - 40 * dirEast);
+        const ahead = this.terrainAt(w, north + 10 * dirNorth, east + 10 * dirEast, 1);
+        const behind = this.terrainAt(w, north - 10 * dirNorth, east - 10 * dirEast, 2);
+        const upwind = this.terrainAt(w, north - 40 * dirNorth, east - 40 * dirEast, 3);
         if (Number.isFinite(ahead) && Number.isFinite(behind) && Number.isFinite(upwind)) {
           if (ahead !== terrain || behind !== terrain || upwind !== terrain) {
             slope = clamp((ahead - behind) / 20, -1, 1);
@@ -378,6 +393,19 @@ export class ShelterModel {
     this.cacheSpeed = speedMps;
     this.cacheEnabled = enabled;
     return r;
+  }
+
+  private terrainAt(world: EnvironmentWorld, north: number, east: number, slot: 0 | 1 | 2 | 3): number {
+    if (slot === 0 && north === this.terrainN0 && east === this.terrainE0) return this.terrainH0;
+    if (slot === 1 && north === this.terrainN1 && east === this.terrainE1) return this.terrainH1;
+    if (slot === 2 && north === this.terrainN2 && east === this.terrainE2) return this.terrainH2;
+    if (slot === 3 && north === this.terrainN3 && east === this.terrainE3) return this.terrainH3;
+    const height = world.getTerrainElevationM!(north, east);
+    if (slot === 0) { this.terrainN0 = north; this.terrainE0 = east; this.terrainH0 = height; }
+    else if (slot === 1) { this.terrainN1 = north; this.terrainE1 = east; this.terrainH1 = height; }
+    else if (slot === 2) { this.terrainN2 = north; this.terrainE2 = east; this.terrainH2 = height; }
+    else { this.terrainN3 = north; this.terrainE3 = east; this.terrainH3 = height; }
+    return height;
   }
 }
 

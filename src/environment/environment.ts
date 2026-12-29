@@ -83,6 +83,11 @@ export interface EnvironmentSnapshot {
  */
 export class EnvironmentModel implements EnvironmentProvider {
   readonly state: { timeS: number; seed: number; config: EnvironmentConfig; wetness: number; snowDepthM: number; addedMassFraction: number };
+
+  /** Config the live weather is converging to, including a ramp that reset will snap to. */
+  get appliedConfig(): EnvironmentConfig {
+    return this.transitionTo ?? this.state.config;
+  }
   private turb: DrydenTurbulence;
   private gustRng: SeededRandom;
   private readonly shelter: ShelterModel;
@@ -139,6 +144,7 @@ export class EnvironmentModel implements EnvironmentProvider {
 
   reset(seed: number = this.state.seed): void {
     const s = this.state;
+    if (this.transitionTo) s.config = this.transitionTo;
     s.seed = seed >>> 0;
     s.timeS = 0;
     s.wetness = clamp(s.config.visual.initialWetness, 0, 1);

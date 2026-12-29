@@ -476,6 +476,8 @@ export async function startApp(): Promise<void> {
     rig.setRenderBasis(world.renderBasis);
     model.init(aircraft, pose);
     envModel.reset(currentLocationWeather().seed);
+    const weather = currentLocationWeather();
+    environmentRenderer.setClock(weather.localDate, weather.localHour);
     input.resetFlightState();
     loop = new SimulationLoop(model, world, {
       afterStep: (state, previous) => {
@@ -623,11 +625,12 @@ export async function startApp(): Promise<void> {
     weatherSettings.byLocation[location.id] = weather;
     weatherSettings.quality = quality;
     saveWeatherSettings(store, weatherSettings);
-    envModel.setConfig(configForPreset(presetId, hints.location, weather.localHour), { transitionS: restart ? 0 : 3 });
+    const blend = flying && !restart;
+    envModel.setConfig(configForPreset(presetId, hints.location, weather.localHour), { transitionS: blend ? 3 : 0 });
     previewConfig = null;
     environmentRenderer.setQuality(quality);
-    environmentRenderer.setClock(weather.localDate, weather.localHour, restart ? undefined : { transitionS: 3 });
-    if (restart) respawn();
+    environmentRenderer.setClock(weather.localDate, weather.localHour, blend ? { transitionS: 3 } : undefined);
+    if (!blend) respawn();
     closeWeather(true);
   }
 
@@ -686,8 +689,33 @@ export async function startApp(): Promise<void> {
       failsafe: input.isFailsafe(),
       armed: input.isArmed(),
       position: loop ? { ...loop.getInterpolatedState().position } : null,
+      flying,
     };
   }
+
+  const sampleFlightInputs = () => {
+    const command = input.sample(PHYSICS_DT);
+    return {
+      throttle: command.throttle,
+      roll: command.roll,
+      pitch: command.pitch,
+      yaw: command.yaw,
+      armed: input.isArmed(),
+      environment: envModel,
+    };
+  };
+  (window as unknown as { __AETHER_TEST__?: { advance: (seconds: number) => number } }).__AETHER_TEST__ = {
+    advance(seconds: number): number {
+      if (!loop || !world || !flying || paused) return envModel.state.timeS;
+      let left = Math.max(0, seconds);
+      while (left > 1e-9) {
+        const slice = Math.min(left, loop.maxStepsPerFrame * PHYSICS_DT);
+        loop.advance(slice, sampleFlightInputs);
+        left -= slice;
+      }
+      return envModel.state.timeS;
+    },
+  };
 
   function syncCameraButton(): void {
     requireElement("camera-toggle").textContent = rig.mode === "fpv" ? "Chase cam" : "FPV cam";
