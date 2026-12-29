@@ -67,7 +67,7 @@ export class AetherPhysicsV1Model implements FlightModel {
     sim.step(toPilotInput(inputs));
     this.lastArmed = inputs.armed;
     this.lastThrottle = inputs.armed ? inputs.throttle : 0;
-    this.applyContact(world, previous);
+    this.applyContact(world, previous, inputs);
     this.applyWaterCrash(world);
     if (!this.crashHint) this.applyGround(world);
   }
@@ -157,7 +157,11 @@ export class AetherPhysicsV1Model implements FlightModel {
     this.lastHitSurface = undefined;
   }
 
-  private applyContact(world: CollisionWorld, previous: { x: number; y: number; z: number }): void {
+  private applyContact(
+    world: CollisionWorld,
+    previous: { x: number; y: number; z: number },
+    inputs: FlightInputs,
+  ): void {
     const sim = this.requireSim();
     const radius = this.collisionRadius();
     const resolved = this.contact.resolve(
@@ -165,10 +169,12 @@ export class AetherPhysicsV1Model implements FlightModel {
       { position: sim.body.s.p, velocity: sim.body.s.v },
       radius,
       world,
+      { lowThrust: !inputs.armed || inputs.throttle <= 0.05 },
     );
     sim.body.s.p = { ...resolved.position };
     sim.body.s.v = { ...resolved.velocity };
     this.lastHitSurface = resolved.hit?.surface;
+    if (resolved.resting) this.onGround = true;
   }
 
   private applyWaterCrash(world: CollisionWorld): void {
@@ -222,12 +228,17 @@ export class AetherPhysicsV1Model implements FlightModel {
     const sim = this.requireSim();
     const radius = this.collisionRadius();
     const groundDown = world.getGroundHeight(sim.body.s.p.x, sim.body.s.p.y);
-    if (sim.body.s.p.z > groundDown - radius) {
-      sim.body.s.p = { ...sim.body.s.p, z: groundDown - radius };
-      if (sim.body.s.v.z > 0) {
+    const restDown = groundDown - radius;
+    if (sim.body.s.p.z >= restDown - 0.002) {
+      sim.body.s.p = { ...sim.body.s.p, z: restDown };
+      if (Math.abs(sim.body.s.v.z) < 0.05) {
+        sim.body.s.v = { ...sim.body.s.v, z: 0 };
+      } else if (sim.body.s.v.z > 0) {
         sim.body.s.v = { ...sim.body.s.v, z: 0 };
       }
       this.onGround = true;
+    } else if (!this.onGround) {
+      this.onGround = false;
     } else {
       this.onGround = false;
     }
