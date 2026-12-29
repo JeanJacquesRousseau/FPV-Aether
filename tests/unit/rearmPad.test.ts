@@ -28,14 +28,21 @@ function disconnected(): RawGamepadSnapshot {
   };
 }
 
-function armThenFailsafe(input: InputManager, setPad: (next: RawGamepadSnapshot) => void): void {
+function armThenFailsafe(
+  input: InputManager,
+  setPad: (next: RawGamepadSnapshot) => void,
+  advance: () => void,
+): void {
   setPad(pad({ buttons: [false, false, false, false] }));
   input.sample(0.001);
   setPad(pad({ buttons: [true, false, false, false] }));
   input.sample(0.001);
   expect(input.isArmed()).toBe(true);
   setPad(disconnected());
-  for (let i = 0; i < 400; i++) input.sample(0.001);
+  for (let i = 0; i < 400; i++) {
+    advance();
+    input.sample(0.001);
+  }
   expect(input.isFailsafe()).toBe(true);
   expect(input.isArmed()).toBe(false);
 }
@@ -43,12 +50,16 @@ function armThenFailsafe(input: InputManager, setPad: (next: RawGamepadSnapshot)
 describe("F5 re-arm after failsafe", () => {
   it("lets a different pad arm with low throttle without Reset", () => {
     let current = pad();
+    let now = 0;
     const input = new InputManager(defaultSettings(), { addEventListener() {}, removeEventListener() {} } as unknown as Window, {
       store: null,
       readPad: () => current,
+      now: () => now,
     });
     armThenFailsafe(input, (next) => {
       current = next;
+    }, () => {
+      now += 1;
     });
 
     current = pad({ id: "Pad B", index: 1, buttons: [false, false, false, false] });
@@ -61,12 +72,16 @@ describe("F5 re-arm after failsafe", () => {
 
   it("lets the same pad arm at a new index without Reset", () => {
     let current = pad();
+    let now = 0;
     const input = new InputManager(defaultSettings(), { addEventListener() {}, removeEventListener() {} } as unknown as Window, {
       store: null,
       readPad: () => current,
+      now: () => now,
     });
     armThenFailsafe(input, (next) => {
       current = next;
+    }, () => {
+      now += 1;
     });
 
     current = pad({ index: 2, buttons: [false, false, false, false] });

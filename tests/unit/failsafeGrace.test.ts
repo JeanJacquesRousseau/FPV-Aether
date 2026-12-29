@@ -31,6 +31,7 @@ function disconnected(): RawGamepadSnapshot {
 describe("F23 failsafe grace recovery", () => {
   it("stays armed when the same latched pad returns within the grace window", () => {
     let current = pad({ buttons: [false, false, false, false] });
+    let now = 0;
     const listeners = new Map<string, (event: { gamepad: { id: string; index: number } }) => void>();
     const target = {
       addEventListener(type: string, listener: (event: { gamepad: { id: string; index: number } }) => void) {
@@ -41,6 +42,7 @@ describe("F23 failsafe grace recovery", () => {
     const input = new InputManager(defaultSettings(), target, {
       store: null,
       readPad: () => current,
+      now: () => now,
     });
 
     input.sample(0.001);
@@ -56,7 +58,10 @@ describe("F23 failsafe grace recovery", () => {
     input.sample(0.001);
     expect(input.isArmed()).toBe(true);
 
-    for (let i = 0; i < 150; i++) input.sample(0.001);
+    for (let i = 0; i < 150; i++) {
+      now += 1;
+      input.sample(0.001);
+    }
 
     current = pad({ axes: [0, -1, 0.3, 0], buttons: [false, false, false, false], timestamp: 3 });
     listeners.get("gamepadconnected")?.({ gamepad: { id: current.id, index: 0 } });
@@ -65,7 +70,10 @@ describe("F23 failsafe grace recovery", () => {
     expect(input.isFailsafe()).toBe(false);
     expect(input.getOsdHint()).not.toBe("RX LOSS / FAILSAFE");
 
-    for (let i = 0; i < 250; i++) input.sample(0.001);
+    for (let i = 0; i < 250; i++) {
+      now += 1;
+      input.sample(0.001);
+    }
     expect(input.isArmed()).toBe(true);
     expect(input.isFailsafe()).toBe(false);
     expect(command.throttle).toBeGreaterThan(0.5);

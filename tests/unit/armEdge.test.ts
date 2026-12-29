@@ -29,7 +29,8 @@ describe("F3-11 fresh arm rising edge", () => {
 
   it("does not re-arm when a second pad holds Cross through failsafe", () => {
     let current = pad();
-    const input = new InputManager(defaultSettings(), fakeWindow, { store: null, readPad: () => current });
+    let now = 0;
+    const input = new InputManager(defaultSettings(), fakeWindow, { store: null, readPad: () => current, now: () => now });
     input.sample(0.001);
     current = pad({ buttons: [true, false, false, false] });
     input.sample(0.001);
@@ -37,7 +38,10 @@ describe("F3-11 fresh arm rising edge", () => {
 
     // Pad A is gone. Pad B is the remaining pad and Cross is already held.
     current = pad({ id: "Pad B", index: 1, buttons: [true, false, false, false] });
-    for (let i = 0; i < 400; i++) input.sample(0.001);
+    for (let i = 0; i < 400; i++) {
+      now += 1;
+      input.sample(0.001);
+    }
     expect(input.isFailsafe()).toBe(true);
     expect(input.isArmed()).toBe(false);
 

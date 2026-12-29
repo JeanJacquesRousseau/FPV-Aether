@@ -58,8 +58,10 @@ describe("arming and pad latch", () => {
     const first = pad({ id: "Pad A", index: 0, axes: [0, 1, 0, 0], buttons: [true, false, false, false] });
     const second = pad({ id: "Pad B", index: 1, axes: [0.7, -1, 0, 0], buttons: [false, false, false, false] });
     let pads = [firstUp, second];
+    let now = 0;
     const input = new InputManager(defaultSettings(), fakeWindow, {
       store: null,
+      now: () => now,
       readPad: () => pads.find((item) => item.id === "Pad A") ?? {
         connected: false,
         id: "",
@@ -78,7 +80,10 @@ describe("arming and pad latch", () => {
     pads = [second];
     let command = input.sample(0.001);
     expect(command.roll).toBe(0);
-    for (let i = 0; i < 400; i++) command = input.sample(0.001);
+    for (let i = 0; i < 400; i++) {
+      now += 1;
+      command = input.sample(0.001);
+    }
     expect(input.isArmed()).toBe(false);
     expect(input.isFailsafe()).toBe(true);
   });

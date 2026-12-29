@@ -58,7 +58,7 @@ export class InputManager {
   private latchedPad: { index: number; id: string } | null = null;
   private failsafe = false;
   private failsafeStage: 0 | 1 | 2 = 0;
-  private failsafeElapsed = 0;
+  private lossStartedMs: number | null = null;
   private requireRearm = false;
   private armBlockReason: string | null = null;
   private timestampWarning = false;
@@ -156,30 +156,31 @@ export class InputManager {
 
     if (this.armed && presence.justLost) {
       this.failsafeStage = 1;
-      this.failsafeElapsed = 0;
+      this.lossStartedMs = this.now();
       this.requireRearm = true;
       this.beginArmGate();
     }
 
     if (this.failsafeStage === 1) {
+      const wallElapsedS =
+        this.lossStartedMs === null ? 0 : Math.max(0, (this.now() - this.lossStartedMs) / 1000);
       const samePadBack =
         !presence.lost &&
         pad.connected &&
         this.latchedPad !== null &&
         pad.id === this.latchedPad.id &&
         pad.index === this.latchedPad.index;
-      if (samePadBack) {
+      // Wall-clock grace: a stalled frame that resumes after the grace disarms
+      // before any physics step, even if the pad is already back.
+      if (wallElapsedS >= this.failsafeGraceS) {
+        this.enterFailsafeStage2();
+      } else if (samePadBack) {
         this.failsafeStage = 0;
-        this.failsafeElapsed = 0;
+        this.lossStartedMs = null;
         this.requireRearm = false;
         this.failsafe = false;
-      } else {
-        this.failsafeElapsed += dt;
-        if (this.failsafeElapsed >= this.failsafeGraceS) {
-          this.enterFailsafeStage2();
-        } else if (this.lastCommand) {
-          return this.holdLastCommand(pad);
-        }
+      } else if (this.lastCommand) {
+        return this.holdLastCommand(pad);
       }
     }
 
@@ -362,6 +363,7 @@ export class InputManager {
     this.failsafe = true;
     this.failsafeStage = 2;
     this.requireRearm = true;
+    this.lossStartedMs = null;
     this.armed = false;
     this.incrementalThrottle = 0;
     this.latchedPad = null;
