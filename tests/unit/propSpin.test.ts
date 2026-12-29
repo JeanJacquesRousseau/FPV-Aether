@@ -5,10 +5,11 @@ import { describe, expect, it } from "vitest";
 import { parseAircraftCatalog } from "../../src/data/aircraftCatalog";
 import * as THREE from "three";
 import {
-  bladeTipRadiusM,
   collectPropPivots,
   createProceduralAircraft,
-  ductInnerRadiusM,
+  ductClearanceM,
+  ductInnerVertexRadiusM,
+  ductSegmentCount,
   updateAircraftVisual,
 } from "../../src/render/aircraftVisual";
 
@@ -91,7 +92,7 @@ describe("procedural propeller animation", () => {
     }
   });
 
-  it("places every blade root at 0.12 D and every tip at the allowed radius", () => {
+  it("places every blade root at 0.12 D and every tip and blur disc at D/2", () => {
     const catalog = parseAircraftCatalog(JSON.parse(readFileSync(join(root, "public/data/aircraft.json"), "utf8")));
     expect(catalog.aircraft).toHaveLength(23);
     for (const aircraft of catalog.aircraft) {
@@ -103,7 +104,7 @@ describe("procedural propeller animation", () => {
           const pivot = lod.getObjectByName(prop.node);
           if (!pivot) throw new Error(`${aircraft.id} missing ${prop.node} on lod-${level}`);
           const hub = prop.diameterM * 0.12;
-          const tip = bladeTipRadiusM(aircraft, prop.diameterM);
+          const tip = prop.diameterM * 0.5;
           const tolerance = prop.diameterM * 0.005;
           const measured = bladeRadii(pivot);
           expect(measured.blades).toBe(prop.blades);
@@ -111,17 +112,17 @@ describe("procedural propeller animation", () => {
           expect(measured.root).toBeLessThan(hub + tolerance);
           expect(measured.tip).toBeGreaterThan(tip - tolerance);
           expect(measured.tip).toBeLessThan(tip + tolerance);
+          expect(blurOuterRadius(pivot)).toBeGreaterThan(tip - tolerance);
+          expect(blurOuterRadius(pivot)).toBeLessThan(tip + tolerance);
           expect(prop.diameterM).toBe(aircraft.physics.geometry.propDiameterM);
         }
       }
     }
   });
 
-  it("keeps every ducted blade tip inside the duct inner radius", () => {
+  it("keeps the root chord within 0.108 D and 0.132 D", () => {
     const catalog = parseAircraftCatalog(JSON.parse(readFileSync(join(root, "public/data/aircraft.json"), "utf8")));
-    const ducted = catalog.aircraft.filter((aircraft) => aircraft.visual.ducts);
-    expect(ducted).toHaveLength(8);
-    for (const aircraft of ducted) {
+    for (const aircraft of catalog.aircraft) {
       const model = createProceduralAircraft(aircraft);
       for (const level of [0, 1, 2]) {
         const lod = model.getObjectByName(`lod-${level}`);
@@ -129,10 +130,48 @@ describe("procedural propeller animation", () => {
         for (const prop of aircraft.visual.propellers) {
           const pivot = lod.getObjectByName(prop.node);
           if (!pivot) throw new Error(`${aircraft.id} missing ${prop.node} on lod-${level}`);
-          const inner = ductInnerRadiusM(aircraft, prop.diameterM);
-          const measured = bladeRadii(pivot);
-          expect(measured.tip, `${aircraft.id} lod-${level} ${prop.node}`).toBeLessThan(inner);
-          expect(prop.diameterM).toBe(aircraft.physics.geometry.propDiameterM);
+          const chord = rootChordM(pivot, prop.diameterM);
+          expect(chord).toBeGreaterThanOrEqual(prop.diameterM * 0.108);
+          expect(chord).toBeLessThanOrEqual(prop.diameterM * 0.132);
+        }
+      }
+    }
+  });
+
+  it("sizes every duct so inner vertices and flat sides clear D/2 + c", () => {
+    const catalog = parseAircraftCatalog(JSON.parse(readFileSync(join(root, "public/data/aircraft.json"), "utf8")));
+    const ducted = catalog.aircraft.filter((aircraft) => aircraft.visual.ducts);
+    expect(ducted.map((aircraft) => aircraft.id).sort()).toEqual([
+      "betafpv-air65",
+      "betafpv-meteor75-pro",
+      "betafpv-pavo35",
+      "dji-avata-2",
+      "dji-neo",
+      "generic-3-cinewhoop",
+      "generic-tiny-whoop",
+      "geprc-cinelog35-v2",
+    ]);
+    for (const aircraft of ducted) {
+      for (const layout of [aircraft, propsOut(aircraft)]) {
+        const model = createProceduralAircraft(layout);
+        for (const level of [0, 1, 2] as const) {
+          const lod = model.getObjectByName(`lod-${level}`);
+          if (!lod) throw new Error(`${aircraft.id} missing lod-${level}`);
+          const segments = ductSegmentCount(level);
+          for (const prop of layout.visual.propellers) {
+            const pivot = lod.getObjectByName(prop.node);
+            const duct = lod.getObjectByName(`${prop.node}-duct`);
+            if (!pivot || !(duct instanceof THREE.Mesh)) {
+              throw new Error(`${aircraft.id} missing duct for ${prop.node} on lod-${level}`);
+            }
+            const measured = ductClearance(duct, pivot);
+            const requiredVertex = ductInnerVertexRadiusM(prop.diameterM, segments);
+            const flatLimit = prop.diameterM / 2 + ductClearanceM(prop.diameterM);
+            expect(measured.segments).toBe(segments);
+            expect(measured.innerVertexRadius).toBeGreaterThanOrEqual(requiredVertex - 1e-6);
+            expect(measured.flatSideRadius).toBeGreaterThanOrEqual(flatLimit - 1e-6);
+            expect(prop.diameterM).toBe(layout.physics.geometry.propDiameterM);
+          }
         }
       }
     }
@@ -249,6 +288,132 @@ function centroid(vertices: THREE.Vector3[]): THREE.Vector3 {
   const sum = new THREE.Vector3();
   for (const vertex of vertices) sum.add(vertex);
   return sum.multiplyScalar(1 / vertices.length);
+}
+
+function blurOuterRadius(pivot: THREE.Object3D): number {
+  const blur = pivot.getObjectByName(`${pivot.name}-blur`);
+  if (!(blur instanceof THREE.Mesh)) throw new Error(`missing blur for ${pivot.name}`);
+  blur.updateMatrixWorld(true);
+  pivot.updateMatrixWorld(true);
+  const inverse = pivot.matrixWorld.clone().invert();
+  const position = blur.geometry.getAttribute("position");
+  const vertex = new THREE.Vector3();
+  let outer = 0;
+  for (let i = 0; i < position.count; i++) {
+    vertex.fromBufferAttribute(position, i).applyMatrix4(blur.matrixWorld).applyMatrix4(inverse);
+    outer = Math.max(outer, Math.hypot(vertex.x, vertex.z));
+  }
+  return outer;
+}
+
+function rootChordM(pivot: THREE.Object3D, diameterM: number): number {
+  pivot.updateMatrixWorld(true);
+  const inverse = pivot.matrixWorld.clone().invert();
+  const blades = pivot.getObjectByName(`${pivot.name}-blades`);
+  if (!blades) throw new Error(`missing blades for ${pivot.name}`);
+  let chord = Number.POSITIVE_INFINITY;
+  for (const blade of blades.children) {
+    const vertices: THREE.Vector3[] = [];
+    blade.traverse((obj) => {
+      if (!(obj instanceof THREE.Mesh)) return;
+      const position = obj.geometry.getAttribute("position");
+      const vertex = new THREE.Vector3();
+      for (let i = 0; i < position.count; i++) {
+        vertex.fromBufferAttribute(position, i).applyMatrix4(obj.matrixWorld).applyMatrix4(inverse);
+        vertices.push(vertex.clone());
+      }
+    });
+    const rootR = Math.min(...vertices.map((vertex) => Math.hypot(vertex.x, vertex.z)));
+    const root = vertices.filter((vertex) => Math.hypot(vertex.x, vertex.z) <= rootR + diameterM * 0.002);
+    const angles = root.map((vertex) => Math.atan2(vertex.z, vertex.x));
+    const center = Math.atan2(
+      angles.reduce((sum, angle) => sum + Math.sin(angle), 0),
+      angles.reduce((sum, angle) => sum + Math.cos(angle), 0),
+    );
+    const left: THREE.Vector3[] = [];
+    const right: THREE.Vector3[] = [];
+    for (const vertex of root) {
+      let delta = Math.atan2(vertex.z, vertex.x) - center;
+      delta = Math.atan2(Math.sin(delta), Math.cos(delta));
+      (delta >= 0 ? left : right).push(vertex);
+    }
+    chord = Math.min(chord, centroid(left).distanceTo(centroid(right)));
+  }
+  return chord;
+}
+
+function ductClearance(
+  duct: THREE.Mesh,
+  pivot: THREE.Object3D,
+): { segments: number; innerVertexRadius: number; flatSideRadius: number } {
+  duct.updateMatrixWorld(true);
+  pivot.updateMatrixWorld(true);
+  const inverse = pivot.matrixWorld.clone().invert();
+  const position = duct.geometry.getAttribute("position");
+  const index = duct.geometry.getIndex();
+  const vertices: THREE.Vector3[] = [];
+  const vertex = new THREE.Vector3();
+  for (let i = 0; i < position.count; i++) {
+    vertex.fromBufferAttribute(position, i).applyMatrix4(duct.matrixWorld).applyMatrix4(inverse);
+    vertices.push(vertex.clone());
+  }
+  const radii = vertices.map((item) => Math.hypot(item.x, item.z));
+  const innerVertexRadius = Math.min(...radii);
+  const innerLimit = innerVertexRadius + 1e-5;
+  const innerAngles: number[] = [];
+  for (const item of vertices) {
+    if (Math.hypot(item.x, item.z) > innerLimit) continue;
+    const angle = Math.atan2(item.z, item.x);
+    if (innerAngles.some((seen) => Math.abs(Math.atan2(Math.sin(seen - angle), Math.cos(seen - angle))) < 1e-4)) {
+      continue;
+    }
+    innerAngles.push(angle);
+  }
+
+  let flatSideRadius = Number.POSITIVE_INFINITY;
+  const triangleCount = index ? index.count / 3 : position.count / 3;
+  for (let t = 0; t < triangleCount; t++) {
+    const ids = index
+      ? [index.getX(t * 3), index.getX(t * 3 + 1), index.getX(t * 3 + 2)]
+      : [t * 3, t * 3 + 1, t * 3 + 2];
+    const corners = ids.map((id) => vertices[id]!);
+    if (corners.some((corner) => Math.hypot(corner.x, corner.z) > innerLimit + 1e-4)) continue;
+    flatSideRadius = Math.min(flatSideRadius, distanceOriginToTriangle(corners[0]!, corners[1]!, corners[2]!));
+  }
+  return { segments: innerAngles.length, innerVertexRadius, flatSideRadius };
+}
+
+function distanceOriginToTriangle(a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3): number {
+  const ax = a.x;
+  const az = a.z;
+  const bx = b.x;
+  const bz = b.z;
+  const cx = c.x;
+  const cz = c.z;
+  const area = (bx - ax) * (cz - az) - (bz - az) * (cx - ax);
+  if (Math.abs(area) < 1e-12) {
+    return Math.min(distanceOriginToSegment(ax, az, bx, bz), distanceOriginToSegment(bx, bz, cx, cz), distanceOriginToSegment(cx, cz, ax, az));
+  }
+  const sign = area > 0 ? 1 : -1;
+  const crosses = [
+    sign * (ax * (bz - az) - az * (bx - ax)),
+    sign * (bx * (cz - bz) - bz * (cx - bx)),
+    sign * (cx * (az - cz) - cz * (ax - cx)),
+  ];
+  if (crosses.every((value) => value >= -1e-12)) return 0;
+  return Math.min(
+    distanceOriginToSegment(ax, az, bx, bz),
+    distanceOriginToSegment(bx, bz, cx, cz),
+    distanceOriginToSegment(cx, cz, ax, az),
+  );
+}
+
+function distanceOriginToSegment(ax: number, az: number, bx: number, bz: number): number {
+  const dx = bx - ax;
+  const dz = bz - az;
+  const lengthSq = dx * dx + dz * dz;
+  const t = lengthSq === 0 ? 0 : Math.max(0, Math.min(1, -(ax * dx + az * dz) / lengthSq));
+  return Math.hypot(ax + dx * t, az + dz * t);
 }
 
 function bladeRadii(pivot: THREE.Object3D): { blades: number; root: number; tip: number } {
