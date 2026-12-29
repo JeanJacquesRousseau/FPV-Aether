@@ -5,6 +5,7 @@ export interface BuildingFootprint {
   id: string;
   heightM: number;
   ring: Array<[number, number]>;
+  holes?: Array<Array<[number, number]>>;
 }
 
 /** Signed area in the (east, north) plane. Positive means counter-clockwise. */
@@ -72,6 +73,13 @@ export function buildBuildingsMesh(buildings: BuildingFootprint[], grid: Terrain
   for (const building of buildings) {
     const ring = normalizeRingCcw(building.ring);
     if (ring.length < 3) continue;
+    const holes = (building.holes ?? [])
+      .map((hole) => {
+        const open = normalizeRingCcw(hole);
+        open.reverse();
+        return open;
+      })
+      .filter((hole) => hole.length >= 3);
     const baseHeights = ring.map(([north, east]) => sampleTerrainHeight(grid, north, east) ?? grid.originElev);
     const ground = Math.min(...baseHeights);
     const baseDown = grid.originElev - ground;
@@ -86,12 +94,29 @@ export function buildBuildingsMesh(buildings: BuildingFootprint[], grid: Terrain
       const b1 = start + j;
       const t0 = start + n + i;
       const t1 = start + n + j;
-      // CCW ring: outward wall normal points away from the interior.
       indices.push(b0, b1, t0, b1, t1, t0);
     }
-    for (let i = 1; i < n - 1; i++) {
-      // Roof faces up (-Down).
-      indices.push(start + n, start + n + i, start + n + i + 1);
+    const roofStart = positions.length / 3;
+    const contour = ring.map(([north, east]) => new THREE.Vector2(east, north));
+    const holeVectors = holes.map((hole) => hole.map(([north, east]) => new THREE.Vector2(east, north)));
+    for (const [north, east] of ring) positions.push(north, east, roofDown);
+    for (const hole of holes) {
+      for (const [north, east] of hole) positions.push(north, east, roofDown);
+    }
+    const faces = THREE.ShapeUtils.triangulateShape(contour, holeVectors);
+    for (const face of faces) {
+      let ia = roofStart + face[0]!;
+      let ib = roofStart + face[1]!;
+      let ic = roofStart + face[2]!;
+      const area = triangleSignedAreaEastNorth(positions, ia, ib, ic);
+      if (Math.abs(area) < 1e-3) continue;
+      // CCW in the east/north plane gives NED normal.z < 0, which is +Y in render.
+      if (area < 0) {
+        const swap = ib;
+        ib = ic;
+        ic = swap;
+      }
+      indices.push(ia, ib, ic);
     }
   }
   const geometry = new THREE.BufferGeometry();
@@ -102,9 +127,19 @@ export function buildBuildingsMesh(buildings: BuildingFootprint[], grid: Terrain
   return new THREE.Mesh(geometry, material);
 }
 
+function triangleSignedAreaEastNorth(positions: number[], ia: number, ib: number, ic: number): number {
+  const na = positions[ia * 3]!;
+  const ea = positions[ia * 3 + 1]!;
+  const nb = positions[ib * 3]!;
+  const eb = positions[ib * 3 + 1]!;
+  const nc = positions[ic * 3]!;
+  const ec = positions[ic * 3 + 1]!;
+  return (eb - ea) * (nc - na) - (nb - na) * (ec - ea);
+}
+
 /** Average face normal in NED. */
 export function faceNormalNed(
-  positions: THREE.BufferAttribute | THREE.InterleavedBufferAttribute,
+  positions: { getX(index: number): number; getY(index: number): number; getZ(index: number): number },
   ia: number,
   ib: number,
   ic: number,
