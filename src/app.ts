@@ -32,7 +32,7 @@ import { requireElement } from "./ui/dom";
 import { DebugOverlay } from "./ui/debugOverlay";
 import { Osd } from "./ui/osd";
 import { SettingsPanel } from "./ui/settingsPanel";
-import { WeatherPanel } from "./ui/weatherPanel";
+import type { WeatherPanel } from "./ui/weatherPanel";
 import { GeodataWorld } from "./world/geodataWorld";
 import { GOOGLE_MESSAGES, googleSupported, type GoogleSessionGuard } from "./world/googleGuard";
 import type { GoogleVisualLayer } from "./world/googleVisualLayer";
@@ -146,31 +146,43 @@ export async function startApp(): Promise<void> {
     requireElement("credits-panel").classList.add("hidden");
   });
 
-  const weatherPanel = new WeatherPanel(
-    {
-      presetId: currentPresetId(),
-      quality: weatherSettings.quality,
-      lensEffects: weatherSettings.lensEffects,
-      seed: currentLocationWeather().seed,
-      localDate: currentLocationWeather().localDate,
-      localHour: currentLocationWeather().localHour,
-    },
-    {
-      onPreview: (presetId) => previewWeather(presetId),
-      onApply: (state, restart) => applyWeather(state.presetId, state.quality, restart),
-      onCancel: () => closeWeather(false),
-      onResetDefault: () => {
-        const presetId = defaultPresetForLocation(location.id);
-        weatherPanel.setDefaults(presetId);
-        previewWeather(presetId);
-      },
-      onQuality: (quality) => {
-        weatherSettings.quality = quality;
-        environmentRenderer.setQuality(quality);
-        saveWeatherSettings(store, weatherSettings);
-      },
-    },
-  );
+  let weatherPanel: WeatherPanel | null = null;
+  let weatherPanelLoad: Promise<WeatherPanel> | null = null;
+  const weatherOpen = () => weatherPanel?.isOpen() === true;
+  const loadWeatherPanel = (): Promise<WeatherPanel> => {
+    if (weatherPanel) return Promise.resolve(weatherPanel);
+    if (!weatherPanelLoad) {
+      weatherPanelLoad = import("./ui/weatherPanel").then(({ WeatherPanel }) => {
+        weatherPanel = new WeatherPanel(
+          {
+            presetId: currentPresetId(),
+            quality: weatherSettings.quality,
+            lensEffects: weatherSettings.lensEffects,
+            seed: currentLocationWeather().seed,
+            localDate: currentLocationWeather().localDate,
+            localHour: currentLocationWeather().localHour,
+          },
+          {
+            onPreview: (presetId) => previewWeather(presetId),
+            onApply: (state, restart) => applyWeather(state.presetId, state.quality, restart),
+            onCancel: () => closeWeather(false),
+            onResetDefault: () => {
+              const presetId = defaultPresetForLocation(location.id);
+              weatherPanel?.setDefaults(presetId);
+              previewWeather(presetId);
+            },
+            onQuality: (quality) => {
+              weatherSettings.quality = quality;
+              environmentRenderer.setQuality(quality);
+              saveWeatherSettings(store, weatherSettings);
+            },
+          },
+        );
+        return weatherPanel;
+      });
+    }
+    return weatherPanelLoad;
+  };
   environmentRenderer.setQuality(weatherSettings.quality);
   environmentRenderer.setLensEffects(weatherSettings.lensEffects);
   requireElement("google-toggle").addEventListener("click", () => {
@@ -215,10 +227,10 @@ export async function startApp(): Promise<void> {
 
     const menu = input.pollMenu(now);
     if (menu.openWeather) {
-      if (weatherPanel.isOpen()) closeWeather(false);
-      else openWeather();
+      if (weatherOpen()) closeWeather(false);
+      else void openWeather();
     }
-    if (weatherPanel.isOpen()) {
+    if (weatherOpen() && weatherPanel) {
       if (menu.disconnected) {
         cancelWeatherPreview();
       } else {
@@ -270,18 +282,18 @@ export async function startApp(): Promise<void> {
       const ground = world.getGroundDown(state.position.x, state.position.y) ?? 0;
       if (flying) osd.update(state, ground, aircraft.cellCount, frameDt, input.getOsdHint());
       const settingsOpen = settingsPanel.isOpen();
-      const weatherOpen = weatherPanel.isOpen();
+      const weatherMenuOpen = weatherOpen();
       const inputHint = requireElement("input-hint");
       const hint = input.getOsdHint();
       const reconnectPrompt = hint === "CONNECT CONTROLLER / PRESS ANY BUTTON";
-      if (hint && !settingsOpen && (!weatherOpen || reconnectPrompt)) {
+      if (hint && !settingsOpen && (!weatherMenuOpen || reconnectPrompt)) {
         inputHint.textContent = hint;
         inputHint.classList.remove("hidden");
       } else {
         inputHint.classList.add("hidden");
       }
       const storageNotice = requireElement("storage-notice");
-      if (!storage.persistent && !settingsOpen && !weatherOpen) {
+      if (!storage.persistent && !settingsOpen && !weatherMenuOpen) {
         storageNotice.textContent = "Settings won't be saved";
         storageNotice.classList.remove("hidden");
       } else {
@@ -310,7 +322,7 @@ export async function startApp(): Promise<void> {
         envModel,
         paused,
         envSample.windNed,
-        weatherPanel.isOpen() ? previewConfig : null,
+        weatherOpen() ? previewConfig : null,
       );
       environmentRenderer.resize(size.width, size.height, window.devicePixelRatio);
     }
@@ -458,7 +470,7 @@ export async function startApp(): Promise<void> {
     rig.setMode(flying ? "fpv" : "chase");
     syncCameraButton();
     if (!flying) settingsPanel.hide();
-    if (!flying && weatherPanel.isOpen()) closeWeather(false);
+    if (!flying && weatherOpen()) closeWeather(false);
   }
 
   function currentLocationWeather() {
@@ -510,12 +522,14 @@ export async function startApp(): Promise<void> {
     closeWeather(true);
   }
 
-  function openWeather(): void {
+  async function openWeather(): Promise<void> {
     settingsPanel.hide();
     paused = true;
     input.setPaused(true);
     input.setMenuCaptured(true);
-    weatherPanel.show({
+    const panel = await loadWeatherPanel();
+    if (!paused) return;
+    panel.show({
       presetId: currentPresetId(),
       quality: weatherSettings.quality,
       seed: currentLocationWeather().seed,
@@ -530,7 +544,7 @@ export async function startApp(): Promise<void> {
     envModel.setConfig(configForPreset(weather.presetId, hints.location, weather.localHour));
     environmentRenderer.setClock(weather.localDate, weather.localHour);
     previewConfig = null;
-    if (weatherPanel.isOpen()) {
+    if (weatherPanel?.isOpen()) {
       weatherPanel.show({
         presetId: weather.presetId,
         quality: weatherSettings.quality,
@@ -543,7 +557,7 @@ export async function startApp(): Promise<void> {
 
   function closeWeather(applied: boolean): void {
     if (!applied) cancelWeatherPreview();
-    weatherPanel.hide();
+    weatherPanel?.hide();
     previewConfig = null;
     paused = false;
     input.setPaused(false);
