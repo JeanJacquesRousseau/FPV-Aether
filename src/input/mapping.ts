@@ -39,7 +39,7 @@ export function processAxis(raw: number, cal: AxisCalibration, settings: AxisSet
  * Convert the processed throttle axis (-1..1, +1 = stick up) into 0..1.
  * Incremental mode is handled by the caller because it needs previous throttle and dt.
  */
-export function throttleFromAxis(axis: number, mode: ThrottleMode): number {
+export function throttleFromAxis(axis: number, mode: ThrottleMode, hoverThrottle = 0.5): number {
   const x = clamp(axis, -1, 1);
   switch (mode) {
     case "center-zero":
@@ -48,9 +48,11 @@ export function throttleFromAxis(axis: number, mode: ThrottleMode): number {
     case "full-range":
       // Entire travel maps 0..100%. A centering stick rests near 50%.
       return (x + 1) * 0.5;
-    case "center-hover":
-      // Rest is 50%. Up to 100%, down to 0%.
-      return clamp(0.5 + x * 0.5, 0, 1);
+    case "center-hover": {
+      // Rest is the hover throttle. Up to 100%, down to 0%.
+      const hover = clamp(hoverThrottle, 0.05, 0.95);
+      return x >= 0 ? hover + x * (1 - hover) : hover * (x + 1);
+    }
     case "incremental":
       return 0;
   }

@@ -1,6 +1,15 @@
+import { execSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { defineConfig, type Plugin } from "vite";
 import { THREE_CHUNK_BUDGET_KB, chunkBudgetKb, chunkSizeKb } from "./scripts/chunkBudgets.ts";
+
+function buildSha(): string {
+  try {
+    return execSync("git rev-parse --short HEAD", { encoding: "utf8" }).trim();
+  } catch {
+    return "dev";
+  }
+}
 
 function emitDecodersOnce(): Plugin {
   return {
@@ -37,6 +46,9 @@ function enforceChunkBudgets(): Plugin {
 
 export default defineConfig({
   base: "/",
+  define: {
+    __AETHER_BUILD_SHA__: JSON.stringify(buildSha()),
+  },
   resolve: {
     alias: {
       "@dji-fpv-builder": fileURLToPath(new URL("./models/dji-fpv/buildDjiFpv.ts", import.meta.url)),

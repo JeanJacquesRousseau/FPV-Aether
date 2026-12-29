@@ -76,6 +76,22 @@ select, input, button {
 button { cursor: pointer; }
 button:hover { border-color: var(--accent); }
 
+.wip-preview {
+  margin: 0;
+  color: var(--muted);
+  font-size: 11px;
+  letter-spacing: 0.02em;
+}
+
+.wip-preview-hud {
+  position: absolute;
+  left: 12px;
+  bottom: 8px;
+  z-index: 4;
+  pointer-events: none;
+  text-shadow: 0 1px 2px #000;
+}
+
 .toast-stack {
   position: absolute;
   left: 50%;

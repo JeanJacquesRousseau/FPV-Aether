@@ -248,19 +248,23 @@ export class AetherPhysicsV1Model implements FlightModel {
     const groundDown = groundDownAt(world, sim.body.s.p.x, sim.body.s.p.y);
     if (groundDown === null) return;
     const restDown = groundDown - radius;
-    if (sim.body.s.p.z >= restDown - 0.002) {
+    const climbing = sim.body.s.v.z < -1e-4;
+    // Only push the craft back out when it has gone through the surface.
+    // A 2 mm settle band used to snap a climbing craft back every 1 ms step,
+    // so hover-plus throttle could not leave the ground.
+    if (sim.body.s.p.z > restDown) {
       sim.body.s.p = { ...sim.body.s.p, z: restDown };
-      if (Math.abs(sim.body.s.v.z) < 0.05) {
-        sim.body.s.v = { ...sim.body.s.v, z: 0 };
-      } else if (sim.body.s.v.z > 0) {
-        sim.body.s.v = { ...sim.body.s.v, z: 0 };
-      }
-      this.onGround = true;
-    } else if (!this.onGround) {
-      this.onGround = false;
-    } else {
-      this.onGround = false;
+      if (sim.body.s.v.z > 0) sim.body.s.v = { ...sim.body.s.v, z: 0 };
+      this.onGround = !climbing;
+      return;
     }
+    if (!climbing && sim.body.s.p.z >= restDown - 0.002 && Math.abs(sim.body.s.v.z) < 0.05) {
+      sim.body.s.p = { ...sim.body.s.p, z: restDown };
+      sim.body.s.v = { ...sim.body.s.v, z: 0 };
+      this.onGround = true;
+      return;
+    }
+    this.onGround = false;
   }
 
   private collisionRadius(): number {

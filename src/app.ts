@@ -141,6 +141,11 @@ export async function startApp(): Promise<void> {
   }
   requireElement("weather-toggle").classList.toggle("hidden", !devCatalog);
   requireElement("weather-toggle-flight").classList.toggle("hidden", !devCatalog);
+  const wipLabel = `Aether FPV · WIP preview · ${__AETHER_BUILD_SHA__}`;
+  const wipMenu = document.getElementById("wip-preview-menu");
+  const wipHud = document.getElementById("wip-preview-hud");
+  if (wipMenu) wipMenu.textContent = wipLabel;
+  if (wipHud) wipHud.textContent = wipLabel;
   const timeRow = document.getElementById("slice-time-row");
   const timeSlider = document.getElementById("slice-time") as HTMLInputElement | null;
   if (timeRow) timeRow.classList.toggle("hidden", devCatalog);
@@ -151,6 +156,8 @@ export async function startApp(): Promise<void> {
   fillLensSelector(aircraft, 0);
   fillFlightModeSelectors(aircraft, aircraft.physics.control.defaultMode);
   rig.setFlightMode(aircraft.physics.control.defaultMode);
+  input.setFlightMode(aircraft.physics.control.defaultMode);
+  input.setCentredHover(!devCatalog);
   syncCameraTiltLimits(aircraft, settings);
   showAircraftNote(aircraft);
 
@@ -259,6 +266,7 @@ export async function startApp(): Promise<void> {
     if (model.setFlightMode?.(mode)) {
       fillFlightModeSelectors(aircraft, mode);
       rig.setFlightMode(mode);
+      input.setFlightMode(mode);
     }
   };
   requireElement<HTMLSelectElement>("flight-mode-selector").addEventListener("change", (event) => {
@@ -515,6 +523,7 @@ export async function startApp(): Promise<void> {
     fillLensSelector(aircraft, 0);
     fillFlightModeSelectors(aircraft, aircraft.physics.control.defaultMode);
     rig.setFlightMode(aircraft.physics.control.defaultMode);
+    input.setFlightMode(aircraft.physics.control.defaultMode);
     rig.setConfig(cameraConfig(aircraft, settings));
     rig.setChaseFrame(aircraft.physics.geometry.wheelbaseM);
     syncCameraTiltLimits(aircraft, settings);
@@ -682,6 +691,7 @@ export async function startApp(): Promise<void> {
     menu.classList.toggle("hidden", flying);
     flightBar.classList.toggle("hidden", !flying);
     osdRoot.classList.toggle("hidden", !flying);
+    document.getElementById("wip-preview-hud")?.classList.toggle("hidden", !flying);
     rig.setMode(flying ? "fpv" : "chase");
     syncCameraButton();
     if (!flying) settingsPanel?.hide();
