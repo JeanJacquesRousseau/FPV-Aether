@@ -7,7 +7,9 @@ import type { LocationDefinition, LocationSpawn } from "../data/locationsCatalog
 import { resolveSpawn } from "../data/locationsCatalog";
 import { openDataAttributions } from "./attributions";
 import { buildBvh, installBvh } from "./bvh";
-import { raycastNed } from "./nedCollision";
+import { raycastNedLocal } from "./nedCollision";
+import { buildBuildingsMesh, buildTerrainChunk, type BuildingFootprint } from "./meshBuild";
+import { isWaterSurface, type WaterPolygon } from "./waterMask";
 import {
   isOlympicLandmarkChunk,
   loadOlympicLandmark,
@@ -26,18 +28,13 @@ import {
 import { decodeTerrainBin, sampleTerrainHeight, terrainDown, type TerrainGrid } from "./terrainGrid";
 import type { SpawnPoint, World, WorldLoadContext, WorldLoadResult } from "./types";
 
-interface BuildingFootprint {
-  id: string;
-  heightM: number;
-  ring: Array<[number, number]>;
-}
-
 interface MapManifest {
   locationId: string;
   origin: { lat: number; lon: number; elevationM: number };
   chunkSizeM: number;
   terrain: { url: string };
   buildingsUrl: string;
+  waterUrl?: string;
   chunks: Array<{ id: string; boundsLocal: [number, number, number, number] }>;
   landmarks?: Array<{ id: string; url: string; collisionUrl?: string }>;
 }
@@ -50,9 +47,11 @@ export class GeodataWorld implements World {
   private readonly nedRoot = createNedRenderRoot();
   private readonly visualRoot = new THREE.Group();
   private readonly collisionRoot = new THREE.Group();
+  private readonly collisionNed = new THREE.Group();
   private scene: THREE.Scene | null = null;
   private grid: TerrainGrid | null = null;
   private buildings: BuildingFootprint[] = [];
+  private waterPolygons: WaterPolygon[] = [];
   private manifest: MapManifest | null = null;
   private readonly loadedChunks = new Set<string>();
   private readonly pendingChunks = new Set<string>();
@@ -83,6 +82,15 @@ export class GeodataWorld implements World {
       this.manifest = manifest;
       this.grid = decodeTerrainBin(terrainBuf);
       this.buildings = buildingsJson.buildings ?? [];
+      this.waterPolygons = [];
+      if (manifest.waterUrl) {
+        try {
+          const waterJson = (await fetchJson(manifest.waterUrl)) as { polygons?: WaterPolygon[] };
+          this.waterPolygons = waterJson.polygons ?? [];
+        } catch {
+          this.waterPolygons = [];
+        }
+      }
     } catch (error) {
       const message = error instanceof Error ? error.message : "open-data load failed";
       return {
@@ -95,7 +103,9 @@ export class GeodataWorld implements World {
     this.nedRoot.name = `geodata-${this.location.id}`;
     this.visualRoot.name = "geodata-visual";
     this.collisionRoot.name = "geodata-collision";
+    this.collisionNed.name = "geodata-collision-ned";
     this.nedRoot.add(this.visualRoot, this.collisionRoot);
+    this.nedRoot.updateMatrixWorld(true);
     context.scene.add(this.nedRoot);
     context.scene.background = new THREE.Color(0x8eb7d8);
     context.scene.fog = new THREE.Fog(0x8eb7d8, 1200, 7000);
@@ -129,6 +139,7 @@ export class GeodataWorld implements World {
     if (this.nedRoot.parent) this.nedRoot.parent.remove(this.nedRoot);
     disposeGroup(this.visualRoot);
     disposeGroup(this.collisionRoot);
+    this.collisionNed.clear();
     this.nedRoot.clear();
     for (const name of ["geodata-hemi", "geodata-sun"]) {
       const obj = this.scene?.getObjectByName(name);
@@ -196,12 +207,18 @@ export class GeodataWorld implements World {
         water: false,
       };
     }
-    const water = terrain > -0.4 && (this.location.id === "cabarete" || this.location.id === "puerto-plata") && terrainDown(this.grid, north, east)! > -0.2;
+    const elevationM = this.grid.originElev - terrain;
+    const water = isWaterSurface({
+      elevationM,
+      north,
+      east,
+      coastal: this.location.id === "cabarete" || this.location.id === "puerto-plata",
+      polygons: this.waterPolygons,
+    });
     return { loaded: true, down: terrain, surface: water ? "water" : "terrain", water };
   }
 
   queryCollision(origin: Vec3, direction: Vec3, maxDistance: number): CollisionHit | null {
-    if (!this.gate.isCollisionReady(origin, 0.2)) return null;
     const building = this.rayOpenData(origin, direction, maxDistance);
     const terrain = this.rayTerrain(origin, direction, maxDistance);
     if (building && terrain) return building.distance <= terrain.distance ? building : terrain;
@@ -308,6 +325,7 @@ export class GeodataWorld implements World {
     const collisionTerrain = terrain.clone();
     collisionTerrain.name = `collision-terrain-${id}`;
     this.collisionRoot.add(collisionTerrain);
+    this.addNedCollider(collisionTerrain);
 
     const buildings = this.buildings.filter((building) => {
       if (this.location.id === "mtl-olympic-stadium" && shouldSuppressOlympicOsmBuilding(building.id)) return false;
@@ -320,8 +338,12 @@ export class GeodataWorld implements World {
       const collision = mesh.clone();
       collision.name = `collision-buildings-${id}`;
       this.collisionRoot.add(collision);
+      this.addNedCollider(collision);
     }
     buildBvh(this.collisionRoot);
+    buildBvh(this.collisionNed);
+    this.nedRoot.updateMatrixWorld(true);
+    this.collisionNed.updateMatrixWorld(true);
     this.loadedChunks.add(id);
   }
 
@@ -352,6 +374,22 @@ export class GeodataWorld implements World {
     return null;
   }
 
+  private addNedCollider(source: THREE.Object3D): void {
+    source.updateMatrixWorld(true);
+    source.traverse((obj) => {
+      if (!(obj instanceof THREE.Mesh)) return;
+      const geometry = obj.geometry.clone();
+      const material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
+      const mesh = new THREE.Mesh(geometry, material);
+      const base = obj.name || source.name;
+      mesh.name = source.name.includes("olympic") || source.name.includes("landmark") ? `landmark-${base}` : base;
+      mesh.matrixAutoUpdate = false;
+      mesh.matrix.identity();
+      mesh.matrixWorld.identity();
+      this.collisionNed.add(mesh);
+    });
+  }
+
   private isChunkCollisionLoaded(id: string): boolean {
     if (this.location.id === "mtl-olympic-stadium" && isOlympicLandmarkChunk(id) && !this.landmarkCollisionReady) {
       return false;
@@ -366,17 +404,7 @@ export class GeodataWorld implements World {
   }
 
   private rayOpenData(origin: Vec3, direction: Vec3, maxDistance: number): CollisionHit | null {
-    const building = raycastNed(this.collisionRoot, origin, direction, maxDistance);
-    const landmark = this.landmark
-      ? raycastNed(this.landmark.collisionRoot, origin, direction, maxDistance)
-      : null;
-    if (building && landmark) {
-      const nearer = building.distance <= landmark.distance ? building : landmark;
-      return { ...nearer, surface: nearer === landmark ? "landmark" : "building" };
-    }
-    if (landmark) return { ...landmark, surface: "landmark" };
-    if (building) return { ...building, surface: "building" };
-    return null;
+    return raycastNedLocal(this.collisionNed, origin, direction, maxDistance);
   }
 
   private async loadOlympicLandmarkSlot(): Promise<void> {
@@ -388,6 +416,10 @@ export class GeodataWorld implements World {
       this.landmark = mount;
       this.visualRoot.add(mount.lod);
       this.collisionRoot.add(mount.collisionRoot);
+      this.addNedCollider(mount.collisionRoot);
+      buildBvh(this.collisionNed);
+      this.collisionNed.updateMatrixWorld(true);
+      this.nedRoot.updateMatrixWorld(true);
       this.landmarkCollisionReady = true;
     } catch {
       this.landmark = null;
@@ -398,81 +430,6 @@ export class GeodataWorld implements World {
 
 function footprintInChunk(building: BuildingFootprint, minN: number, minE: number, size: number): boolean {
   return building.ring.some(([north, east]) => north >= minN && north < minN + size && east >= minE && east < minE + size);
-}
-
-function buildTerrainChunk(grid: TerrainGrid, minN: number, minE: number, size: number): THREE.Mesh {
-  const cell = grid.cellM;
-  const cols = Math.ceil(size / cell) + 1;
-  const rows = Math.ceil(size / cell) + 1;
-  const positions: number[] = [];
-  const indices: number[] = [];
-  for (let r = 0; r < rows; r++) {
-    const north = minN + r * cell;
-    for (let c = 0; c < cols; c++) {
-      const east = minE + c * cell;
-      const height = sampleTerrainHeight(grid, north, east) ?? grid.originElev;
-      positions.push(north, east, grid.originElev - height);
-    }
-  }
-  for (let r = 0; r < rows - 1; r++) {
-    for (let c = 0; c < cols - 1; c++) {
-      const i = r * cols + c;
-      indices.push(i, i + cols, i + 1, i + 1, i + cols, i + cols + 1);
-    }
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
-  geometry.setIndex(indices);
-  geometry.computeVertexNormals();
-  const material = new THREE.MeshStandardMaterial({ color: 0x6d7f58, roughness: 0.95, metalness: 0 });
-  const mesh = new THREE.Mesh(geometry, material);
-  mesh.receiveShadow = true;
-  return mesh;
-}
-
-function buildBuildingsMesh(buildings: BuildingFootprint[], grid: TerrainGrid): THREE.Mesh {
-  const positions: number[] = [];
-  const indices: number[] = [];
-  for (const building of buildings) {
-    const ring = closeRing(building.ring);
-    if (ring.length < 4) continue;
-    const baseHeights = ring.map(([north, east]) => sampleTerrainHeight(grid, north, east) ?? grid.originElev);
-    const ground = Math.min(...baseHeights);
-    const baseDown = grid.originElev - ground;
-    const roofDown = baseDown - building.heightM;
-    const start = positions.length / 3;
-    for (const [north, east] of ring) {
-      positions.push(north, east, baseDown);
-    }
-    for (const [north, east] of ring) {
-      positions.push(north, east, roofDown);
-    }
-    const n = ring.length;
-    for (let i = 0; i < n - 1; i++) {
-      const b0 = start + i;
-      const b1 = start + i + 1;
-      const t0 = start + n + i;
-      const t1 = start + n + i + 1;
-      indices.push(b0, b1, t1, b0, t1, t0);
-    }
-    for (let i = 1; i < n - 2; i++) {
-      indices.push(start + n, start + n + i, start + n + i + 1);
-    }
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
-  geometry.setIndex(indices);
-  geometry.computeVertexNormals();
-  const material = new THREE.MeshStandardMaterial({ color: 0xb7aa98, roughness: 0.85, metalness: 0.02 });
-  return new THREE.Mesh(geometry, material);
-}
-
-function closeRing(ring: Array<[number, number]>): Array<[number, number]> {
-  if (ring.length === 0) return ring;
-  const first = ring[0]!;
-  const last = ring[ring.length - 1]!;
-  if (first[0] === last[0] && first[1] === last[1]) return ring;
-  return [...ring, first];
 }
 
 function assetUrl(path: string): string {
