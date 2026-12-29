@@ -19,8 +19,8 @@ import { DebugOverlay } from "./ui/debugOverlay";
 import { Osd } from "./ui/osd";
 import { SettingsPanel } from "./ui/settingsPanel";
 import { GeodataWorld } from "./world/geodataWorld";
-import { createBrowserGoogleGuard, GOOGLE_MESSAGES, googleSupported } from "./world/googleGuard";
-import { GoogleVisualLayer } from "./world/googleVisualLayer";
+import { GOOGLE_MESSAGES, googleSupported, type GoogleSessionGuard } from "./world/googleGuard";
+import type { GoogleVisualLayer } from "./world/googleVisualLayer";
 import { hasGoogleMapsKey, resolveMapKeys } from "./world/mapKeys";
 import type { Attribution, World } from "./world/types";
 import { loadLocationWorld } from "./world/worldManager";
@@ -44,9 +44,20 @@ export async function startApp(): Promise<void> {
   const input = new InputManager(settings, window, { store });
   const osd = new Osd();
   const debug = new DebugOverlay();
-  const googleGuard = createBrowserGoogleGuard();
-  const googleLayer = new GoogleVisualLayer(googleGuard);
+  let googleGuard: GoogleSessionGuard | null = null;
+  let googleLayer: GoogleVisualLayer | null = null;
   let googleEnabled = false;
+
+  async function ensureGoogleLayer(): Promise<{ guard: GoogleSessionGuard; layer: GoogleVisualLayer }> {
+    if (googleGuard && googleLayer) return { guard: googleGuard, layer: googleLayer };
+    const [{ createBrowserGoogleGuard }, { GoogleVisualLayer }] = await Promise.all([
+      import("./world/googleGuard"),
+      import("./world/googleVisualLayer"),
+    ]);
+    googleGuard = createBrowserGoogleGuard();
+    googleLayer = new GoogleVisualLayer(googleGuard);
+    return { guard: googleGuard, layer: googleLayer };
+  }
 
   let aircraft = findAircraft(aircraftCatalog, settings.selectedAircraftId);
   let location = findLocation(locationsCatalog, settings.selectedLocationId);
@@ -82,9 +93,11 @@ export async function startApp(): Promise<void> {
     input.calibration,
     () => input.peekPad(),
     () => {
-      googleGuard.invalidateSession("key-changed");
+      googleGuard?.invalidateSession("key-changed");
       googleEnabled = false;
-      googleLayer.dispose();
+      googleLayer?.dispose();
+      googleLayer = null;
+      googleGuard = null;
       void reloadWorld();
     },
     () => input.startBindAxes(),
@@ -174,8 +187,8 @@ export async function startApp(): Promise<void> {
       rig.update(state, visual.root, frameDt);
       world.setStreamingFocus(state.position, state.velocity);
       world.update(rig.active(), renderer);
-      googleLayer.update(rig.active(), renderer);
-      if (googleLayer.isVisible() && world instanceof GeodataWorld) {
+      googleLayer?.update(rig.active(), renderer);
+      if (googleLayer?.isVisible() && world instanceof GeodataWorld) {
         world.setOpenDataVisible(false);
       }
       const ground = world.getGroundDown(state.position.x, state.position.y) ?? 0;
@@ -201,7 +214,7 @@ export async function startApp(): Promise<void> {
         ? `${aircraft.name} · ${location.name} · ${rig.mode === "fpv" ? "FPV" : "Chase"}`
         : "";
       status.classList.toggle("hidden", !flying);
-      renderAttributions(attributionItems, googleLayer.attributions());
+      renderAttributions(attributionItems, googleLayer?.attributions() ?? []);
     }
 
     renderer.render(scene, rig.active());
@@ -224,7 +237,7 @@ export async function startApp(): Promise<void> {
   }
 
   async function reloadWorld(): Promise<void> {
-    googleLayer.hide();
+    googleLayer?.hide();
     if (world instanceof GeodataWorld) world.setOpenDataVisible(true);
     const keys = resolveMapKeys({
       googleMapsApiKey: settings.googleMapsApiKey,
@@ -288,20 +301,27 @@ export async function startApp(): Promise<void> {
     const next = forceOn ? true : !googleEnabled;
     if (!next) {
       googleEnabled = false;
-      googleLayer.hide();
+      googleLayer?.hide();
       if (world instanceof GeodataWorld) world.setOpenDataVisible(true);
       syncGoogleToggle();
       return;
     }
+    if (!hasGoogleMapsKey(keys)) {
+      googleEnabled = false;
+      showBanner(GOOGLE_MESSAGES.missingKey);
+      syncGoogleToggle();
+      return;
+    }
     googleEnabled = true;
-    const result = await googleLayer.enable(location, keys.googleMapsApiKey, {
+    const { layer } = await ensureGoogleLayer();
+    const result = await layer.enable(location, keys.googleMapsApiKey, {
       scene,
       camera: rig.active(),
       renderer,
     }, true);
     if (!result.ok) {
       googleEnabled = false;
-      googleLayer.hide();
+      layer.hide();
       if (world instanceof GeodataWorld) world.setOpenDataVisible(true);
       showBanner(result.message ?? GOOGLE_MESSAGES.load);
     }

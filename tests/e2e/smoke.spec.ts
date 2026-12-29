@@ -40,6 +40,36 @@ test("Aether FPV loads, renders, and selectors work without console errors", asy
   await expect(page.getByTestId("map-banner")).toBeHidden();
   await expect(page.getByTestId("attribution")).toContainText("OpenStreetMap");
   await expect(page.getByTestId("google-toggle")).toBeDisabled();
+  await page.getByTestId("fly-button").click();
+  await expect(page.getByTestId("osd")).toBeVisible();
+  await page.waitForTimeout(800);
+  const sky = await canvas.evaluate((element) => {
+    const canvasElement = element as HTMLCanvasElement;
+    const copy = document.createElement("canvas");
+    copy.width = canvasElement.width;
+    copy.height = canvasElement.height;
+    const ctx = copy.getContext("2d");
+    if (!ctx) return 1;
+    ctx.drawImage(canvasElement, 0, 0);
+    const data = ctx.getImageData(0, Math.floor(copy.height * 0.6), copy.width, Math.floor(copy.height * 0.4)).data;
+    let skyPixels = 0;
+    let samples = 0;
+    for (let i = 0; i < data.length; i += 16) {
+      samples += 1;
+      if (Math.abs(data[i]! - 0x8e) < 12 && Math.abs(data[i + 1]! - 0xb7) < 12 && Math.abs(data[i + 2]! - 0xd8) < 12) skyPixels += 1;
+    }
+    return skyPixels / samples;
+  });
+  expect(sky).toBeLessThan(0.7);
+  const overlap = await page.evaluate(() => {
+    const attribution = document.querySelector("[data-testid=attribution]")!.getBoundingClientRect();
+    const alt = document.querySelector("#osd-alt")!.getBoundingClientRect();
+    const speed = document.querySelector("#osd-speed")!.getBoundingClientRect();
+    const hits = (a: DOMRect, b: DOMRect) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+    return hits(attribution, alt) || hits(attribution, speed);
+  });
+  expect(overlap).toBe(false);
+  await page.getByTestId("menu-toggle").click();
 
   await location.selectOption("mtl-olympic-stadium");
   await expect(location).toHaveValue("mtl-olympic-stadium");
