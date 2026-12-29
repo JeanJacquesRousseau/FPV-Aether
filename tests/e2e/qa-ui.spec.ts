@@ -1,0 +1,191 @@
+import { expect, test } from "@playwright/test";
+
+for (const viewport of [
+  { width: 1280, height: 800 },
+  { width: 1024, height: 768 },
+  { width: 390, height: 844 },
+]) {
+  test(`F2: Settings controls are clickable over the menu at ${viewport.width}x${viewport.height}`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await page.goto("/");
+    await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
+    await page.getByTestId("settings-toggle").click();
+    await expect(page.locator("#settings-panel")).toBeVisible();
+    await page.locator("#cal-bind").click();
+    await page.locator("#cal-start").click();
+    await page.locator('input[data-axis="roll"][data-field="invert"]').click();
+    await expect(page.locator('input[data-axis="roll"][data-field="invert"]')).toBeChecked();
+    await page.locator("#save-keys").click();
+    await page.locator("#restore-defaults").click();
+  });
+}
+
+for (const viewport of [
+  { width: 1024, height: 768 },
+  { width: 390, height: 844 },
+]) {
+  test(`F22: Settings stays clickable under banners at ${viewport.width}x${viewport.height}`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await page.goto("/");
+    await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
+    await page.getByTestId("fly-button").click();
+    await expect(page.getByTestId("input-hint")).toBeVisible();
+    await page.locator("#settings-toggle-flight").click();
+    await expect(page.locator("#settings-panel")).toBeVisible();
+    await expect(page.getByTestId("input-hint")).toBeHidden();
+    await page.locator("#settings-panel").evaluate((panel) => {
+      panel.scrollTop = panel.scrollHeight;
+    });
+    await page.locator("#restore-defaults").click();
+    await page.locator('input[data-axis="throttle"][data-field="deadzone"]').click();
+    await page.locator('input[data-axis="throttle"][data-field="expo"]').click();
+    await page.locator("#btn-debug").click();
+    await page.locator("#cal-center").click();
+    await page.locator("#cal-range").click();
+    await page.locator("#cal-save").click();
+  });
+}
+
+test("F8: prompts to connect a controller when none is present", async ({ page }) => {
+  await page.goto("/");
+  await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
+  await page.getByTestId("fly-button").click();
+  await expect(page.getByTestId("input-hint")).toContainText("CONNECT CONTROLLER / PRESS ANY BUTTON");
+});
+
+for (const viewport of [
+  { width: 1280, height: 800 },
+  { width: 390, height: 844 },
+]) {
+  test(`F32: menu shows the controller prompt at ${viewport.width}x${viewport.height}`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await page.goto("/");
+    await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
+    const status = page.getByTestId("menu-input-status");
+    await expect(status).toBeVisible();
+    await expect(status).toContainText("CONNECT CONTROLLER / PRESS ANY BUTTON");
+    const statusBox = await status.boundingBox();
+    const flyBox = await page.getByTestId("fly-button").boundingBox();
+    expect(statusBox && flyBox && statusBox.y + statusBox.height <= flyBox.y + 1).toBeTruthy();
+  });
+}
+
+test("F32: menu shows Gamepad API unavailable", async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "getGamepads", { configurable: true, value: undefined });
+  });
+  await page.goto("/");
+  await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
+  await expect(page.getByTestId("menu-input-status")).toContainText("GAMEPAD API UNAVAILABLE");
+});
+
+test("F37: Bind axes prompt advances as the wizard observes each axis", async ({ page }) => {
+  await page.addInitScript(() => {
+    const pad = {
+      id: "054c-09cc-Wireless Controller",
+      index: 0,
+      connected: true,
+      mapping: "",
+      timestamp: 1,
+      axes: [0, 0, -1, 0, 0, 0],
+      buttons: Array.from({ length: 4 }, () => ({ pressed: false, touched: false, value: 0 })),
+    };
+    Object.defineProperty(navigator, "getGamepads", {
+      configurable: true,
+      value: () => [pad],
+    });
+    (window as unknown as { __pad: typeof pad }).__pad = pad;
+  });
+  await page.goto("/");
+  await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
+  await page.getByTestId("fly-button").click();
+  await page.locator("#settings-toggle-flight").click();
+  await page.locator("#cal-bind").click();
+  await expect(page.locator("#cal-status")).toContainText("yaw fully right");
+
+  const move = async (axes: number[]) => {
+    await page.evaluate((next) => {
+      const pad = (window as unknown as { __pad: { axes: number[]; timestamp: number } }).__pad;
+      pad.axes = next;
+      pad.timestamp += 1;
+    }, axes);
+  };
+
+  await move([1, 0, -1, 0, 0, 0]);
+  await expect(page.locator("#cal-status")).toContainText("Return sticks to center");
+  await move([0, 0, -1, 0, 0, 0]);
+  await expect(page.locator("#cal-status")).toContainText("throttle fully up");
+  await move([0, -1, -1, 0, 0, 0]);
+  await expect(page.locator("#cal-status")).toContainText("Return sticks to center");
+  await move([0, 0, -1, 0, 0, 0]);
+  await expect(page.locator("#cal-status")).toContainText("roll fully right");
+  await move([0, 0, -1, 1, 0, 0]);
+  await expect(page.locator("#cal-status")).toContainText("Return sticks to center");
+  await move([0, 0, -1, 0, 0, 0]);
+  await expect(page.locator("#cal-status")).toContainText("pitch fully back");
+  await move([0, 0, -1, 0, -1, 0]);
+  await expect(page.locator("#cal-status")).toContainText("Capture center");
+});
+
+for (const viewport of [
+  { width: 844, height: 390 },
+  { width: 390, height: 844 },
+]) {
+  test(`Settings Close stays visible at ${viewport.width}x${viewport.height} after resize`, async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto("/");
+    await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
+    await page.getByTestId("aircraft-selector").selectOption("dji-avata-2");
+    await page.getByTestId("settings-toggle").click();
+    await page.setViewportSize(viewport);
+    const close = page.locator("#settings-close");
+    await expect(close).toBeVisible();
+    const box = await close.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.y).toBeGreaterThanOrEqual(0);
+    expect(box!.y + box!.height).toBeLessThanOrEqual(viewport.height);
+    expect(box!.x).toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(viewport.width);
+  });
+}
+
+test("F29: map banner stays hidden while Settings or the menu is open", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
+  await page.getByTestId("location-selector").selectOption("puerto-plata");
+  await expect(page.getByTestId("map-banner")).toBeHidden();
+  await page.getByTestId("settings-toggle").click();
+  await expect(page.locator("#settings-panel")).toBeVisible();
+  await expect(page.getByTestId("map-banner")).toBeHidden();
+  await page.locator("#settings-panel").evaluate((panel) => {
+    panel.scrollTop = panel.scrollHeight;
+  });
+  await page.locator('input[data-axis="throttle"][data-field="deadzone"]').click();
+  await page.locator("#btn-arm").click();
+  await page.locator("#cal-save").click();
+  await page.locator("#settings-close").click();
+  await page.getByTestId("fly-button").click();
+  await expect(page.getByTestId("map-banner")).toBeVisible();
+  await expect(page.getByTestId("map-banner")).toContainText("Map key needed");
+  await page.locator("#settings-toggle-flight").click();
+  await expect(page.getByTestId("map-banner")).toBeHidden();
+});
+
+test("F9: starts when localStorage throws SecurityError", async ({ page }) => {
+  await page.addInitScript(() => {
+    const blocked = () => {
+      throw new DOMException("blocked", "SecurityError");
+    };
+    Object.defineProperty(window, "localStorage", {
+      configurable: true,
+      get: blocked,
+    });
+  });
+  await page.goto("/");
+  await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
+  await expect(page.getByTestId("main-menu")).toBeVisible();
+  await expect(page.getByTestId("storage-notice")).toBeHidden();
+  await page.getByTestId("fly-button").click();
+  await expect(page.getByTestId("storage-notice")).toContainText("Settings won't be saved");
+});

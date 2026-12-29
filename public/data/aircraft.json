@@ -1,0 +1,176 @@
+{
+  "version": 1,
+  "aircraft": [
+    {
+      "id": "dji-avata-2",
+      "name": "DJI Avata 2",
+      "category": "cinewhoop",
+      "placeholder": true,
+      "notes": "PLACEHOLDER flight params for the foundation build. Mass and size are approximate public figures; KV, thrust, drag, and rates are stand-ins until a measured model lands.",
+      "massKg": 0.377,
+      "frameSizeMm": 185,
+      "armLengthM": 0.092,
+      "propSizeIn": 3.0,
+      "motorKv": 2800,
+      "cellCount": 4,
+      "maxThrustN": 16.5,
+      "dragLinear": 0.18,
+      "dragQuadratic": 0.09,
+      "rates": {
+        "roll": { "rcRate": 1.0, "superRate": 0.67, "expo": 0.0 },
+        "pitch": { "rcRate": 1.0, "superRate": 0.67, "expo": 0.0 },
+        "yaw": { "rcRate": 0.9, "superRate": 0.65, "expo": 0.0 }
+      },
+      "camera": { "uptiltDeg": 15, "fovHorizontalDeg": 155 },
+      "flightModelId": "placeholder-quad"
+    },
+    {
+      "id": "dji-fpv",
+      "name": "DJI FPV",
+      "category": "hybrid",
+      "placeholder": true,
+      "notes": "PLACEHOLDER flight params. DJI FPV is a heavier 6S hybrid; thrust, drag, and rates here are not measured.",
+      "massKg": 0.795,
+      "frameSizeMm": 245,
+      "armLengthM": 0.12,
+      "propSizeIn": 5.1,
+      "motorKv": 1950,
+      "cellCount": 6,
+      "maxThrustN": 38,
+      "dragLinear": 0.28,
+      "dragQuadratic": 0.14,
+      "rates": {
+        "roll": { "rcRate": 1.05, "superRate": 0.7, "expo": 0.05 },
+        "pitch": { "rcRate": 1.05, "superRate": 0.7, "expo": 0.05 },
+        "yaw": { "rcRate": 0.95, "superRate": 0.68, "expo": 0.05 }
+      },
+      "camera": { "uptiltDeg": 20, "fovHorizontalDeg": 150 },
+      "flightModelId": "placeholder-quad"
+    },
+    {
+      "id": "dji-mini-3",
+      "name": "DJI Mini 3",
+      "category": "camera",
+      "placeholder": true,
+      "notes": "PLACEHOLDER flight model. Official mass, dimensions, max speeds, and camera FOV from https://www.dji.com/mini-3/specs. KV, thrust, drag, rates, arm length, and prop size are stand-ins until a measured model lands. Flown here as an FPV camera drone, not an acro quad.",
+      "massKg": 0.248,
+      "frameSizeMm": 362,
+      "armLengthM": 0.12,
+      "propSizeIn": 4.4,
+      "motorKv": 2400,
+      "cellCount": 2,
+      "maxThrustN": 6.2,
+      "dragLinear": 0.22,
+      "dragQuadratic": 0.12,
+      "rates": {
+        "roll": { "rcRate": 0.55, "superRate": 0.45, "expo": 0.15 },
+        "pitch": { "rcRate": 0.55, "superRate": 0.45, "expo": 0.15 },
+        "yaw": { "rcRate": 0.5, "superRate": 0.4, "expo": 0.15 }
+      },
+      "camera": { "uptiltDeg": 0, "fovHorizontalDeg": 82.1 },
+      "specSource": "https://www.dji.com/mini-3/specs",
+      "dimensionsMm": {
+        "foldedLwh": [148, 90, 62],
+        "unfoldedWithPropellersLwh": [251, 362, 72]
+      },
+      "maxSpeedMs": {
+        "ascent": 5,
+        "descent": 3.5,
+        "horizontal": 16
+      },
+      "flightModelId": "placeholder-quad"
+    },
+    {
+      "id": "freestyle-5in",
+      "name": "5-inch freestyle quad",
+      "category": "freestyle",
+      "placeholder": true,
+      "notes": "PLACEHOLDER generic 5-inch 6S freestyle build. Replace with a measured model before using for training transfer.",
+      "massKg": 0.65,
+      "frameSizeMm": 220,
+      "armLengthM": 0.11,
+      "propSizeIn": 5.0,
+      "motorKv": 1850,
+      "cellCount": 6,
+      "maxThrustN": 52,
+      "dragLinear": 0.16,
+      "dragQuadratic": 0.08,
+      "rates": {
+        "roll": { "rcRate": 1.0, "superRate": 0.7, "expo": 0.0 },
+        "pitch": { "rcRate": 1.0, "superRate": 0.7, "expo": 0.0 },
+        "yaw": { "rcRate": 1.0, "superRate": 0.7, "expo": 0.0 }
+      },
+      "camera": { "uptiltDeg": 30, "fovHorizontalDeg": 120 },
+      "flightModelId": "placeholder-quad"
+    },
+    {
+      "id": "cinewhoop-3in",
+      "name": "3-inch cinewhoop",
+      "category": "cinewhoop",
+      "placeholder": true,
+      "notes": "PLACEHOLDER ducted 3-inch cinewhoop. Duct drag is only loosely represented by the quadratic coefficient.",
+      "massKg": 0.28,
+      "frameSizeMm": 140,
+      "armLengthM": 0.07,
+      "propSizeIn": 3.0,
+      "motorKv": 3600,
+      "cellCount": 4,
+      "maxThrustN": 14,
+      "dragLinear": 0.2,
+      "dragQuadratic": 0.16,
+      "rates": {
+        "roll": { "rcRate": 0.9, "superRate": 0.65, "expo": 0.05 },
+        "pitch": { "rcRate": 0.9, "superRate": 0.65, "expo": 0.05 },
+        "yaw": { "rcRate": 0.85, "superRate": 0.6, "expo": 0.05 }
+      },
+      "camera": { "uptiltDeg": 25, "fovHorizontalDeg": 130 },
+      "flightModelId": "placeholder-quad"
+    },
+    {
+      "id": "tinywhoop-65mm",
+      "name": "65mm tiny whoop",
+      "category": "whoop",
+      "placeholder": true,
+      "notes": "PLACEHOLDER 1S 65mm whoop. Very low mass; the placeholder drag and thrust are scaled, not measured.",
+      "massKg": 0.028,
+      "frameSizeMm": 65,
+      "armLengthM": 0.032,
+      "propSizeIn": 1.2,
+      "motorKv": 19000,
+      "cellCount": 1,
+      "maxThrustN": 0.95,
+      "dragLinear": 0.04,
+      "dragQuadratic": 0.03,
+      "rates": {
+        "roll": { "rcRate": 1.1, "superRate": 0.72, "expo": 0.0 },
+        "pitch": { "rcRate": 1.1, "superRate": 0.72, "expo": 0.0 },
+        "yaw": { "rcRate": 1.0, "superRate": 0.7, "expo": 0.0 }
+      },
+      "camera": { "uptiltDeg": 25, "fovHorizontalDeg": 120 },
+      "flightModelId": "placeholder-quad"
+    },
+    {
+      "id": "longrange-7in",
+      "name": "7-inch long range",
+      "category": "long-range",
+      "placeholder": true,
+      "notes": "PLACEHOLDER 7-inch 6S long-range quad. Efficiency and cruise drag are not modeled beyond the linear/quadratic coefficients.",
+      "massKg": 0.78,
+      "frameSizeMm": 315,
+      "armLengthM": 0.155,
+      "propSizeIn": 7.0,
+      "motorKv": 1300,
+      "cellCount": 6,
+      "maxThrustN": 42,
+      "dragLinear": 0.2,
+      "dragQuadratic": 0.07,
+      "rates": {
+        "roll": { "rcRate": 0.85, "superRate": 0.62, "expo": 0.1 },
+        "pitch": { "rcRate": 0.85, "superRate": 0.62, "expo": 0.1 },
+        "yaw": { "rcRate": 0.8, "superRate": 0.6, "expo": 0.1 }
+      },
+      "camera": { "uptiltDeg": 20, "fovHorizontalDeg": 110 },
+      "flightModelId": "placeholder-quad"
+    }
+  ]
+}
