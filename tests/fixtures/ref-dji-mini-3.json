@@ -1,0 +1,276 @@
+{
+  "schemaVersion": 1,
+  "id": "dji-mini-3",
+  "displayName": "DJI Mini 3",
+  "class": "dji_camera",
+  "provisional": true,
+  "mass": {
+    "auwKg": 0.248
+  },
+  "geometry": {
+    "wheelbaseM": 0.23163,
+    "propDiameterM": 0.1524,
+    "layout": "quadX",
+    "propsIn": true
+  },
+  "inertia": {
+    "ixx": 0.00046359,
+    "iyy": 0.00057887,
+    "izz": 0.0009841
+  },
+  "propulsion": {
+    "motorKv": 2335,
+    "kT": 6.4211e-07,
+    "kQ": 9.7858e-09,
+    "maxOmegaRadS": 1443.6,
+    "referenceVoltageV": 7.38,
+    "motorTimeConstantUpS": 0.04,
+    "motorTimeConstantDownS": 0.05,
+    "rotorInertiaKgM2": 3.6e-06,
+    "idleOutput": 0.055,
+    "electricalEfficiency": 0.8
+  },
+  "aero": {
+    "quadDrag": {
+      "x": 0.0088483,
+      "y": 0.010176,
+      "z": 0.012406
+    },
+    "linRotorDrag": {
+      "x": 0.019138,
+      "y": 0.019138,
+      "z": 0
+    },
+    "rotorDragScalesWithRpm": false
+  },
+  "battery": {
+    "chemistry": "liion",
+    "cells": 2,
+    "capacityMah": 2453,
+    "internalResistanceOhm": 0.10561,
+    "ocvCurvePerCell": [
+      {
+        "soc": 0,
+        "volts": 3.3
+      },
+      {
+        "soc": 0.2,
+        "volts": 3.5
+      },
+      {
+        "soc": 0.5,
+        "volts": 3.69
+      },
+      {
+        "soc": 0.8,
+        "volts": 3.98
+      },
+      {
+        "soc": 1,
+        "volts": 4.25
+      }
+    ],
+    "auxiliaryPowerW": 3,
+    "usableFraction": 0.9
+  },
+  "control": {
+    "firmware": "dji",
+    "modes": [
+      {
+        "mode": "cine",
+        "maxHorizontalSpeedMps": 6.0,
+        "maxAscentSpeedMps": 1.5,
+        "maxDescentSpeedMps": 1.5,
+        "maxTiltDeg": 15,
+        "maxYawRateDps": 60
+      },
+      {
+        "mode": "normal",
+        "maxHorizontalSpeedMps": 10.0,
+        "maxAscentSpeedMps": 5.0,
+        "maxDescentSpeedMps": 3.5,
+        "maxTiltDeg": 25,
+        "maxYawRateDps": 100
+      },
+      {
+        "mode": "sport",
+        "maxHorizontalSpeedMps": 16.0,
+        "maxAscentSpeedMps": 5.0,
+        "maxDescentSpeedMps": 3.5,
+        "maxTiltDeg": 40,
+        "maxYawRateDps": 150
+      }
+    ],
+    "defaultMode": "normal",
+    "rates": {
+      "type": "actual",
+      "rcRate": [
+        10,
+        10,
+        10
+      ],
+      "superRate": [
+        20,
+        20,
+        15
+      ],
+      "expo": [
+        20,
+        20,
+        20
+      ]
+    },
+    "pid": {
+      "roll": [
+        45,
+        80,
+        30,
+        120
+      ],
+      "pitch": [
+        47,
+        84,
+        34,
+        125
+      ],
+      "yaw": [
+        45,
+        80,
+        0,
+        120
+      ],
+      "levelP": 50
+    },
+    "airmode": false,
+    "gyroLpfHz": 150
+  },
+  "sources": {
+    "mass.auwKg": {
+      "provenance": "manufacturer",
+      "source": "https://www.dji.com/mini-3/specs"
+    },
+    "geometry": {
+      "provenance": "estimate",
+      "source": "Symmetric quad-X and props-in simulation convention."
+    },
+    "geometry.wheelbaseM": {
+      "provenance": "estimate",
+      "source": "sqrt((L-D)^2+(W-D)^2), using unfolded dimensions with propellers from https://www.dji.com/mini-3/specs"
+    },
+    "geometry.propDiameterM": {
+      "provenance": "manufacturer",
+      "source": "https://support.dji.com/help/content?customId=01700006559&lang=en&spaceId=17"
+    },
+    "inertia": {
+      "provenance": "estimate",
+      "source": "See top-level assumptions.inertia."
+    },
+    "propulsion": {
+      "provenance": "estimate",
+      "source": "Assumed thrust-to-weight 2.2 and propeller tip speed 110 m/s; motor response copied from Mini 4 Pro estimate. See assumptions.motors."
+    },
+    "propulsion.referenceVoltageV": {
+      "provenance": "manufacturer",
+      "source": "https://www.dji.com/mini-3/specs"
+    },
+    "propulsion.rotorInertiaKgM2": {
+      "provenance": "estimate",
+      "source": "Mini 4 Pro estimated rotor inertia scaled by mass ratio."
+    },
+    "battery": {
+      "provenance": "estimate",
+      "source": "Estimated discharge curve ending at published 8.5 V / 2 = 4.25 V per cell; resistance scaled from Mini 4 Pro estimate by inverse capacity."
+    },
+    "battery.capacityMah": {
+      "provenance": "manufacturer",
+      "source": "https://www.dji.com/mini-3/specs"
+    },
+    "battery.chemistry": {
+      "provenance": "manufacturer",
+      "source": "https://www.dji.com/mini-3/specs"
+    },
+    "battery.cells": {
+      "provenance": "derived",
+      "source": "https://www.dji.com/mini-3/specs",
+      "note": "Two cells inferred from 7.38 V nominal and 8.5 V maximum charging voltage."
+    },
+    "control": {
+      "provenance": "estimate",
+      "source": "Simulation defaults; see top-level assumptions.controls."
+    },
+    "control.firmware": {
+      "provenance": "manufacturer",
+      "source": "https://www.dji.com/mini-3/specs"
+    },
+    "control.modes.0.maxHorizontalSpeedMps": {
+      "provenance": "manufacturer",
+      "source": "https://dl.djicdn.com/downloads/DJI_Mini_3/UM/DJI_Mini_3_User_Manual_V1.0_EN.pdf"
+    },
+    "control.modes.0.maxAscentSpeedMps": {
+      "provenance": "estimate",
+      "source": "Simulation default; no published per-mode value found."
+    },
+    "control.modes.0.maxDescentSpeedMps": {
+      "provenance": "estimate",
+      "source": "Simulation default; no published per-mode value found."
+    },
+    "control.modes.0.maxTiltDeg": {
+      "provenance": "estimate",
+      "source": "Simulation default; no published per-mode value found."
+    },
+    "control.modes.0.maxYawRateDps": {
+      "provenance": "estimate",
+      "source": "Simulation default; no published per-mode value found."
+    },
+    "control.modes.1.maxHorizontalSpeedMps": {
+      "provenance": "manufacturer",
+      "source": "https://dl.djicdn.com/downloads/DJI_Mini_3/UM/DJI_Mini_3_User_Manual_V1.0_EN.pdf"
+    },
+    "control.modes.1.maxAscentSpeedMps": {
+      "provenance": "manufacturer",
+      "source": "https://www.dji.com/mini-3/specs",
+      "note": "DJI publishes one overall maximum; applied to Normal and Sport."
+    },
+    "control.modes.1.maxDescentSpeedMps": {
+      "provenance": "manufacturer",
+      "source": "https://www.dji.com/mini-3/specs",
+      "note": "DJI publishes one overall maximum; applied to Normal and Sport."
+    },
+    "control.modes.1.maxTiltDeg": {
+      "provenance": "manufacturer",
+      "source": "https://dl.djicdn.com/downloads/DJI_Mini_3/UM/DJI_Mini_3_User_Manual_V1.0_EN.pdf",
+      "note": "With sufficient lighting."
+    },
+    "control.modes.1.maxYawRateDps": {
+      "provenance": "estimate",
+      "source": "Simulation default; no published per-mode value found."
+    },
+    "control.modes.2.maxHorizontalSpeedMps": {
+      "provenance": "manufacturer",
+      "source": "https://www.dji.com/mini-3/specs"
+    },
+    "control.modes.2.maxAscentSpeedMps": {
+      "provenance": "manufacturer",
+      "source": "https://www.dji.com/mini-3/specs",
+      "note": "DJI publishes one overall maximum; applied to Normal and Sport."
+    },
+    "control.modes.2.maxDescentSpeedMps": {
+      "provenance": "manufacturer",
+      "source": "https://www.dji.com/mini-3/specs",
+      "note": "DJI publishes one overall maximum; applied to Normal and Sport."
+    },
+    "control.modes.2.maxTiltDeg": {
+      "provenance": "manufacturer",
+      "source": "https://www.dji.com/mini-3/specs",
+      "note": "DJI lists 40 degrees as the aircraft maximum pitch angle; assigned to Sport."
+    },
+    "control.modes.2.maxYawRateDps": {
+      "provenance": "estimate",
+      "source": "Simulation default; no published per-mode value found."
+    },
+    "aero": {
+      "provenance": "estimate",
+      "source": "Balanced steady flight at 16 m/s and 40 degrees nose-down; see assumptions.correctedDrag."
+    }
+  }
+}

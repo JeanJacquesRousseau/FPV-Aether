@@ -21,6 +21,7 @@ export interface CollisionHit {
   point: Vec3;
   normal: Vec3;
   distance: number;
+  /** Present once a world tags hits. PR #3 uses `water` for sea and inland water. */
   surface?: SurfaceKind;
 }
 
@@ -36,13 +37,30 @@ export type GroundSample =
 /** World queries used by the flight model. All coordinates are local NED. */
 export interface CollisionWorld {
   /** Highest ground or roof surface as NED Down; null if collision data is not loaded. */
-  getGroundDown(north: number, east: number): number | null;
-  sampleGround?(north: number, east: number): GroundSample;
+  getGroundDown?(north: number, east: number): number | null;
+  /** Physics-branch alias: NED Down of the ground, meters. */
+  getGroundHeight?(north: number, east: number): number;
+  sampleGround?(north: number, east: number): GroundSample | { water?: boolean; surface?: string | null };
   queryCollision(
     origin: Vec3,
     direction: Vec3,
     maxDistance: number,
   ): CollisionHit | null;
+  /**
+   * Optional water-surface altitude in meters, up-positive.
+   */
+  waterLevelAt?(north: number, east: number): number | null;
+}
+
+/** Resolve the NED Down ground coordinate from either worlds or physics query names. */
+export function groundDownAt(world: CollisionWorld, north: number, east: number): number | null {
+  if (typeof world.getGroundDown === "function") {
+    return world.getGroundDown(north, east);
+  }
+  if (typeof world.getGroundHeight === "function") {
+    return world.getGroundHeight(north, east);
+  }
+  return null;
 }
 
 export interface RigidBodyState {
@@ -57,9 +75,23 @@ export interface RigidBodyState {
   onGround: boolean;
 }
 
+/** Per-step propulsion and pack telemetry for the OSD and debug overlay. */
+export interface FlightTelemetry {
+  batteryVoltage: number;
+  batteryOcv: number;
+  batterySag: number;
+  batteryCurrent: number;
+  soc: number;
+  motorOmega: number[];
+  motorThrust: number[];
+  motorOutputs: number[];
+  mode: string;
+  altitudeNed: number;
+}
+
 export interface SpawnPose {
   position: Vec3;
-  /** Yaw about NED +Down, radians. 0 faces north; positive is clockwise. */
+  /** Yaw about NED +Down, radians. 0 faces north, positive clockwise toward east. */
   yawRad: number;
 }
 
@@ -75,6 +107,11 @@ export interface FlightModel {
   step(inputs: FlightInputs, dt: number, world: CollisionWorld): void;
   getState(): RigidBodyState;
   reset(spawn: SpawnPose): void;
+  getTelemetry?(): FlightTelemetry;
+  getCrashHint?(): string | null;
+  setFlightMode?(mode: string): boolean;
+  getFlightMode?(): string;
+  supportedFlightModes?(): string[];
 }
 
 export function cloneState(state: RigidBodyState): RigidBodyState {

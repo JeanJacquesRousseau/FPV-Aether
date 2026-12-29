@@ -44,10 +44,12 @@ describe("Actual rates", () => {
 
     const betaflight = {
       type: "betaflight" as const,
-      rcRate: [1, 1, 1] as [number, number, number],
-      superRate: [0.7, 0.7, 0.7] as [number, number, number],
+      rcRate: [100, 100, 100] as [number, number, number],
+      superRate: [70, 70, 70] as [number, number, number],
       expo: [0, 0, 0] as [number, number, number],
     };
+    // Catalog stores configurator units; Rates divides by 100 once.
     expect(axisRateDeg(1, betaflight, 0)).toBeCloseTo(betaflightRateDeg(1, { rcRate: 1, superRate: 0.7, expo: 0 }), 6);
+    expect(axisRateDeg(0.5, betaflight, 0)).toBeCloseTo(153.8462, 3);
   });
 });

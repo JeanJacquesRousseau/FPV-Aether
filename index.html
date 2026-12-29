@@ -32,6 +32,10 @@
             Camera lens
             <select id="lens-selector" data-testid="lens-selector"></select>
           </label>
+          <label>
+            Flight mode
+            <select id="flight-mode-selector" data-testid="flight-mode-selector"></select>
+          </label>
           <p id="menu-aircraft-note" class="hint" data-testid="aircraft-name"></p>
           <p id="menu-input-status" class="menu-input-status" data-testid="menu-input-status" role="status"></p>
           <div class="row">
@@ -49,14 +53,20 @@
         <button type="button" id="menu-toggle" data-testid="menu-toggle">Menu</button>
         <button type="button" id="camera-toggle" data-testid="camera-toggle">Chase cam</button>
         <button type="button" id="debug-toggle" data-testid="debug-toggle">Debug</button>
+        <label>
+          Mode
+          <select id="flight-mode-selector-flight" data-testid="flight-mode-selector-flight"></select>
+        </label>
         <button type="button" id="settings-toggle-flight">Settings</button>
         <button type="button" id="google-toggle" data-testid="google-toggle">Photorealistic 3D (Google)</button>
         <button type="button" id="credits-toggle" data-testid="credits-toggle">Credits</button>
       </header>
 
-      <div id="map-banner" class="banner hidden" data-testid="map-banner" role="status" aria-live="polite"></div>
-      <div id="input-hint" class="banner hidden" data-testid="input-hint" role="status"></div>
-      <div id="storage-notice" class="banner hidden" data-testid="storage-notice" role="status"></div>
+      <div id="toast-stack" class="toast-stack" data-testid="toast-stack">
+        <div id="map-banner" class="banner hidden" data-testid="map-banner" role="status" aria-live="polite"></div>
+        <div id="input-hint" class="banner hidden" data-testid="input-hint" role="status"></div>
+        <div id="storage-notice" class="banner hidden" data-testid="storage-notice" role="status"></div>
+      </div>
       <div id="loading-map" class="loading-map hidden" data-testid="loading-map" role="status">Loading map</div>
       <div id="status-line" class="status-line" data-testid="status-line"></div>
       <div id="attribution" class="attribution" data-testid="attribution"></div>
@@ -159,7 +169,7 @@
         </fieldset>
 
         <p class="hint">
-          Keyboard: WASD pitch/roll, Q/E yaw, R/F throttle, Space arm, Backspace reset, C camera, ` debug.
+          Keyboard: WASD pitch/roll, Q/E yaw, R/F throttle, Space arm, Backspace reset, C camera, M flight mode, ` debug. L1 cycles flight mode.
           Mode 2: left stick throttle/yaw, right stick pitch/roll.
         </p>
         </div>

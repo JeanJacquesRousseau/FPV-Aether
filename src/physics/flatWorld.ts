@@ -8,6 +8,10 @@ export class FlatWorld implements CollisionWorld {
     return this.groundDown;
   }
 
+  getGroundHeight(_north: number, _east: number): number {
+    return this.groundDown;
+  }
+
   sampleGround(_north: number, _east: number): GroundSample {
     return { loaded: true, down: this.groundDown, surface: "terrain", water: false };
   }

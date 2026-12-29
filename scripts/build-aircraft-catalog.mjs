@@ -100,7 +100,7 @@ function mapAircraft(entry) {
       lenses,
     },
     specSource: sourcesFrom(entry)[0],
-    flightModelId: "placeholder-quad",
+    flightModelId: "aether-physics-v1",
     active: Boolean(entry.catalog.active),
     mainLineup: Boolean(entry.catalog.mainLineup),
     class: entry.class,

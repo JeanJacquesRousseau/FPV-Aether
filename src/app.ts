@@ -23,6 +23,7 @@ import { beginFlight, shouldAdvanceFlight } from "./sim/flightGate";
 import { PHYSICS_DT, SimulationLoop } from "./sim/loop";
 import { requireElement } from "./ui/dom";
 import { DebugOverlay } from "./ui/debugOverlay";
+import { flightModeLabel, nextFlightMode, selectableFlightModes } from "./ui/flightModes";
 import { Osd } from "./ui/osd";
 import { SettingsPanel } from "./ui/settingsPanel";
 import { GeodataWorld } from "./world/geodataWorld";
@@ -70,7 +71,8 @@ export async function startApp(): Promise<void> {
   let aircraft = findAircraft(aircraftCatalog, settings.selectedAircraftId);
   let location = findLocation(locationsCatalog, settings.selectedLocationId);
   let spawnId = location.defaultSpawnId;
-  let model: FlightModel = createFlightModel(aircraft);
+  const flightModelOverride = new URLSearchParams(window.location.search).get("flightModel");
+  let model: FlightModel = createFlightModel(aircraft, flightModelOverride);
   let world: World | null = null;
   let loop: SimulationLoop | null = null;
   let visual = await loadAircraftVisual(aircraft);
@@ -91,6 +93,7 @@ export async function startApp(): Promise<void> {
 
   fillSelectors(aircraftCatalog, locationsCatalog, settings, spawnId);
   fillLensSelector(aircraft, 0);
+  fillFlightModeSelectors(aircraft, aircraft.physics.control.defaultMode);
   syncCameraTiltLimits(aircraft);
   showAircraftNote(aircraft);
 
@@ -136,6 +139,18 @@ export async function startApp(): Promise<void> {
     void toggleGoogle();
   });
 
+  const applyFlightMode = (mode: string) => {
+    if (model.setFlightMode?.(mode)) {
+      fillFlightModeSelectors(aircraft, mode);
+    }
+  };
+  requireElement<HTMLSelectElement>("flight-mode-selector").addEventListener("change", (event) => {
+    applyFlightMode((event.target as HTMLSelectElement).value);
+  });
+  requireElement<HTMLSelectElement>("flight-mode-selector-flight").addEventListener("change", (event) => {
+    applyFlightMode((event.target as HTMLSelectElement).value);
+  });
+
   requireElement<HTMLSelectElement>("aircraft-selector").addEventListener("change", (event) => {
     const id = (event.target as HTMLSelectElement).value;
     settings.selectedAircraftId = resolveAircraftId(id);
@@ -179,6 +194,7 @@ export async function startApp(): Promise<void> {
     const size = resizeRenderer(renderer, canvas);
     rig.setAspect(size.aspect);
     fitSettingsPanel();
+    syncOsdSafeTop(flying);
 
     if (worldLoading) {
       requireElement("loading-map").classList.remove("hidden");
@@ -213,6 +229,14 @@ export async function startApp(): Promise<void> {
         syncCameraButton();
       }
       if (events.debugToggle) debug.toggle();
+      if (events.modeToggle) {
+        const modes = selectableFlightModes(aircraft);
+        const current = model.getFlightMode?.() ?? aircraft.physics.control.defaultMode;
+        applyFlightMode(nextFlightMode(current, modes));
+      }
+      if (model.getCrashHint?.()) {
+        input.setArmed(false);
+      }
 
       const state = loop.getInterpolatedState();
       visual.root.visible = rig.mode === "chase";
@@ -231,8 +255,19 @@ export async function startApp(): Promise<void> {
       if (googleLayer?.isVisible() && world instanceof GeodataWorld) {
         world.setOpenDataVisible(false);
       }
-      const ground = world.getGroundDown(state.position.x, state.position.y) ?? 0;
-      if (flying) osd.update(state, ground, aircraft.cellCount, frameDt, input.getOsdHint());
+      const ground = world.getGroundDown?.(state.position.x, state.position.y) ?? 0;
+      const telemetry = model.getTelemetry?.();
+      if (flying) {
+        osd.update(
+          state,
+          ground,
+          aircraft.cellCount,
+          frameDt,
+          osdHint(model.getCrashHint?.() ?? input.getOsdHint()),
+          telemetry,
+          flightModeLabel(telemetry?.mode ?? model.getFlightMode?.() ?? "acro", aircraft.physics.control.firmware),
+        );
+      }
       settingsPanel.refreshCalibrationStatus();
       const settingsOpen = settingsPanel.isOpen();
       const hideBanners = settingsOpen || !flying;
@@ -258,7 +293,7 @@ export async function startApp(): Promise<void> {
       } else {
         mapBanner.classList.add("hidden");
       }
-      debug.update(input.getLastProcessed(), loop.getStats());
+      debug.update(input.getLastProcessed(), loop.getStats(), telemetry);
       requireElement("loading-map").classList.toggle("hidden", worldReady);
       const menuStatus = requireElement("menu-input-status");
       if (!flying && (hint === "CONNECT CONTROLLER / PRESS ANY BUTTON" || hint === "GAMEPAD API UNAVAILABLE")) {
@@ -291,10 +326,11 @@ export async function startApp(): Promise<void> {
     scene.add(visual.root);
     settings.cameraFovHorizontalDeg = null;
     fillLensSelector(aircraft, 0);
+    fillFlightModeSelectors(aircraft, aircraft.physics.control.defaultMode);
     rig.setConfig(cameraConfig(aircraft, settings));
     rig.setChaseFrame(aircraft.physics.geometry.wheelbaseM);
     syncCameraTiltLimits(aircraft);
-    model = createFlightModel(aircraft);
+    model = createFlightModel(aircraft, flightModelOverride);
     respawn();
   }
 
@@ -425,7 +461,22 @@ export async function startApp(): Promise<void> {
     }
   }
 
-  function syncCameraButton(): void {
+  function osdHint(hint: string | null): string | null {
+  if (hint === "CONNECT CONTROLLER / PRESS ANY BUTTON" || hint === "GAMEPAD API UNAVAILABLE") return null;
+  return hint;
+}
+
+function syncOsdSafeTop(flying: boolean): void {
+  if (!flying) {
+    document.documentElement.style.setProperty("--osd-safe-top", "96px");
+    return;
+  }
+  const bar = requireElement("flight-bar");
+  const bottom = bar.getBoundingClientRect().bottom;
+  document.documentElement.style.setProperty("--osd-safe-top", `${Math.ceil(bottom + 10)}px`);
+}
+
+function syncCameraButton(): void {
     requireElement("camera-toggle").textContent = rig.mode === "fpv" ? "Chase cam" : "FPV cam";
   }
 
@@ -510,6 +561,21 @@ function fillSpawnSelector(location: LocationDefinition, spawnId: string): void 
     spawnSelect.append(option);
   }
   spawnSelect.value = resolveSpawn(location, spawnId).id;
+}
+
+function fillFlightModeSelectors(aircraft: AircraftDefinition, selected: string): void {
+  const modes = selectableFlightModes(aircraft);
+  for (const id of ["flight-mode-selector", "flight-mode-selector-flight"]) {
+    const select = requireElement<HTMLSelectElement>(id);
+    select.replaceChildren();
+    for (const mode of modes) {
+      const option = document.createElement("option");
+      option.value = mode.id;
+      option.textContent = mode.label;
+      select.append(option);
+    }
+    select.value = modes.some((mode) => mode.id === selected) ? selected : (modes[0]?.id ?? "");
+  }
 }
 
 function fillLensSelector(aircraft: AircraftDefinition, selectedIndex: number): void {

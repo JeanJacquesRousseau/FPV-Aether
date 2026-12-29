@@ -15,7 +15,7 @@ import {
   type Vec3,
 } from "./math";
 import { axisRateRad } from "./rates";
-import type { CollisionWorld, FlightInputs, RigidBodyState, SpawnPose } from "./types";
+import { groundDownAt, type CollisionWorld, type FlightInputs, type RigidBodyState, type SpawnPose } from "./types";
 
 /**
  * Placeholder quad step in local NED / body FRD.
@@ -138,7 +138,8 @@ export function stepPlaceholderQuad(
 
   const thrustBody = { x: 0, y: 0, z: -throttle * params.maxThrustN };
   const thrustWorld = quatRotate(orientation, thrustBody);
-  const wind = inputs.environment.wind.sample(state.position, state.time);
+  const env = inputs.environment.sample(state.time, state.position);
+  const wind = env.windNed;
   const airVelocity = sub(state.velocity, wind);
   const speed = length(airVelocity);
   const drag = add(
@@ -161,7 +162,7 @@ export function stepPlaceholderQuad(
   };
 
   const radius = params.collisionRadius;
-  const ground = world.getGroundDown(position.x, position.y);
+  const ground = groundDownAt(world, position.x, position.y);
   let onGround = false;
   if (ground !== null && position.z > ground - radius) {
     position = { ...position, z: ground - radius };
@@ -196,7 +197,7 @@ export function stepPlaceholderQuad(
   }
 
   // Keep a resting craft from sinking if the ground query changes under it.
-  const groundAfter = world.getGroundDown(position.x, position.y);
+  const groundAfter = groundDownAt(world, position.x, position.y);
   if (groundAfter !== null && position.z > groundAfter - radius) {
     position.z = groundAfter - radius;
     if (velocity.z > 0) velocity.z = 0;

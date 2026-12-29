@@ -46,6 +46,62 @@ for (const viewport of [
   });
 }
 
+function overlaps(
+  a: { x: number; y: number; width: number; height: number },
+  b: { x: number; y: number; width: number; height: number },
+): boolean {
+  return a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y;
+}
+
+for (const viewport of [
+  { width: 1280, height: 800 },
+  { width: 390, height: 844 },
+]) {
+  test(`OSD stays clear of banners and the flight bar at ${viewport.width}x${viewport.height}`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await page.goto("/");
+    await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
+    await page.getByTestId("location-selector").selectOption("puerto-plata");
+    await page.getByTestId("fly-button").click();
+    await expect(page.getByTestId("osd")).toBeVisible();
+    await expect(page.getByTestId("flight-bar")).toBeVisible();
+    await expect(page.getByTestId("input-hint")).toBeVisible();
+    await expect(page.getByTestId("map-banner")).toBeVisible();
+
+    const osdParts = [
+      page.locator(".osd-top"),
+      page.locator(".osd-bottom"),
+      page.getByTestId("osd-armed"),
+      page.locator("#osd-mode"),
+      page.locator("#osd-timer"),
+    ];
+    const blockers = [
+      page.getByTestId("flight-bar"),
+      page.getByTestId("input-hint"),
+      page.getByTestId("map-banner"),
+      page.getByTestId("storage-notice"),
+      page.getByTestId("status-line"),
+    ];
+
+    const mapBox = await page.getByTestId("map-banner").boundingBox();
+    const hintBox = await page.getByTestId("input-hint").boundingBox();
+    expect(mapBox).not.toBeNull();
+    expect(hintBox).not.toBeNull();
+    expect(overlaps(mapBox!, hintBox!), "map banner overlaps the controller toast").toBe(false);
+
+    for (const part of osdParts) {
+      const osdBox = await part.boundingBox();
+      expect(osdBox).not.toBeNull();
+      for (const blocker of blockers) {
+        if (!(await blocker.isVisible())) continue;
+        const blockerBox = await blocker.boundingBox();
+        expect(blockerBox).not.toBeNull();
+        expect(overlaps(osdBox!, blockerBox!), `${await part.evaluate((el) => el.className || el.id)} overlaps a banner or the flight bar`).toBe(false);
+      }
+    }
+  });
+}
+
 test("F8: prompts to connect a controller when none is present", async ({ page }) => {
   await page.goto("/");
   await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");

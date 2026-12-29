@@ -197,6 +197,10 @@ export class GeodataWorld implements World {
     return sample.loaded ? sample.down : null;
   }
 
+  getGroundHeight(north: number, east: number): number {
+    return this.getGroundDown(north, east) ?? 0;
+  }
+
   sampleGround(north: number, east: number): GroundSample {
     const id = chunkIdFor(north, east, this.manifest?.chunkSizeM ?? CHUNK_SIZE_M);
     if (!this.loadedChunks.has(id) || !this.grid) {

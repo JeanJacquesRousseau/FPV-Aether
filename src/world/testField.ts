@@ -149,6 +149,10 @@ export class TestFieldWorld implements World {
     return groundDownFromRay(this.root, north, east, 80, 160) ?? 0;
   }
 
+  getGroundHeight(north: number, east: number): number {
+    return this.getGroundDown(north, east) ?? 0;
+  }
+
   sampleGround(north: number, east: number): GroundSample {
     const down = this.getGroundDown(north, east);
     if (down === null) return { loaded: false, down: null, surface: null, water: false };

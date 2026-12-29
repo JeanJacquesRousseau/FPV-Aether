@@ -1,0 +1,215 @@
+{
+  "schemaVersion": 1,
+  "id": "iflight-nazgul-evoque-f5-v3",
+  "displayName": "iFlight Nazgul Evoque F5 V3",
+  "class": "freestyle5",
+  "provisional": true,
+  "mass": {
+    "auwKg": 0.6974
+  },
+  "geometry": {
+    "wheelbaseM": 0.236,
+    "propDiameterM": 0.13,
+    "layout": "quadX",
+    "propsIn": true
+  },
+  "inertia": {
+    "ixx": 0.0013659,
+    "iyy": 0.0017054,
+    "izz": 0.0028975
+  },
+  "propulsion": {
+    "motorKv": 1750,
+    "kT": 1.2917e-06,
+    "kQ": 1.6792e-08,
+    "maxOmegaRadS": 3254.7,
+    "referenceVoltageV": 22.2,
+    "motorTimeConstantUpS": 0.025,
+    "motorTimeConstantDownS": 0.03125,
+    "rotorInertiaKgM2": 7.3663e-06,
+    "idleOutput": 0.055,
+    "electricalEfficiency": 0.8
+  },
+  "aero": {
+    "quadDrag": {
+      "x": 0.12975,
+      "y": 0.14921,
+      "z": 0.01944
+    },
+    "linRotorDrag": {
+      "x": 0.15267,
+      "y": 0.15267,
+      "z": 0
+    },
+    "rotorDragScalesWithRpm": false
+  },
+  "battery": {
+    "chemistry": "lipo",
+    "cells": 6,
+    "capacityMah": 1480,
+    "internalResistanceOhm": 0.024144,
+    "ocvCurvePerCell": [
+      {
+        "soc": 0,
+        "volts": 3.3
+      },
+      {
+        "soc": 0.2,
+        "volts": 3.56
+      },
+      {
+        "soc": 0.5,
+        "volts": 3.7
+      },
+      {
+        "soc": 0.8,
+        "volts": 3.975
+      },
+      {
+        "soc": 1,
+        "volts": 4.2
+      }
+    ],
+    "auxiliaryPowerW": 3,
+    "usableFraction": 0.9
+  },
+  "control": {
+    "firmware": "betaflight",
+    "modes": [
+      {
+        "mode": "acro"
+      },
+      {
+        "mode": "angle",
+        "maxTiltDeg": 55
+      }
+    ],
+    "defaultMode": "acro",
+    "rates": {
+      "type": "actual",
+      "rcRate": [
+        20,
+        20,
+        20
+      ],
+      "superRate": [
+        67,
+        67,
+        50
+      ],
+      "expo": [
+        0,
+        0,
+        0
+      ]
+    },
+    "pid": {
+      "roll": [
+        45,
+        80,
+        30,
+        120
+      ],
+      "pitch": [
+        47,
+        84,
+        34,
+        125
+      ],
+      "yaw": [
+        45,
+        80,
+        0,
+        120
+      ],
+      "levelP": 50
+    },
+    "airmode": true,
+    "gyroLpfHz": 150
+  },
+  "sources": {
+    "geometry.layout": {
+      "provenance": "estimate",
+      "source": "Simulation estimate; see top-level catalog assumptions. More specific field entries override this group."
+    },
+    "geometry.propsIn": {
+      "provenance": "estimate",
+      "source": "Simulation estimate; see top-level catalog assumptions. More specific field entries override this group."
+    },
+    "inertia": {
+      "provenance": "estimate",
+      "source": "Simulation estimate; see top-level catalog assumptions. More specific field entries override this group."
+    },
+    "propulsion": {
+      "provenance": "estimate",
+      "source": "Simulation estimate; see top-level catalog assumptions. More specific field entries override this group."
+    },
+    "battery": {
+      "provenance": "estimate",
+      "source": "Simulation estimate; see top-level catalog assumptions. More specific field entries override this group."
+    },
+    "control": {
+      "provenance": "estimate",
+      "source": "Simulation estimate; see top-level catalog assumptions. More specific field entries override this group."
+    },
+    "mass.auwKg": {
+      "provenance": "estimate",
+      "source": "DJI takeoff weights are used directly. Hobby all-up weight = dry weight + selected battery. Hobby battery mass is estimated at 160 Wh/kg (LiPo) or 190 Wh/kg (1S LiHV), except Hawk Apex, which uses the reviewer's measured all-up weight."
+    },
+    "geometry.wheelbaseM": {
+      "provenance": "manufacturer",
+      "source": "https://www.iflight.com/en-Evoque-F5-V3.html"
+    },
+    "geometry.propDiameterM": {
+      "provenance": "estimate",
+      "source": "https://www.iflight.com/en-Evoque-F5-V3.html"
+    },
+    "propulsion.motorKv": {
+      "provenance": "manufacturer",
+      "source": "https://www.iflight.com/en-Evoque-F5-V3.html"
+    },
+    "battery.capacityMah": {
+      "provenance": "estimate",
+      "source": "https://www.iflight.com/en-Evoque-F5-V3.html",
+      "note": "Selected battery from the recommended range."
+    },
+    "battery.cells": {
+      "provenance": "estimate",
+      "source": "https://www.iflight.com/en-Evoque-F5-V3.html",
+      "note": "Selected variant or recommended battery."
+    },
+    "control.firmware": {
+      "provenance": "manufacturer",
+      "source": "https://www.iflight.com/en-Evoque-F5-V3.html"
+    },
+    "propulsion.kT": {
+      "provenance": "derived",
+      "source": "Derived simulation value; see top-level assumptions.motors.",
+      "note": "Not a measured aircraft value."
+    },
+    "propulsion.kQ": {
+      "provenance": "estimate",
+      "source": "Derived simulation value; see top-level assumptions.motors.",
+      "note": "Not a measured aircraft value."
+    },
+    "propulsion.motorTimeConstantUpS": {
+      "provenance": "estimate",
+      "source": "Derived simulation value; see top-level assumptions.motors.",
+      "note": "Not a measured aircraft value."
+    },
+    "propulsion.motorTimeConstantDownS": {
+      "provenance": "estimate",
+      "source": "Derived simulation value; see top-level assumptions.motors.",
+      "note": "Not a measured aircraft value."
+    },
+    "control.modes.1.maxTiltDeg": {
+      "provenance": "estimate",
+      "source": "Simulation default; no published value used for this per-mode limit."
+    },
+    "aero": {
+      "provenance": "derived",
+      "source": "Full-throttle calibration including full-battery voltage sag; see top-level assumptions.fullThrottleDrag and correctedDrag.",
+      "note": "Derived from estimated calibration conditions; not a measured drag value."
+    }
+  }
+}

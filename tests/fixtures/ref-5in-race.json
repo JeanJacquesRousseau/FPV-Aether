@@ -1,0 +1,286 @@
+{
+  "schemaVersion": 1,
+  "id": "generic-5-race",
+  "displayName": "5-inch Race",
+  "class": "race5",
+  "provisional": true,
+  "mass": {
+    "auwKg": 0.48
+  },
+  "geometry": {
+    "wheelbaseM": 0.21,
+    "propDiameterM": 0.127,
+    "layout": "quadX",
+    "propsIn": true
+  },
+  "inertia": {
+    "ixx": 0.0011426,
+    "iyy": 0.0014826,
+    "izz": 0.0023102
+  },
+  "propulsion": {
+    "motorKv": 2150,
+    "kT": 7.36e-07,
+    "kQ": 2.5851e-08,
+    "maxOmegaRadS": 3999.0,
+    "referenceVoltageV": 22.2,
+    "motorTimeConstantUpS": 0.02,
+    "motorTimeConstantDownS": 0.026,
+    "rotorInertiaKgM2": 4e-06,
+    "idleOutput": 0.055,
+    "electricalEfficiency": 0.8,
+    "axialInflowLossPerMps": 0
+  },
+  "aero": {
+    "quadDrag": {
+      "x": 0.087248,
+      "y": 0.10033,
+      "z": 0.013968
+    },
+    "linRotorDrag": {
+      "x": 0.10381,
+      "y": 0.10381,
+      "z": 0
+    },
+    "rotorDragScalesWithRpm": false
+  },
+  "battery": {
+    "chemistry": "lipo",
+    "cells": 6,
+    "capacityMah": 1100,
+    "internalResistanceOhm": 0.022,
+    "ocvCurvePerCell": [
+      {
+        "soc": 0,
+        "volts": 3.3
+      },
+      {
+        "soc": 0.1,
+        "volts": 3.5
+      },
+      {
+        "soc": 0.2,
+        "volts": 3.6
+      },
+      {
+        "soc": 0.4,
+        "volts": 3.7
+      },
+      {
+        "soc": 0.6,
+        "volts": 3.8
+      },
+      {
+        "soc": 0.8,
+        "volts": 3.95
+      },
+      {
+        "soc": 1,
+        "volts": 4.2
+      }
+    ],
+    "auxiliaryPowerW": 4,
+    "usableFraction": 0.8
+  },
+  "control": {
+    "firmware": "betaflight",
+    "modes": [
+      {
+        "mode": "acro"
+      },
+      {
+        "mode": "angle",
+        "maxTiltDeg": 60
+      }
+    ],
+    "defaultMode": "acro",
+    "rates": {
+      "type": "actual",
+      "rcRate": [
+        7,
+        7,
+        7
+      ],
+      "superRate": [
+        80,
+        80,
+        50
+      ],
+      "expo": [
+        0,
+        0,
+        0
+      ]
+    },
+    "pid": {
+      "roll": [
+        45,
+        80,
+        30,
+        120
+      ],
+      "pitch": [
+        47,
+        84,
+        34,
+        125
+      ],
+      "yaw": [
+        45,
+        80,
+        0,
+        120
+      ],
+      "levelP": 50
+    },
+    "airmode": true,
+    "gyroLpfHz": 150
+  },
+  "sources": {
+    "mass.auwKg": {
+      "provenance": "estimate",
+      "source": "Midpoint of typical racing dry weight (300 g) plus assumed 180 g battery."
+    },
+    "geometry.wheelbaseM": {
+      "provenance": "derived",
+      "source": "https://oscarliang.com/emax-hawk-apex/",
+      "note": "Example only: EMAX Hawk Apex, 210 mm."
+    },
+    "geometry.propDiameterM": {
+      "provenance": "estimate",
+      "source": "https://oscarliang.com/table-prop-motor-lipo-weight/",
+      "note": "Representative propeller diameter for the class."
+    },
+    "propulsion.motorKv": {
+      "provenance": "estimate",
+      "source": "Chosen representative value within the cited class range.",
+      "note": "https://oscarliang.com/table-prop-motor-lipo-weight/"
+    },
+    "propulsion.maxOmegaRadS": {
+      "provenance": "estimate",
+      "source": "0.8 \u00d7 motorKv \u00d7 reference voltage \u00d7 2\u03c0/60, following the physics contract."
+    },
+    "propulsion.kT": {
+      "provenance": "derived",
+      "source": "Tmax = 10 \u00d7 0.48 kg \u00d7 9.80665; kT = (Tmax/4) / maxOmega\u00b2. Thrust-to-weight is itself a representative class value."
+    },
+    "propulsion.kQ": {
+      "provenance": "estimate",
+      "source": "Hover-power calibration. Calibration target of 5.5 min taken from the cited class or example flight times. Electrical power = usable battery energy / target time; kQ chosen so hovering consumes this power."
+    },
+    "propulsion.referenceVoltageV": {
+      "provenance": "derived",
+      "source": "Cells \u00d7 nominal cell voltage (3.7 V LiPo, 3.6 V Li-ion)."
+    },
+    "inertia.ixx": {
+      "provenance": "estimate",
+      "source": "30% of mass at four motors; remaining 70% in a central box of 50% length, 30% width and full height."
+    },
+    "inertia.iyy": {
+      "provenance": "estimate",
+      "source": "30% of mass at four motors; remaining 70% in a central box of 50% length, 30% width and full height."
+    },
+    "inertia.izz": {
+      "provenance": "estimate",
+      "source": "30% of mass at four motors; remaining 70% in a central box of 50% length, 30% width and full height."
+    },
+    "control.modes.1.maxTiltDeg": {
+      "provenance": "manufacturer",
+      "source": "https://github.com/betaflight/betaflight/blob/f2dcc029b93038e3bb7db1f6add578cea8463cbb/src/main/flight/pid.c"
+    },
+    "geometry.layout": {
+      "provenance": "estimate",
+      "source": "Symmetric or stretched quad-X approximation."
+    },
+    "geometry.propsIn": {
+      "provenance": "estimate",
+      "source": "Simulation convention: props-in. Actual DJI rotation direction not verified."
+    },
+    "propulsion.motorTimeConstantUpS": {
+      "provenance": "estimate",
+      "source": "Assumed motor response time by aircraft class; tune during testing."
+    },
+    "propulsion.motorTimeConstantDownS": {
+      "provenance": "estimate",
+      "source": "Assumed 1.3 \u00d7 spin-up time constant."
+    },
+    "propulsion.rotorInertiaKgM2": {
+      "provenance": "estimate",
+      "source": "Scaled estimate: 4e-6 kg\u00b7m\u00b2 \u00d7 (propeller diameter / 0.127 m)^5."
+    },
+    "propulsion.idleOutput": {
+      "provenance": "estimate",
+      "source": "Default value suggested by the physics contract."
+    },
+    "propulsion.electricalEfficiency": {
+      "provenance": "estimate",
+      "source": "Default value suggested by the physics contract."
+    },
+    "propulsion.axialInflowLossPerMps": {
+      "provenance": "estimate",
+      "source": "Disabled by default."
+    },
+    "battery.internalResistanceOhm": {
+      "provenance": "estimate",
+      "source": "Assumed pack resistance; measure before tuning."
+    },
+    "battery.ocvCurvePerCell": {
+      "provenance": "estimate",
+      "source": "Generic discharge curve; full-charge endpoint follows the selected battery."
+    },
+    "battery.auxiliaryPowerW": {
+      "provenance": "estimate",
+      "source": "Assumed avionics, camera and video-link load."
+    },
+    "battery.usableFraction": {
+      "provenance": "estimate",
+      "source": "Assumed 80% usable capacity for custom FPV builds."
+    },
+    "control.rates": {
+      "provenance": "estimate",
+      "source": "Simulator rate setting based on Betaflight ACTUAL curve format."
+    },
+    "control.pid": {
+      "provenance": "estimate",
+      "source": "Simplified Betaflight default values listed by the physics contract; used as initial tuning for every aircraft."
+    },
+    "control.gyroLpfHz": {
+      "provenance": "estimate",
+      "source": "Simplified value within the range suggested by the physics contract."
+    },
+    "control.airmode": {
+      "provenance": "estimate",
+      "source": "Enabled for aircraft offering Acro/Manual mode."
+    },
+    "battery.chemistry": {
+      "provenance": "estimate",
+      "source": "Representative configuration selected from cited class values."
+    },
+    "battery.cells": {
+      "provenance": "estimate",
+      "source": "Representative configuration selected from cited class values."
+    },
+    "battery.capacityMah": {
+      "provenance": "estimate",
+      "source": "Representative configuration selected from cited class values."
+    },
+    "control.firmware": {
+      "provenance": "derived",
+      "source": "Typical custom FPV firmware; assumed for this generic class."
+    },
+    "control": {
+      "provenance": "estimate",
+      "source": "Simulation estimate; see catalog assumptions."
+    },
+    "inertia": {
+      "provenance": "estimate",
+      "source": "Derived simulation value; see top-level assumptions.inertia.",
+      "note": "Not a measured aircraft value."
+    },
+    "aero": {
+      "provenance": "derived",
+      "source": "Full-throttle calibration including full-battery voltage sag; see top-level assumptions.fullThrottleDrag and correctedDrag.",
+      "note": "Derived from estimated calibration conditions; not a measured drag value."
+    }
+  }
+}

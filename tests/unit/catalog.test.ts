@@ -39,7 +39,7 @@ describe("aircraft catalog", () => {
       expect(craft.visual.lods).toHaveLength(3);
       expect(craft.visual.propellers).toHaveLength(4);
       expect(craft.visual.license).toBeNull();
-      expect(craft.flightModelId).toBe("placeholder-quad");
+      expect(craft.flightModelId).toBe("aether-physics-v1");
       expect(craft.camera.uptiltDeg).toBeGreaterThanOrEqual(-90);
       expect(craft.camera.uptiltDeg).toBeLessThanOrEqual(90);
     }

@@ -7,6 +7,7 @@ export const PHYSICS_HZ = DEFAULT_PHYSICS_HZ;
 export const PHYSICS_DT = 1 / PHYSICS_HZ;
 /** Acceptance criterion P-INT-06: cap physics substeps after a stall. */
 export const DEFAULT_MAX_STEPS_PER_FRAME = 50;
+export const MAX_SUBSTEPS = DEFAULT_MAX_STEPS_PER_FRAME;
 
 export interface SimLoopStats {
   stepsLastSecond: number;
