@@ -6,6 +6,7 @@ import {
   STANDARD_BINDINGS,
   type GamepadBindings,
 } from "./bindings";
+import { hardwareInvertForPrompt } from "./rcFrame";
 import { AXIS_NAMES, type AxisCalibration, type AxisName, type RawGamepadSnapshot } from "./types";
 
 const BIND_ORDER: AxisName[] = ["yaw", "throttle", "roll", "pitch"];
@@ -52,7 +53,7 @@ export class CalibrationSession {
     const detected = detectMovedAxis(this.bindRest, pad.axes, used);
     if (!detected) return false;
     this.bindings.axes[name] = detected.index;
-    this.bindings.invert[name] = detected.invert;
+    this.bindings.invert[name] = hardwareInvertForPrompt(detected.delta, name);
     this.bindIndex += 1;
     this.waitingForRest = true;
     if (this.bindIndex >= BIND_ORDER.length) {

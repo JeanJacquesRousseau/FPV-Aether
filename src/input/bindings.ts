@@ -64,14 +64,17 @@ export function isDualShock4Product(id: string): boolean {
  * Choose a default profile from mapping and id. Standard mapping always wins.
  * Non-standard DS4 ids with 6+ axes use the common Bluetooth trigger layout.
  */
+export function padHasKnownProfile(pad: Pick<RawGamepadSnapshot, "id" | "mapping" | "axes">): boolean {
+  if (pad.mapping === "standard") return true;
+  return (isDualShock4Product(pad.id) || (isDualShock4Id(pad.id) && pad.mapping === "")) && pad.axes.length >= 6;
+}
+
 export function defaultBindingsForPad(pad: Pick<RawGamepadSnapshot, "id" | "mapping" | "axes">): GamepadBindings {
   if (pad.mapping === "standard") {
     return cloneBindings(STANDARD_BINDINGS);
   }
-  if (isDualShock4Product(pad.id) || (isDualShock4Id(pad.id) && pad.mapping === "")) {
-    if (pad.axes.length >= 6) {
-      return cloneBindings(DS4_BT_RX_THEN_L2);
-    }
+  if (padHasKnownProfile(pad)) {
+    return cloneBindings(DS4_BT_RX_THEN_L2);
   }
   return cloneBindings(STANDARD_BINDINGS);
 }
@@ -100,6 +103,24 @@ export function loadPadBindings(store: KeyValueStore, padId: string): GamepadBin
   } catch {
     return null;
   }
+}
+
+export function clearPadBindings(store: KeyValueStore, padId: string): void {
+  if (!padId) return;
+  const raw = store.getItem(BINDINGS_KEY);
+  if (!raw) return;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!isRecord(parsed)) return;
+    delete parsed[padId];
+    store.setItem(BINDINGS_KEY, JSON.stringify(parsed));
+  } catch {
+    store.setItem(BINDINGS_KEY, "{}");
+  }
+}
+
+export function clearAllPadBindings(store: KeyValueStore): void {
+  store.setItem(BINDINGS_KEY, "{}");
 }
 
 export function savePadBindings(store: KeyValueStore, padId: string, bindings: GamepadBindings): void {
@@ -140,6 +161,7 @@ const REST_THRESHOLD = 0.25;
 export interface AxisDetectResult {
   index: number;
   invert: boolean;
+  delta: number;
 }
 
 /**
@@ -165,7 +187,7 @@ export function detectMovedAxis(
     }
   }
   if (bestIndex < 0 || Math.abs(bestDelta) < threshold) return null;
-  return { index: bestIndex, invert: bestDelta < 0 };
+  return { index: bestIndex, invert: bestDelta < 0, delta: bestDelta };
 }
 
 export function axesAreNearRest(rest: number[], current: number[], threshold = REST_THRESHOLD): boolean {
