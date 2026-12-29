@@ -9,7 +9,7 @@ import { openDataAttributions } from "./attributions";
 import { buildBvh, installBvh } from "./bvh";
 import { raycastNedLocal } from "./nedCollision";
 import { buildBuildingsMesh, buildTerrainChunk, buildTerrainSurfaces, type BuildingFootprint } from "./meshBuild";
-import { isWaterSurface, type WaterPolygon } from "./waterMask";
+import { isWaterSurface, WaterPolygonIndex, type WaterPolygon } from "./waterMask";
 import {
   isOlympicLandmarkChunk,
   loadOlympicLandmark,
@@ -52,6 +52,7 @@ export class GeodataWorld implements World {
   private grid: TerrainGrid | null = null;
   private buildings: BuildingFootprint[] = [];
   private waterPolygons: WaterPolygon[] = [];
+  private waterIndex = new WaterPolygonIndex([]);
   private manifest: MapManifest | null = null;
   private readonly loadedChunks = new Set<string>();
   private readonly pendingChunks = new Set<string>();
@@ -83,6 +84,7 @@ export class GeodataWorld implements World {
       this.grid = decodeTerrainBin(terrainBuf);
       this.buildings = buildingsJson.buildings ?? [];
       this.waterPolygons = [];
+      this.waterIndex = new WaterPolygonIndex([]);
       if (manifest.waterUrl) {
         try {
           const waterJson = (await fetchJson(manifest.waterUrl)) as { polygons?: WaterPolygon[] };
@@ -91,6 +93,7 @@ export class GeodataWorld implements World {
           this.waterPolygons = [];
         }
       }
+      this.waterIndex = new WaterPolygonIndex(this.waterPolygons);
     } catch (error) {
       const message = error instanceof Error ? error.message : "open-data load failed";
       return {
@@ -149,6 +152,8 @@ export class GeodataWorld implements World {
     this.pendingChunks.clear();
     this.grid = null;
     this.buildings = [];
+    this.waterPolygons = [];
+    this.waterIndex = new WaterPolygonIndex([]);
     this.landmark = null;
     this.landmarkCollisionReady = false;
   }
@@ -391,6 +396,7 @@ export class GeodataWorld implements World {
       east,
       coastal: this.location.id === "cabarete" || this.location.id === "puerto-plata",
       polygons: this.waterPolygons,
+      index: this.waterIndex,
     });
   }
 
