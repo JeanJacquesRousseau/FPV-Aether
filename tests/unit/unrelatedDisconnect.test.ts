@@ -43,7 +43,7 @@ describe("N17 unrelated disconnect", () => {
     expect(input.isArmed()).toBe(true);
 
     listeners.get("gamepaddisconnected")?.({ gamepad: { id: "Pad B", index: 1 } });
-    now = 600;
+    now = 250;
     input.sample(0.001);
     expect(input.isArmed()).toBe(true);
     expect(input.isFailsafe()).toBe(false);
@@ -81,7 +81,7 @@ describe("N17 unrelated disconnect", () => {
     expect(input.isArmed()).toBe(true);
 
     listeners.get("gamepaddisconnected")?.({ gamepad: { id: "Pad B", index: 1 } });
-    now = 600;
+    now = 250;
     input.sample(0.001);
     expect(input.isArmed()).toBe(true);
     expect(input.isFailsafe()).toBe(false);

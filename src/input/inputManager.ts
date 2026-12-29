@@ -7,6 +7,7 @@ import {
   loadPadBindings,
   mappingReadable,
   IDENTIFY_HINT,
+  dropConfirmedLayout,
   observeRestProof,
   resetRestProof,
   savePadBindings,
@@ -74,6 +75,7 @@ export class InputManager {
   private lastSeenPadShape = "";
   private keyboardArmReleased = false;
   private lastPresentMs: number | null = null;
+  private lastSampleMs: number | null = null;
   private eventLossStartMs: number | null = null;
   private lockedBindings: GamepadBindings | null = null;
   private lockedShape: { axes: number; buttons: number; mapping: string } | null = null;
@@ -97,6 +99,7 @@ export class InputManager {
       const matchesLatched =
         latched !== null && event.gamepad.id === latched.id && event.gamepad.index === latched.index;
       if (this.armed && matchesLatched && this.eventLossStartMs === null) this.eventLossStartMs = this.now();
+      if (event.gamepad.id) dropConfirmedLayout(event.gamepad.id);
       this.onPadSlotChanged(event.gamepad.id);
     });
   }
@@ -172,6 +175,17 @@ export class InputManager {
   }
 
   sample(dt = PHYSICS_DT): PilotCommand {
+    const sampleNow = this.now();
+    if (
+      this.armed &&
+      this.lastSampleMs !== null &&
+      (sampleNow - this.lastSampleMs) / 1000 > this.failsafeGraceS
+    ) {
+      if (this.latchedPad) dropConfirmedLayout(this.latchedPad.id);
+      this.enterFailsafeStage2();
+    }
+    this.lastSampleMs = sampleNow;
+
     const pad = this.readPad();
     const presence = this.watch.observe(pad, this.now());
     this.timestampWarning = presence.timestampWarning;
@@ -432,9 +446,11 @@ export class InputManager {
     this.lockedShape = null;
     this.armed = false;
     this.incrementalThrottle = 0;
+    const lostId = this.latchedPad?.id;
     this.latchedPad = null;
     this.watch.reset();
     this.beginArmGate();
+    if (lostId) dropConfirmedLayout(lostId);
     setMappingLocked(false);
   }
 
