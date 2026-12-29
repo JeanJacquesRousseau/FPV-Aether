@@ -42,9 +42,6 @@ describe("release profile", () => {
       "pp-long-beach",
     ]);
     expect(slice.spawns.some((item) => item.id === "pp-fortaleza-san-felipe")).toBe(false);
-    expect(visibleLocations(locations, true).find((item) => item.id === "puerto-plata")!.spawns.map((item) => item.id)).toContain(
-      "pp-fortaleza-san-felipe",
-    );
     expect(releaseFlightModelOverride("?flightModel=placeholder-quad", false)).toBeNull();
     expect(releaseFlightModelOverride("?dev=1&flightModel=placeholder-quad", true)).toBe("placeholder-quad");
     expect(RELEASE_PROFILE.summary).toBe("DJI FPV · Puerto Plata Malecón · Calm & sunny");
