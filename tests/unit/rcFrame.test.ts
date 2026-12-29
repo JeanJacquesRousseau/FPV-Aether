@@ -47,12 +47,12 @@ function memoryStore() {
 
 function aircraft() {
   const catalog = parseAircraftCatalog(JSON.parse(readFileSync(join(root, "public/data/aircraft.json"), "utf8")));
-  return catalog.aircraft.find((item) => item.id === "freestyle-5in")!;
+  return catalog.aircraft.find((item) => item.id === "generic-5-freestyle")!;
 }
 
 function bodyRates(command: { roll: number; pitch: number; yaw: number }) {
   const model = new PlaceholderQuadModel();
-  model.init(aircraft(), { position: { x: 0, y: 2, z: 0 }, yawRad: 0 });
+  model.init(aircraft(), { position: { x: 0, y: 0, z: -2 }, yawRad: 0 });
   for (let i = 0; i < 40; i++) {
     model.step(
       {
@@ -79,40 +79,40 @@ describe("canonical RC frame", () => {
     {
       name: "roll right",
       command: { roll: 1, pitch: 0, yaw: 0 },
-      check: (state) => expect(state.angularVelocity.z).toBeLessThan(0),
+      check: (state) => expect(state.angularVelocity.x).toBeGreaterThan(0),
     },
     {
       name: "roll left",
       command: { roll: -1, pitch: 0, yaw: 0 },
-      check: (state) => expect(state.angularVelocity.z).toBeGreaterThan(0),
+      check: (state) => expect(state.angularVelocity.x).toBeLessThan(0),
     },
     {
       name: "pitch forward nose down",
       command: { roll: 0, pitch: 1, yaw: 0 },
       check: (state) => {
-        expect(state.angularVelocity.x).toBeLessThan(0);
-        const nose = quatRotate(state.orientation, { x: 0, y: 0, z: -1 });
-        expect(nose.y).toBeLessThan(0);
+        expect(state.angularVelocity.y).toBeLessThan(0);
+        const nose = quatRotate(state.orientation, { x: 1, y: 0, z: 0 });
+        expect(nose.z).toBeGreaterThan(0);
       },
     },
     {
       name: "pitch back nose up",
       command: { roll: 0, pitch: -1, yaw: 0 },
       check: (state) => {
-        expect(state.angularVelocity.x).toBeGreaterThan(0);
-        const nose = quatRotate(state.orientation, { x: 0, y: 0, z: -1 });
-        expect(nose.y).toBeGreaterThan(0);
+        expect(state.angularVelocity.y).toBeGreaterThan(0);
+        const nose = quatRotate(state.orientation, { x: 1, y: 0, z: 0 });
+        expect(nose.z).toBeLessThan(0);
       },
     },
     {
       name: "yaw right",
       command: { roll: 0, pitch: 0, yaw: 1 },
-      check: (state) => expect(state.angularVelocity.y).toBeLessThan(0),
+      check: (state) => expect(state.angularVelocity.z).toBeGreaterThan(0),
     },
     {
       name: "yaw left",
       command: { roll: 0, pitch: 0, yaw: -1 },
-      check: (state) => expect(state.angularVelocity.y).toBeGreaterThan(0),
+      check: (state) => expect(state.angularVelocity.z).toBeLessThan(0),
     },
   ];
 
@@ -157,8 +157,8 @@ describe("canonical RC frame", () => {
     (target as { down?: (event: KeyboardEvent) => void }).down?.({ code: "KeyW", repeat: false, preventDefault() {} } as KeyboardEvent);
     expect(keyboard.sample().pitch).toBe(1);
     const state = bodyRates({ roll: 0, pitch: 1, yaw: 0 });
-    const nose = quatRotate(state.orientation, { x: 0, y: 0, z: -1 });
-    expect(nose.y).toBeLessThan(0);
+    const nose = quatRotate(state.orientation, { x: 1, y: 0, z: 0 });
+    expect(nose.z).toBeGreaterThan(0);
     held.clear();
   });
 
