@@ -8,6 +8,7 @@ export interface KeyboardState {
   resetPressed: boolean;
   cameraPressed: boolean;
   debugPressed: boolean;
+  modePressed: boolean;
   anyFlightKey: boolean;
 }
 
@@ -32,6 +33,7 @@ export class KeyboardInput {
   private resetEdge = false;
   private cameraEdge = false;
   private debugEdge = false;
+  private modeEdge = false;
 
   constructor(private readonly target: Window) {
     this.target.addEventListener("keydown", this.onKeyDown);
@@ -58,12 +60,14 @@ export class KeyboardInput {
       resetPressed: this.resetEdge,
       cameraPressed: this.cameraEdge,
       debugPressed: this.debugEdge,
+      modePressed: this.modeEdge,
       anyFlightKey: [...FLIGHT_KEYS].some((code) => this.down.has(code)),
     };
     this.armEdge = false;
     this.resetEdge = false;
     this.cameraEdge = false;
     this.debugEdge = false;
+    this.modeEdge = false;
     return state;
   }
 
@@ -87,6 +91,8 @@ export class KeyboardInput {
       this.cameraEdge = true;
     } else if (event.code === "Backquote") {
       this.debugEdge = true;
+    } else if (event.code === "KeyM") {
+      this.modeEdge = true;
     }
   };
 

@@ -24,6 +24,7 @@ import { CALM_ENVIRONMENT } from "./environment/calm";
 import { PHYSICS_DT, SimulationLoop } from "./sim/loop";
 import { requireElement } from "./ui/dom";
 import { DebugOverlay } from "./ui/debugOverlay";
+import { nextFlightMode, selectableFlightModes } from "./ui/flightModes";
 import { Osd } from "./ui/osd";
 import { SettingsPanel } from "./ui/settingsPanel";
 import { resolveMapKeys } from "./world/mapKeys";
@@ -71,6 +72,7 @@ export async function startApp(): Promise<void> {
 
   fillSelectors(aircraftCatalog, locationsCatalog, settings);
   fillLensSelector(aircraft, 0);
+  fillFlightModeSelectors(aircraft, aircraft.physics.control.defaultMode);
   syncCameraTiltLimits(aircraft);
   showAircraftNote(aircraft);
 
@@ -101,6 +103,18 @@ export async function startApp(): Promise<void> {
   });
   requireElement("fly-button").addEventListener("click", () => setFlying(true));
   requireElement("menu-toggle").addEventListener("click", () => setFlying(false));
+
+  const applyFlightMode = (mode: string) => {
+    if (model.setFlightMode?.(mode)) {
+      fillFlightModeSelectors(aircraft, mode);
+    }
+  };
+  requireElement<HTMLSelectElement>("flight-mode-selector").addEventListener("change", (event) => {
+    applyFlightMode((event.target as HTMLSelectElement).value);
+  });
+  requireElement<HTMLSelectElement>("flight-mode-selector-flight").addEventListener("change", (event) => {
+    applyFlightMode((event.target as HTMLSelectElement).value);
+  });
 
   requireElement<HTMLSelectElement>("aircraft-selector").addEventListener("change", (event) => {
     const id = (event.target as HTMLSelectElement).value;
@@ -155,6 +169,14 @@ export async function startApp(): Promise<void> {
         syncCameraButton();
       }
       if (events.debugToggle) debug.toggle();
+      if (events.modeToggle) {
+        const modes = selectableFlightModes(aircraft);
+        const current = model.getFlightMode?.() ?? aircraft.physics.control.defaultMode;
+        applyFlightMode(nextFlightMode(current, modes));
+      }
+      if (model.getCrashHint?.()) {
+        input.setArmed(false);
+      }
 
       const state = loop.getInterpolatedState();
       visual.root.visible = rig.mode === "chase";
@@ -171,7 +193,16 @@ export async function startApp(): Promise<void> {
       const renderPosition = nedToRender(state.position);
       const groundUp = world.getGroundHeight(renderPosition.x, renderPosition.z);
       const telemetry = model.getTelemetry?.();
-      if (flying) osd.update(state, -groundUp, aircraft.cellCount, frameDt, input.getOsdHint(), telemetry);
+      if (flying) {
+        osd.update(
+          state,
+          -groundUp,
+          aircraft.cellCount,
+          frameDt,
+          model.getCrashHint?.() ?? input.getOsdHint(),
+          telemetry,
+        );
+      }
       const settingsOpen = settingsPanel.isOpen();
       const inputHint = requireElement("input-hint");
       const hint = input.getOsdHint();
@@ -211,6 +242,7 @@ export async function startApp(): Promise<void> {
     scene.add(visual.root);
     settings.cameraFovHorizontalDeg = null;
     fillLensSelector(aircraft, 0);
+    fillFlightModeSelectors(aircraft, aircraft.physics.control.defaultMode);
     rig.setConfig(cameraConfig(aircraft, settings));
     rig.setChaseFrame(aircraft.physics.geometry.wheelbaseM);
     syncCameraTiltLimits(aircraft);
@@ -302,6 +334,21 @@ function fillSelectors(
   }
   aircraftSelect.value = settings.selectedAircraftId;
   locationSelect.value = settings.selectedLocationId;
+}
+
+function fillFlightModeSelectors(aircraft: AircraftDefinition, selected: string): void {
+  const modes = selectableFlightModes(aircraft);
+  for (const id of ["flight-mode-selector", "flight-mode-selector-flight"]) {
+    const select = requireElement<HTMLSelectElement>(id);
+    select.replaceChildren();
+    for (const mode of modes) {
+      const option = document.createElement("option");
+      option.value = mode.id;
+      option.textContent = mode.label;
+      select.append(option);
+    }
+    select.value = modes.some((mode) => mode.id === selected) ? selected : (modes[0]?.id ?? "");
+  }
 }
 
 function fillLensSelector(aircraft: AircraftDefinition, selectedIndex: number): void {

@@ -28,6 +28,10 @@
             Camera lens
             <select id="lens-selector" data-testid="lens-selector"></select>
           </label>
+          <label>
+            Flight mode
+            <select id="flight-mode-selector" data-testid="flight-mode-selector"></select>
+          </label>
           <p id="menu-aircraft-note" class="hint" data-testid="aircraft-name"></p>
           <div class="row">
             <button type="button" id="fly-button" data-testid="fly-button">Fly</button>
@@ -44,6 +48,10 @@
         <button type="button" id="menu-toggle" data-testid="menu-toggle">Menu</button>
         <button type="button" id="camera-toggle" data-testid="camera-toggle">Chase cam</button>
         <button type="button" id="debug-toggle" data-testid="debug-toggle">Debug</button>
+        <label>
+          Mode
+          <select id="flight-mode-selector-flight" data-testid="flight-mode-selector-flight"></select>
+        </label>
         <button type="button" id="settings-toggle-flight">Settings</button>
       </header>
 
@@ -134,7 +142,7 @@
         </fieldset>
 
         <p class="hint">
-          Keyboard: WASD pitch/roll, Q/E yaw, R/F throttle, Space arm, Backspace reset, C camera, ` debug.
+          Keyboard: WASD pitch/roll, Q/E yaw, R/F throttle, Space arm, Backspace reset, C camera, M flight mode, ` debug. L1 cycles flight mode.
           Mode 2: left stick throttle/yaw, right stick pitch/roll.
         </p>
         <button type="button" id="settings-close">Close</button>
