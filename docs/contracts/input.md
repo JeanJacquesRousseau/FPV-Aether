@@ -40,7 +40,8 @@ A connected pad whose `mapping` is empty or unknown cannot arm until Bind axes h
 - Arming requires throttle `<= 0.05`. A blocked arm shows `THROTTLE` on the OSD.
 - The armed controller is latched by gamepad index and id. Another pad never takes over while armed.
 - RX loss fires only on `gamepaddisconnected`, the latched pad missing from `navigator.getGamepads()`, or `connected === false`. An unchanged timestamp is not treated as loss. A timestamp that stays frozen for 10 s or more is a warning only.
-- Failsafe stage 1 holds the last command for about 0.3 s of sim time, then stage 2 zeros throttle and disarms. Re-arm needs a low-throttle arm on a connected pad the user chooses.
+- Failsafe stage 1 holds the last command for about 0.3 s of sim time. If the same latched pad returns before the grace ends, stage 1 cancels and flight continues. Only an expired grace enters stage 2, which zeros throttle and disarms.
+- After stage 2 the latch is released. Any connected, mapped pad can arm with throttle low and becomes the new latched pad.
 
 ## Restore defaults
 
