@@ -324,10 +324,11 @@ export class InputManager {
       this.armBlockReason = "THROTTLE";
       return;
     }
-    if (this.requireRearm && (lost || (!pad.connected && source !== "keyboard"))) {
+    if (this.requireRearm && !pad.connected && source !== "keyboard") {
       this.armBlockReason = "RX LOSS / FAILSAFE";
       return;
     }
+    void lost;
     this.armed = true;
     this.failsafe = false;
     this.failsafeStage = 0;
