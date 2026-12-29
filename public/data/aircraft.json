@@ -10,17 +10,17 @@
   "assumptions": {
     "mass": "DJI takeoff weights are used directly. Hobby all-up weight = dry weight + selected battery. Hobby battery mass is estimated at 160 Wh/kg (LiPo) or 190 Wh/kg (1S LiHV), except Hawk Apex, which uses the reviewer's measured all-up weight.",
     "geometry": "Symmetric quad-X. Use published motor diagonals where available. For other DJI aircraft, estimate diagonal as sqrt((L-D)^2+(W-D)^2) when published dimensions include propellers or ducts, or 0.85*sqrt(L^2+W^2) when unfolded dimensions exclude propellers (approximately the Mavic 3 ratio).",
-    "thrust": "Thrust-to-weight ratios are engineering estimates by aircraft class. Maximum total thrust = T/W * m * g. They are not measurements.",
+    "thrust": "Derived P-THR-02 static thrust-to-weight at full charge: TWR = 4 * propulsion.kT * (propulsion.maxOmegaRadS * V_full / propulsion.referenceVoltageV)^2 / (mass.auwKg * 9.80665), where V_full = battery.cells * battery.ocvCurvePerCell voltage at soc = 1. This is the reference value before voltage sag and axial-inflow losses; actual loaded thrust is lower. maxTotalThrustN and maxThrustPerMotorN use the same full-charge voltage. The previous reference-voltage estimates, which were used originally to derive kT, are retained in catalog.derived.referenceVoltageThrust. No propulsion or drag parameters change as a result. Manufacturer-published thrust-to-weight values are stored separately in catalog.publishedThrustToWeight; null means no manufacturer-published ratio was found for that aircraft. Existing generic class guidance remains in catalog.referenceSpecs.thrustToWeight.",
     "inertia": "20% of all-up mass represents motors, propellers and outer arms, distributed as four equal point masses at (±a, ±a), where a = wheelbase/(2*sqrt(2)). The battery and remaining mass are uniform boxes centered at the center of gravity. With L = wheelbase, battery box = 0.40L × 0.22L × 0.15L and central body = 0.55L × 0.40L × 0.20L. In FRD, Ixx=m(w²+h²)/12, Iyy=m(l²+h²)/12, Izz=m(l²+w²)/12.",
     "drag": "All aircraft now use the balanced calibration described in assumptions.correctedDrag. Hobby 5-inch aircraft additionally use assumptions.fullThrottleDrag.",
-    "motors": "Hobby maximum loaded rotor speed = 0.8*KV*nominal pack voltage. DJI specifications collected here do not give motor models or KV; estimate DJI maximum rotor speed from propeller tip speed of 130 m/s (DJI FPV types) or 110 m/s (camera drones), and back-calculate effective KV. kT=(max thrust/4)/omegaMax²; Initial kQ/kT=0.10*propeller diameter; current kQ values are calibrated as described in assumptions.hoverCalibration. Motor time constants are class estimates of the time to reach 63% of a speed change; spin-down is 1.25 times spin-up.",
+    "motors": "Hobby maximum loaded rotor speed = 0.8*KV*nominal pack voltage. DJI specifications collected here do not give motor models or KV; estimate DJI maximum rotor speed from propeller tip speed of 130 m/s (DJI FPV types) or 110 m/s (camera drones), and back-calculate effective KV. kT was originally derived as (assumed reference-voltage thrust/4)/omegaMax²; Initial kQ/kT=0.10*propeller diameter; current kQ values are calibrated as described in assumptions.hoverCalibration. Motor time constants are class estimates of the time to reach 63% of a speed change; spin-down is 1.25 times spin-up.",
     "battery": "DJI cell counts are inferred from voltage where not stated. Full-charge voltages not found in the collected data, battery resistance, and generic OCV curves are estimated. Resistance is chosen to give about 10% sag at an estimated momentum-theory full-thrust current.",
     "controls": "Rates, PID gains, yaw limits and unspecified mode limits are simulation defaults. The physics schema v1 has no Horizon mode; the application can add Horizon for hobby aircraft.",
     "marker": "Derived values in every entry are estimates unless a field-level source states otherwise.",
     "correctedDrag": "Used for all aircraft. rho=1.225 kg/m3, g=9.81 m/s2. At reference speed v and nose-down pitch theta: H=m*g*tan(theta), required thrust=m*g/cos(theta), vx=v*cos(theta), body vz=-v*sin(theta). Drag opposes the horizontal motion: required body drag magnitudes are H*cos(theta) on x and H*sin(theta) on z. lx=0.15*H/v; kx=0.85*H*cos(theta)/vx^2; kz=H*sin(theta)/vz^2; lz=0; ky=1.15*kx; ly=lx. Linear drag does not scale with RPM. CdA=H/(0.5*rho*v^2); Cd=CdA/(0.35*wheelbase^2). All classes except hobby 5-inch freestyle and race retain their previous reference tilt.",
     "genericInertia": "Generic classes: 30% of mass at four motor positions; remaining 70% in a central box. See each field provenance.",
     "fullThrottleDrag": "Applies to freestyle5 and race5: iflight-nazgul-evoque-f5-v3, geprc-mark5, emax-hawk-apex, generic-5-freestyle and generic-5-race. Keep each reference speed v. Use full-throttle thrust at full charge, including battery sag. With omega=maxOmegaRadS*V/referenceVoltageV, P_e=4*kQ*omega^3/electricalEfficiency+auxiliaryPowerW. Solve V=OCV_full-internalResistanceOhm*P_e/V for the high-voltage solution. Then T=4*kT*omega^2, and the derived reference tilt is theta=acos(m*g/T). Apply correctedDrag with this theta; the resulting required thrust equals T. This places steady full-throttle level flight at the catalog reference speed.",
-    "hoverCalibration": "Derived endurance calibration. Hover electrical power=sum(kQ*omega^3)/electricalEfficiency+auxiliaryPowerW, with omega=sqrt(m*g/4/kT) for maintained hover. Battery current follows I from P=V*I and V=OCV(SoC)-I*R; integrate until usableFraction of capacity is consumed. Prefer published hover time, otherwise published flight time as a proxy, otherwise a labeled class-typical estimate. Ranges use midpoints except where noted per aircraft. Electrical efficiency remains 0.8 because no independent efficiency data justify changing it. iFlight Nazgul Evoque F5 V3 and DJI Avata 2 retain the exact kQ values supplied by FPV Physics, based on fixed-throttle P-BAT-03. That test keeps throttle constant, so rotor speed and power fall as voltage drops and the aircraft descends. Both endurance measures are recorded in catalog.derived.hoverCalibration."
+    "hoverCalibration": "Derived endurance calibration. Hover electrical power=sum(kQ*omega^3)/electricalEfficiency+auxiliaryPowerW, with omega=sqrt(m*g/4/kT) for maintained hover. Battery current follows I from P=V*I and V=OCV(SoC)-I*R; integrate until usableFraction of capacity is consumed. Prefer published hover time, otherwise published flight time as a proxy, otherwise a labeled class-typical estimate. Ranges use midpoints except where noted per aircraft. Electrical efficiency remains 0.8 because no independent efficiency data justify changing it. All aircraft are calibrated to altitude-maintaining hover, from full charge until usable capacity is consumed, with no wind at ISA. Recorded endurance uses the full simulator, including its default battery cooling from 20 °C toward the 15 °C ISA ambient temperature and the resulting capacity and resistance changes. This is the canonical definition corresponding to the planned physics v1.3 P-BAT-03 altitude-hold test. Historical fixed-throttle results, where retained, describe the superseded test in which the aircraft descends as voltage drops."
   },
   "aircraft": [
     {
@@ -105,9 +105,9 @@
       },
       "derived": {
         "estimate": true,
-        "maxTotalThrustN": 14.793,
-        "maxThrustPerMotorN": 3.6984,
-        "thrustToWeight": 4,
+        "maxTotalThrustN": 19.624781,
+        "maxThrustPerMotorN": 4.9061953,
+        "thrustToWeight": 5.3081452,
         "hoverThrottleNormalizedRotorSpeed": 0.5,
         "inertiaKgM2": {
           "ixx": 0.00039035,
@@ -142,15 +142,28 @@
           "targetMin": 21,
           "basis": "published hover",
           "source": "https://www.dji.com/avata-2/specs",
-          "note": "DJI publishes 21 min hover and 23 min flight.",
-          "previousKQ": 2.4206e-9,
-          "kQ": 4.8412e-9,
+          "note": "Official DJI specifications checked 2026-12-29: Max Hovering Time approx. 21 min in windless conditions at sea level; Max Flight Time approx. 23 min flying forward at 21.6 km/h. Calibrated directly to the published 21 min hover time; no ratio applied.",
+          "previousKQ": 4.8412e-9,
+          "kQ": 3.1007e-9,
           "electricalEfficiency": 0.8,
           "hoverOmegaRadS": 1706,
-          "hoverElectricalPowerW": 123.19,
-          "maintainedHoverMin": 13.955,
-          "fixedThrottleTestMin": 18.881,
-          "calibrationMethod": "P-BAT-03 fixed-throttle reference"
+          "hoverElectricalPowerW": 79.982,
+          "maintainedHoverMin": 20.999,
+          "calibrationMethod": "altitude-maintaining hover"
+        },
+        "referenceVoltageThrust": {
+          "provenance": "derived",
+          "referenceVoltageV": 14.76,
+          "thrustToWeight": 4,
+          "maxTotalThrustN": 14.793,
+          "maxThrustPerMotorN": 3.6984,
+          "note": "Previous catalog estimate at propulsion.referenceVoltageV. The ratio was the engineering assumption or representative class value originally used to derive kT; it is not a manufacturer-published value."
+        },
+        "thrustToWeightDefinition": {
+          "provenance": "derived",
+          "criterion": "P-THR-02",
+          "fullChargeVoltageV": 17,
+          "note": "Static full-charge open-circuit value without voltage sag or axial-inflow losses. See assumptions.thrust."
         }
       },
       "sources": [
@@ -394,9 +407,9 @@
           "height": 0.064
         },
         "prop_diameter_in": 3,
-        "max_thrust_N": 14.794,
-        "thrust_to_weight": 4,
-        "thrustMethod": "Maximum total thrust = assumed thrust-to-weight × mass × g = 4 × 0.377 kg × g.",
+        "max_thrust_N": 19.624781,
+        "thrust_to_weight": 5.3081452,
+        "thrustMethod": "Derived P-THR-02: 4 × kT × (maxOmegaRadS × 17 V / 14.76 V)² = 19.6248 N; divide by mass × 9.80665. Full-charge open-circuit voltage, without voltage sag.",
         "drag": {
           "effectiveCd": 1.1162,
           "effectiveCdA_m2": 0.011829,
@@ -671,6 +684,7 @@
       "active": true,
       "status": "active",
       "djiEquivalent": "dji-avata-2",
+      "publishedThrustToWeight": null,
       "id": "dji-avata-2",
       "name": "DJI Avata 2",
       "category": "dji-fpv",
@@ -756,7 +770,7 @@
         "propulsion": {
           "motorKv": 2759,
           "kT": 3.1767e-7,
-          "kQ": 4.8412e-9,
+          "kQ": 3.1007e-9,
           "maxOmegaRadS": 3412.1,
           "referenceVoltageV": 14.76,
           "motorTimeConstantUpS": 0.03,
@@ -960,7 +974,7 @@
           "propulsion.kQ": {
             "provenance": "derived",
             "source": "https://www.dji.com/avata-2/specs",
-            "note": "Derived from published hover target of 21 min. FPV Physics supplied value; matches physics/params reference copy. Its reported endurance is the fixed-throttle P-BAT-03 procedure. See catalog.derived.hoverCalibration and assumptions.hoverCalibration."
+            "note": "Derived from published hover target of 21 min. Full-simulator altitude-maintaining hover, from full charge until usable battery capacity is consumed, in calm ISA air with default battery-temperature effects. See catalog.derived.hoverCalibration and assumptions.hoverCalibration."
           },
           "propulsion.motorTimeConstantUpS": {
             "provenance": "estimate",
@@ -1334,9 +1348,9 @@
       },
       "derived": {
         "estimate": true,
-        "maxTotalThrustN": 42.894,
-        "maxThrustPerMotorN": 10.724,
-        "thrustToWeight": 5.5,
+        "maxTotalThrustN": 55.268322,
+        "maxThrustPerMotorN": 13.817081,
+        "thrustToWeight": 7.0890571,
         "hoverThrottleNormalizedRotorSpeed": 0.4264,
         "inertiaKgM2": {
           "ixx": 0.0016388,
@@ -1372,14 +1386,27 @@
           "basis": "published hover",
           "source": "https://www.dji.com/support/product/dji-fpv",
           "note": "",
-          "previousKQ": 3.8684e-8,
-          "kQ": 5.3266e-8,
+          "previousKQ": 5.3266e-8,
+          "kQ": 5.162e-8,
           "electricalEfficiency": 0.8,
           "hoverOmegaRadS": 823.65,
-          "hoverElectricalPowerW": 151.82,
-          "maintainedHoverMin": 15.995,
-          "fixedThrottleTestMin": 20.912,
+          "hoverElectricalPowerW": 147.22,
+          "maintainedHoverMin": 15.998,
           "calibrationMethod": "altitude-maintaining hover"
+        },
+        "referenceVoltageThrust": {
+          "provenance": "derived",
+          "referenceVoltageV": 22.2,
+          "thrustToWeight": 5.5,
+          "maxTotalThrustN": 42.894,
+          "maxThrustPerMotorN": 10.724,
+          "note": "Previous catalog estimate at propulsion.referenceVoltageV. The ratio was the engineering assumption or representative class value originally used to derive kT; it is not a manufacturer-published value."
+        },
+        "thrustToWeightDefinition": {
+          "provenance": "derived",
+          "criterion": "P-THR-02",
+          "fullChargeVoltageV": 25.2,
+          "note": "Static full-charge open-circuit value without voltage sag or axial-inflow losses. See assumptions.thrust."
         }
       },
       "sources": [
@@ -1654,9 +1681,9 @@
           "height": 0.127
         },
         "prop_diameter_in": 5.299,
-        "max_thrust_N": 42.892,
-        "thrust_to_weight": 5.5,
-        "thrustMethod": "Maximum total thrust = assumed thrust-to-weight × mass × g = 5.5 × 0.795 kg × g.",
+        "max_thrust_N": 55.268322,
+        "thrust_to_weight": 7.0890571,
+        "thrustMethod": "Derived P-THR-02: 4 × kT × (maxOmegaRadS × 25.2 V / 22.2 V)² = 55.2683 N; divide by mass × 9.80665. Full-charge open-circuit voltage, without voltage sag.",
         "drag": {
           "effectiveCd": 0.85453,
           "effectiveCdA_m2": 0.017953,
@@ -1941,6 +1968,7 @@
       "active": true,
       "status": "active",
       "djiEquivalent": "dji-fpv",
+      "publishedThrustToWeight": null,
       "id": "dji-fpv",
       "name": "DJI FPV (2021)",
       "category": "dji-fpv",
@@ -2026,7 +2054,7 @@
         "propulsion": {
           "motorKv": 1039,
           "kT": 0.000002874,
-          "kQ": 5.3266e-8,
+          "kQ": 5.162e-8,
           "maxOmegaRadS": 1931.6,
           "referenceVoltageV": 22.2,
           "motorTimeConstantUpS": 0.03,
@@ -2234,7 +2262,7 @@
           "propulsion.kQ": {
             "provenance": "derived",
             "source": "https://www.dji.com/support/product/dji-fpv",
-            "note": "Derived from published hover target of 16 min. Solved for altitude-maintaining hover at constant omega=sqrt(m*g/4/kT), integrating battery coulomb counting with voltage sag to usable capacity. See catalog.derived.hoverCalibration and assumptions.hoverCalibration."
+            "note": "Derived from published hover target of 16 min. Full-simulator altitude-maintaining hover, from full charge until usable battery capacity is consumed, in calm ISA air with default battery-temperature effects. See catalog.derived.hoverCalibration and assumptions.hoverCalibration."
           },
           "propulsion.motorTimeConstantUpS": {
             "provenance": "estimate",
@@ -2646,9 +2674,9 @@
       },
       "derived": {
         "estimate": true,
-        "maxTotalThrustN": 3.7082,
-        "maxThrustPerMotorN": 0.92705,
-        "thrustToWeight": 2.8,
+        "maxTotalThrustN": 5.1464679,
+        "maxThrustPerMotorN": 1.286617,
+        "thrustToWeight": 3.8873606,
         "hoverThrottleNormalizedRotorSpeed": 0.59761,
         "inertiaKgM2": {
           "ixx": 0.00008233,
@@ -2689,9 +2717,23 @@
           "electricalEfficiency": 0.8,
           "hoverOmegaRadS": 3058.7,
           "hoverElectricalPowerW": 31.485,
-          "maintainedHoverMin": 18.007,
+          "maintainedHoverMin": 17.55,
           "fixedThrottleTestMin": 24.659,
           "calibrationMethod": "altitude-maintaining hover"
+        },
+        "referenceVoltageThrust": {
+          "provenance": "derived",
+          "referenceVoltageV": 7.3,
+          "thrustToWeight": 2.8,
+          "maxTotalThrustN": 3.7082,
+          "maxThrustPerMotorN": 0.92705,
+          "note": "Previous catalog estimate at propulsion.referenceVoltageV. The ratio was the engineering assumption or representative class value originally used to derive kT; it is not a manufacturer-published value."
+        },
+        "thrustToWeightDefinition": {
+          "provenance": "derived",
+          "criterion": "P-THR-02",
+          "fullChargeVoltageV": 8.6,
+          "note": "Static full-charge open-circuit value without voltage sag or axial-inflow losses. See assumptions.thrust."
         }
       },
       "sources": [
@@ -2929,9 +2971,9 @@
           "height": 0.0485
         },
         "prop_diameter_in": 2,
-        "max_thrust_N": 3.7082,
-        "thrust_to_weight": 2.8,
-        "thrustMethod": "Maximum total thrust = assumed thrust-to-weight × mass × g = 2.8 × 0.135 kg × g.",
+        "max_thrust_N": 5.1464679,
+        "thrust_to_weight": 3.8873606,
+        "thrustMethod": "Derived P-THR-02: 4 × kT × (maxOmegaRadS × 8.6 V / 7.3 V)² = 5.14647 N; divide by mass × 9.80665. Full-charge open-circuit voltage, without voltage sag.",
         "drag": {
           "effectiveCd": 1.6386,
           "effectiveCdA_m2": 0.010066,
@@ -3230,6 +3272,7 @@
       "active": true,
       "status": "active",
       "djiEquivalent": "dji-neo",
+      "publishedThrustToWeight": null,
       "id": "dji-neo",
       "name": "DJI Neo",
       "category": "dji-fpv",
@@ -3928,9 +3971,9 @@
       },
       "derived": {
         "estimate": true,
-        "maxTotalThrustN": 5.3523,
-        "maxThrustPerMotorN": 1.3381,
-        "thrustToWeight": 2.2,
+        "maxTotalThrustN": 7.1004897,
+        "maxThrustPerMotorN": 1.7751224,
+        "thrustToWeight": 2.9195502,
         "hoverThrottleNormalizedRotorSpeed": 0.6742,
         "inertiaKgM2": {
           "ixx": 0.00052716,
@@ -3965,14 +4008,27 @@
           "basis": "published hover",
           "source": "https://www.dji.com/mini-3/specs",
           "note": "Standard battery.",
-          "previousKQ": 9.7858e-9,
-          "kQ": 5.5571e-9,
+          "previousKQ": 5.5571e-9,
+          "kQ": 5.3772e-9,
           "electricalEfficiency": 0.8,
           "hoverOmegaRadS": 973.25,
-          "hoverElectricalPowerW": 28.615,
-          "maintainedHoverMin": 32.988,
-          "fixedThrottleTestMin": 44.099,
+          "hoverElectricalPowerW": 27.786,
+          "maintainedHoverMin": 33.001,
           "calibrationMethod": "altitude-maintaining hover"
+        },
+        "referenceVoltageThrust": {
+          "provenance": "derived",
+          "referenceVoltageV": 7.38,
+          "thrustToWeight": 2.2,
+          "maxTotalThrustN": 5.3523,
+          "maxThrustPerMotorN": 1.3381,
+          "note": "Previous catalog estimate at propulsion.referenceVoltageV. The ratio was the engineering assumption or representative class value originally used to derive kT; it is not a manufacturer-published value."
+        },
+        "thrustToWeightDefinition": {
+          "provenance": "derived",
+          "criterion": "P-THR-02",
+          "fullChargeVoltageV": 8.5,
+          "note": "Static full-charge open-circuit value without voltage sag or axial-inflow losses. See assumptions.thrust."
         }
       },
       "sources": [
@@ -4239,9 +4295,9 @@
           "height": 0.072
         },
         "prop_diameter_in": 6,
-        "max_thrust_N": 5.3526,
-        "thrust_to_weight": 2.2,
-        "thrustMethod": "Maximum total thrust = assumed thrust-to-weight × mass × g = 2.2 × 0.248 kg × g.",
+        "max_thrust_N": 7.1004897,
+        "thrust_to_weight": 2.9195502,
+        "thrustMethod": "Derived P-THR-02: 4 × kT × (maxOmegaRadS × 8.5 V / 7.38 V)² = 7.10049 N; divide by mass × 9.80665. Full-charge open-circuit voltage, without voltage sag.",
         "drag": {
           "effectiveCd": 0.60971,
           "effectiveCdA_m2": 0.013019,
@@ -4537,6 +4593,7 @@
       "active": true,
       "status": "active",
       "djiEquivalent": null,
+      "publishedThrustToWeight": null,
       "id": "dji-mini-3",
       "name": "DJI Mini 3",
       "category": "camera",
@@ -4622,7 +4679,7 @@
         "propulsion": {
           "motorKv": 2335,
           "kT": 6.4211e-7,
-          "kQ": 5.5571e-9,
+          "kQ": 5.3772e-9,
           "maxOmegaRadS": 1443.6,
           "referenceVoltageV": 7.38,
           "motorTimeConstantUpS": 0.04,
@@ -4877,7 +4934,7 @@
           "propulsion.kQ": {
             "provenance": "derived",
             "source": "https://www.dji.com/mini-3/specs",
-            "note": "Derived from published hover target of 33 min. Solved for altitude-maintaining hover at constant omega=sqrt(m*g/4/kT), integrating battery coulomb counting with voltage sag to usable capacity. See catalog.derived.hoverCalibration and assumptions.hoverCalibration."
+            "note": "Derived from published hover target of 33 min. Full-simulator altitude-maintaining hover, from full charge until usable battery capacity is consumed, in calm ISA air with default battery-temperature effects. See catalog.derived.hoverCalibration and assumptions.hoverCalibration."
           },
           "propulsion.electricalEfficiency": {
             "provenance": "estimate",
@@ -5258,9 +5315,9 @@
       },
       "derived": {
         "estimate": true,
-        "maxTotalThrustN": 5.3739,
-        "maxThrustPerMotorN": 1.3435,
-        "thrustToWeight": 2.2,
+        "maxTotalThrustN": 7.767023,
+        "maxThrustPerMotorN": 1.9417557,
+        "thrustToWeight": 3.1807869,
         "hoverThrottleNormalizedRotorSpeed": 0.6742,
         "inertiaKgM2": {
           "ixx": 0.0006083,
@@ -5301,9 +5358,23 @@
           "electricalEfficiency": 0.8,
           "hoverOmegaRadS": 973.25,
           "hoverElectricalPowerW": 33.384,
-          "maintainedHoverMin": 30.005,
+          "maintainedHoverMin": 29.187,
           "fixedThrottleTestMin": 43.197,
           "calibrationMethod": "altitude-maintaining hover"
+        },
+        "referenceVoltageThrust": {
+          "provenance": "derived",
+          "referenceVoltageV": 7.32,
+          "thrustToWeight": 2.2,
+          "maxTotalThrustN": 5.3739,
+          "maxThrustPerMotorN": 1.3435,
+          "note": "Previous catalog estimate at propulsion.referenceVoltageV. The ratio was the engineering assumption or representative class value originally used to derive kT; it is not a manufacturer-published value."
+        },
+        "thrustToWeightDefinition": {
+          "provenance": "derived",
+          "criterion": "P-THR-02",
+          "fullChargeVoltageV": 8.8,
+          "note": "Static full-charge open-circuit value without voltage sag or axial-inflow losses. See assumptions.thrust."
         }
       },
       "sources": [
@@ -5571,9 +5642,9 @@
           "height": 0.101
         },
         "prop_diameter_in": 6,
-        "max_thrust_N": 5.3742,
-        "thrust_to_weight": 2.2,
-        "thrustMethod": "Maximum total thrust = assumed thrust-to-weight × mass × g = 2.2 × 0.249 kg × g.",
+        "max_thrust_N": 7.767023,
+        "thrust_to_weight": 3.1807869,
+        "thrustMethod": "Derived P-THR-02: 4 × kT × (maxOmegaRadS × 8.8 V / 7.32 V)² = 7.76702 N; divide by mass × 9.80665. Full-charge open-circuit voltage, without voltage sag.",
         "drag": {
           "effectiveCd": 0.44609,
           "effectiveCdA_m2": 0.010908,
@@ -5868,6 +5939,7 @@
       "replacedBy": "dji-mini-3",
       "archiveReason": "Replaced by DJI Mini 3 in the active lineup; retained as an alternate.",
       "djiEquivalent": null,
+      "publishedThrustToWeight": null,
       "id": "dji-mini-4-pro",
       "name": "DJI Mini 4 Pro",
       "category": "camera",
@@ -6601,9 +6673,9 @@
       },
       "derived": {
         "estimate": true,
-        "maxTotalThrustN": 15.539,
-        "maxThrustPerMotorN": 3.8848,
-        "thrustToWeight": 2.2,
+        "maxTotalThrustN": 20.613817,
+        "maxThrustPerMotorN": 5.1534543,
+        "thrustToWeight": 2.9194783,
         "hoverThrottleNormalizedRotorSpeed": 0.6742,
         "inertiaKgM2": {
           "ixx": 0.0030953,
@@ -6639,14 +6711,27 @@
           "basis": "published hover",
           "source": "https://www.dji.com/air-3/specs",
           "note": "",
-          "previousKQ": 8.6635e-8,
-          "kQ": 5.0424e-8,
+          "previousKQ": 5.0424e-8,
+          "kQ": 4.8693e-8,
           "electricalEfficiency": 0.8,
           "hoverOmegaRadS": 671.15,
-          "hoverElectricalPowerW": 79.218,
-          "maintainedHoverMin": 41.983,
-          "fixedThrottleTestMin": 56.601,
+          "hoverElectricalPowerW": 76.601,
+          "maintainedHoverMin": 41.996,
           "calibrationMethod": "altitude-maintaining hover"
+        },
+        "referenceVoltageThrust": {
+          "provenance": "derived",
+          "referenceVoltageV": 14.76,
+          "thrustToWeight": 2.2,
+          "maxTotalThrustN": 15.539,
+          "maxThrustPerMotorN": 3.8848,
+          "note": "Previous catalog estimate at propulsion.referenceVoltageV. The ratio was the engineering assumption or representative class value originally used to derive kT; it is not a manufacturer-published value."
+        },
+        "thrustToWeightDefinition": {
+          "provenance": "derived",
+          "criterion": "P-THR-02",
+          "fullChargeVoltageV": 17,
+          "note": "Static full-charge open-circuit value without voltage sag or axial-inflow losses. See assumptions.thrust."
         }
       },
       "sources": [
@@ -6932,9 +7017,9 @@
           "height": 0.1058
         },
         "prop_diameter_in": 8.701,
-        "max_thrust_N": 15.539,
-        "thrust_to_weight": 2.2,
-        "thrustMethod": "Maximum total thrust = assumed thrust-to-weight × mass × g = 2.2 × 0.72 kg × g.",
+        "max_thrust_N": 20.613817,
+        "thrust_to_weight": 2.9194783,
+        "thrustMethod": "Derived P-THR-02: 4 × kT × (maxOmegaRadS × 17 V / 14.76 V)² = 20.6138 N; divide by mass × 9.80665. Full-charge open-circuit voltage, without voltage sag.",
         "drag": {
           "effectiveCd": 0.41793,
           "effectiveCdA_m2": 0.01831,
@@ -7222,6 +7307,7 @@
       "active": true,
       "status": "active",
       "djiEquivalent": null,
+      "publishedThrustToWeight": null,
       "id": "dji-air-3",
       "name": "DJI Air 3",
       "category": "camera",
@@ -7313,7 +7399,7 @@
         "propulsion": {
           "motorKv": 805,
           "kT": 0.0000039202,
-          "kQ": 5.0424e-8,
+          "kQ": 4.8693e-8,
           "maxOmegaRadS": 995.48,
           "referenceVoltageV": 14.76,
           "motorTimeConstantUpS": 0.055,
@@ -7542,7 +7628,7 @@
           "propulsion.kQ": {
             "provenance": "derived",
             "source": "https://www.dji.com/air-3/specs",
-            "note": "Derived from published hover target of 42 min. Solved for altitude-maintaining hover at constant omega=sqrt(m*g/4/kT), integrating battery coulomb counting with voltage sag to usable capacity. See catalog.derived.hoverCalibration and assumptions.hoverCalibration."
+            "note": "Derived from published hover target of 42 min. Full-simulator altitude-maintaining hover, from full charge until usable battery capacity is consumed, in calm ISA air with default battery-temperature effects. See catalog.derived.hoverCalibration and assumptions.hoverCalibration."
           },
           "propulsion.motorTimeConstantUpS": {
             "provenance": "estimate",
@@ -7967,9 +8053,9 @@
       },
       "derived": {
         "estimate": true,
-        "maxTotalThrustN": 15.625,
-        "maxThrustPerMotorN": 3.9063,
-        "thrustToWeight": 2.2,
+        "maxTotalThrustN": 21.184724,
+        "maxThrustPerMotorN": 5.2961809,
+        "thrustToWeight": 2.9837578,
         "hoverThrottleNormalizedRotorSpeed": 0.6742,
         "inertiaKgM2": {
           "ixx": 0.0032047,
@@ -8005,14 +8091,27 @@
           "basis": "published hover",
           "source": "https://www.dji.com/air-3s/specs",
           "note": "",
-          "previousKQ": 8.7117e-8,
-          "kQ": 5.1726e-8,
+          "previousKQ": 5.1726e-8,
+          "kQ": 4.9988e-8,
           "electricalEfficiency": 0.8,
           "hoverOmegaRadS": 671.15,
-          "hoverElectricalPowerW": 81.188,
-          "maintainedHoverMin": 41.013,
-          "fixedThrottleTestMin": 56.42,
+          "hoverElectricalPowerW": 78.561,
+          "maintainedHoverMin": 41.002,
           "calibrationMethod": "altitude-maintaining hover"
+        },
+        "referenceVoltageThrust": {
+          "provenance": "derived",
+          "referenceVoltageV": 14.6,
+          "thrustToWeight": 2.2,
+          "maxTotalThrustN": 15.625,
+          "maxThrustPerMotorN": 3.9063,
+          "note": "Previous catalog estimate at propulsion.referenceVoltageV. The ratio was the engineering assumption or representative class value originally used to derive kT; it is not a manufacturer-published value."
+        },
+        "thrustToWeightDefinition": {
+          "provenance": "derived",
+          "criterion": "P-THR-02",
+          "fullChargeVoltageV": 17,
+          "note": "Static full-charge open-circuit value without voltage sag or axial-inflow losses. See assumptions.thrust."
         }
       },
       "sources": [
@@ -8291,9 +8390,9 @@
           "height": 0.106
         },
         "prop_diameter_in": 8.701,
-        "max_thrust_N": 15.625,
-        "thrust_to_weight": 2.2,
-        "thrustMethod": "Maximum total thrust = assumed thrust-to-weight × mass × g = 2.2 × 0.724 kg × g.",
+        "max_thrust_N": 21.184724,
+        "thrust_to_weight": 2.9837578,
+        "thrustMethod": "Derived P-THR-02: 4 × kT × (maxOmegaRadS × 17 V / 14.6 V)² = 21.1847 N; divide by mass × 9.80665. Full-charge open-circuit voltage, without voltage sag.",
         "drag": {
           "effectiveCd": 0.42743,
           "effectiveCdA_m2": 0.019104,
@@ -8353,6 +8452,7 @@
       "active": true,
       "status": "active",
       "djiEquivalent": null,
+      "publishedThrustToWeight": null,
       "id": "dji-air-3s",
       "name": "DJI Air 3S",
       "category": "camera",
@@ -8444,7 +8544,7 @@
         "propulsion": {
           "motorKv": 814,
           "kT": 0.0000039419,
-          "kQ": 5.1726e-8,
+          "kQ": 4.9988e-8,
           "maxOmegaRadS": 995.48,
           "referenceVoltageV": 14.6,
           "motorTimeConstantUpS": 0.055,
@@ -8669,7 +8769,7 @@
           "propulsion.kQ": {
             "provenance": "derived",
             "source": "https://www.dji.com/air-3s/specs",
-            "note": "Derived from published hover target of 41 min. Solved for altitude-maintaining hover at constant omega=sqrt(m*g/4/kT), integrating battery coulomb counting with voltage sag to usable capacity. See catalog.derived.hoverCalibration and assumptions.hoverCalibration."
+            "note": "Derived from published hover target of 41 min. Full-simulator altitude-maintaining hover, from full charge until usable battery capacity is consumed, in calm ISA air with default battery-temperature effects. See catalog.derived.hoverCalibration and assumptions.hoverCalibration."
           },
           "propulsion.motorTimeConstantUpS": {
             "provenance": "estimate",
@@ -9090,9 +9190,9 @@
       },
       "derived": {
         "estimate": true,
-        "maxTotalThrustN": 19.316,
-        "maxThrustPerMotorN": 4.829,
-        "thrustToWeight": 2.2,
+        "maxTotalThrustN": 25.228968,
+        "maxThrustPerMotorN": 6.3072419,
+        "thrustToWeight": 2.8744567,
         "hoverThrottleNormalizedRotorSpeed": 0.6742,
         "inertiaKgM2": {
           "ixx": 0.0044353,
@@ -9127,14 +9227,27 @@
           "basis": "published hover",
           "source": "https://www.dji.com/support/product/mavic-3",
           "note": "",
-          "previousKQ": 1.3587e-7,
-          "kQ": 8.2265e-8,
+          "previousKQ": 8.2265e-8,
+          "kQ": 7.9602e-8,
           "electricalEfficiency": 0.8,
           "hoverOmegaRadS": 621.12,
-          "hoverElectricalPowerW": 101.56,
-          "maintainedHoverMin": 39.995,
-          "fixedThrottleTestMin": 53.892,
+          "hoverElectricalPowerW": 98.372,
+          "maintainedHoverMin": 39.997,
           "calibrationMethod": "altitude-maintaining hover"
+        },
+        "referenceVoltageThrust": {
+          "provenance": "derived",
+          "referenceVoltageV": 15.4,
+          "thrustToWeight": 2.2,
+          "maxTotalThrustN": 19.316,
+          "maxThrustPerMotorN": 4.829,
+          "note": "Previous catalog estimate at propulsion.referenceVoltageV. The ratio was the engineering assumption or representative class value originally used to derive kT; it is not a manufacturer-published value."
+        },
+        "thrustToWeightDefinition": {
+          "provenance": "derived",
+          "criterion": "P-THR-02",
+          "fullChargeVoltageV": 17.6,
+          "note": "Static full-charge open-circuit value without voltage sag or axial-inflow losses. See assumptions.thrust."
         }
       },
       "sources": [
@@ -9402,9 +9515,9 @@
           "height": 0.1077
         },
         "prop_diameter_in": 9.402,
-        "max_thrust_N": 19.316,
-        "thrust_to_weight": 2.2,
-        "thrustMethod": "Maximum total thrust = assumed thrust-to-weight × mass × g = 2.2 × 0.895 kg × g.",
+        "max_thrust_N": 25.228968,
+        "thrust_to_weight": 2.8744567,
+        "thrustMethod": "Derived P-THR-02: 4 × kT × (maxOmegaRadS × 17.6 V / 15.4 V)² = 25.229 N; divide by mass × 9.80665. Full-charge open-circuit voltage, without voltage sag.",
         "drag": {
           "effectiveCd": 0.4501,
           "effectiveCdA_m2": 0.02276,
@@ -9464,6 +9577,7 @@
       "active": true,
       "status": "active",
       "djiEquivalent": null,
+      "publishedThrustToWeight": null,
       "id": "dji-mavic-3",
       "name": "DJI Mavic 3",
       "category": "camera",
@@ -9555,7 +9669,7 @@
         "propulsion": {
           "motorKv": 714,
           "kT": 0.0000056896,
-          "kQ": 8.2265e-8,
+          "kQ": 7.9602e-8,
           "maxOmegaRadS": 921.27,
           "referenceVoltageV": 15.4,
           "motorTimeConstantUpS": 0.065,
@@ -9788,7 +9902,7 @@
           "propulsion.kQ": {
             "provenance": "derived",
             "source": "https://www.dji.com/support/product/mavic-3",
-            "note": "Derived from published hover target of 40 min. Solved for altitude-maintaining hover at constant omega=sqrt(m*g/4/kT), integrating battery coulomb counting with voltage sag to usable capacity. See catalog.derived.hoverCalibration and assumptions.hoverCalibration."
+            "note": "Derived from published hover target of 40 min. Full-simulator altitude-maintaining hover, from full charge until usable battery capacity is consumed, in calm ISA air with default battery-temperature effects. See catalog.derived.hoverCalibration and assumptions.hoverCalibration."
           },
           "propulsion.motorTimeConstantUpS": {
             "provenance": "estimate",
@@ -10212,9 +10326,9 @@
       },
       "derived": {
         "estimate": true,
-        "maxTotalThrustN": 20.676,
-        "maxThrustPerMotorN": 5.1689,
-        "thrustToWeight": 2.2,
+        "maxTotalThrustN": 27.004431,
+        "maxThrustPerMotorN": 6.7511078,
+        "thrustToWeight": 2.8744109,
         "hoverThrottleNormalizedRotorSpeed": 0.6742,
         "inertiaKgM2": {
           "ixx": 0.0049123,
@@ -10250,14 +10364,27 @@
           "basis": "published hover",
           "source": "https://www.dji.com/mavic-3-pro/specs",
           "note": "",
-          "previousKQ": 1.4543e-7,
-          "kQ": 8.9189e-8,
+          "previousKQ": 8.9189e-8,
+          "kQ": 8.6411e-8,
           "electricalEfficiency": 0.8,
           "hoverOmegaRadS": 621.12,
-          "hoverElectricalPowerW": 109.86,
-          "maintainedHoverMin": 37.015,
-          "fixedThrottleTestMin": 49.91,
+          "hoverElectricalPowerW": 106.53,
+          "maintainedHoverMin": 36.995,
           "calibrationMethod": "altitude-maintaining hover"
+        },
+        "referenceVoltageThrust": {
+          "provenance": "derived",
+          "referenceVoltageV": 15.4,
+          "thrustToWeight": 2.2,
+          "maxTotalThrustN": 20.676,
+          "maxThrustPerMotorN": 5.1689,
+          "note": "Previous catalog estimate at propulsion.referenceVoltageV. The ratio was the engineering assumption or representative class value originally used to derive kT; it is not a manufacturer-published value."
+        },
+        "thrustToWeightDefinition": {
+          "provenance": "derived",
+          "criterion": "P-THR-02",
+          "fullChargeVoltageV": 17.6,
+          "note": "Static full-charge open-circuit value without voltage sag or axial-inflow losses. See assumptions.thrust."
         }
       },
       "sources": [
@@ -10548,9 +10675,9 @@
           "height": 0.1077
         },
         "prop_diameter_in": 9.402,
-        "max_thrust_N": 20.675,
-        "thrust_to_weight": 2.2,
-        "thrustMethod": "Maximum total thrust = assumed thrust-to-weight × mass × g = 2.2 × 0.958 kg × g.",
+        "max_thrust_N": 27.004431,
+        "thrust_to_weight": 2.8744109,
+        "thrustMethod": "Derived P-THR-02: 4 × kT × (maxOmegaRadS × 17.6 V / 15.4 V)² = 27.0044 N; divide by mass × 9.80665. Full-charge open-circuit voltage, without voltage sag.",
         "drag": {
           "effectiveCd": 0.46923,
           "effectiveCdA_m2": 0.024362,
@@ -10845,6 +10972,7 @@
       "active": true,
       "status": "active",
       "djiEquivalent": null,
+      "publishedThrustToWeight": null,
       "id": "dji-mavic-3-pro",
       "name": "DJI Mavic 3 Pro",
       "category": "camera",
@@ -10942,7 +11070,7 @@
         "propulsion": {
           "motorKv": 714,
           "kT": 0.00000609,
-          "kQ": 8.9189e-8,
+          "kQ": 8.6411e-8,
           "maxOmegaRadS": 921.27,
           "referenceVoltageV": 15.4,
           "motorTimeConstantUpS": 0.065,
@@ -11171,7 +11299,7 @@
           "propulsion.kQ": {
             "provenance": "derived",
             "source": "https://www.dji.com/mavic-3-pro/specs",
-            "note": "Derived from published hover target of 37 min. Solved for altitude-maintaining hover at constant omega=sqrt(m*g/4/kT), integrating battery coulomb counting with voltage sag to usable capacity. See catalog.derived.hoverCalibration and assumptions.hoverCalibration."
+            "note": "Derived from published hover target of 37 min. Full-simulator altitude-maintaining hover, from full charge until usable battery capacity is consumed, in calm ISA air with default battery-temperature effects. See catalog.derived.hoverCalibration and assumptions.hoverCalibration."
           },
           "propulsion.motorTimeConstantUpS": {
             "provenance": "estimate",
@@ -11602,9 +11730,9 @@
       },
       "derived": {
         "estimate": true,
-        "maxTotalThrustN": 23.984,
-        "maxThrustPerMotorN": 5.9961,
-        "thrustToWeight": 2.3,
+        "maxTotalThrustN": 34.602133,
+        "maxThrustPerMotorN": 8.6505333,
+        "thrustToWeight": 3.3193186,
         "hoverThrottleNormalizedRotorSpeed": 0.65938,
         "inertiaKgM2": {
           "ixx": 0.006998,
@@ -11640,14 +11768,27 @@
           "basis": "third-party hover",
           "source": "https://dronespec.dronedesk.io/dji-mavic-4-pro",
           "note": "Third-party value; official DJI specifications page returned 404.",
-          "previousKQ": 2.3581e-7,
-          "kQ": 1.3955e-7,
+          "previousKQ": 1.3955e-7,
+          "kQ": 1.3469e-7,
           "electricalEfficiency": 0.8,
           "hoverOmegaRadS": 543.31,
-          "hoverElectricalPowerW": 114.9,
-          "maintainedHoverMin": 44.992,
-          "fixedThrottleTestMin": 65.869,
+          "hoverElectricalPowerW": 111.01,
+          "maintainedHoverMin": 44.997,
           "calibrationMethod": "altitude-maintaining hover"
+        },
+        "referenceVoltageThrust": {
+          "provenance": "derived",
+          "referenceVoltageV": 14.32,
+          "thrustToWeight": 2.3,
+          "maxTotalThrustN": 23.984,
+          "maxThrustPerMotorN": 5.9961,
+          "note": "Previous catalog estimate at propulsion.referenceVoltageV. The ratio was the engineering assumption or representative class value originally used to derive kT; it is not a manufacturer-published value."
+        },
+        "thrustToWeightDefinition": {
+          "provenance": "derived",
+          "criterion": "P-THR-02",
+          "fullChargeVoltageV": 17.2,
+          "note": "Static full-charge open-circuit value without voltage sag or axial-inflow losses. See assumptions.thrust."
         }
       },
       "sources": [
@@ -11927,9 +12068,9 @@
           "height": 0.1352
         },
         "prop_diameter_in": 10.512,
-        "max_thrust_N": 23.985,
-        "thrust_to_weight": 2.3,
-        "thrustMethod": "Maximum total thrust = assumed thrust-to-weight × mass × g = 2.3 × 1.063 kg × g.",
+        "max_thrust_N": 34.602133,
+        "thrust_to_weight": 3.3193186,
+        "thrustMethod": "Derived P-THR-02: 4 × kT × (maxOmegaRadS × 17.2 V / 14.32 V)² = 34.6021 N; divide by mass × 9.80665. Full-charge open-circuit voltage, without voltage sag.",
         "drag": {
           "effectiveCd": 0.28952,
           "effectiveCdA_m2": 0.019074,
@@ -12020,6 +12161,7 @@
       "active": true,
       "status": "active",
       "djiEquivalent": null,
+      "publishedThrustToWeight": null,
       "id": "dji-mavic-4-pro",
       "name": "DJI Mavic 4 Pro",
       "category": "camera",
@@ -12117,7 +12259,7 @@
         "propulsion": {
           "motorKv": 687,
           "kT": 0.0000088318,
-          "kQ": 1.3955e-7,
+          "kQ": 1.3469e-7,
           "maxOmegaRadS": 823.97,
           "referenceVoltageV": 14.32,
           "motorTimeConstantUpS": 0.07,
@@ -12354,7 +12496,7 @@
           "propulsion.kQ": {
             "provenance": "derived",
             "source": "https://dronespec.dronedesk.io/dji-mavic-4-pro",
-            "note": "Derived from third-party hover target of 45 min. Solved for altitude-maintaining hover at constant omega=sqrt(m*g/4/kT), integrating battery coulomb counting with voltage sag to usable capacity. See catalog.derived.hoverCalibration and assumptions.hoverCalibration."
+            "note": "Derived from third-party hover target of 45 min. Full-simulator altitude-maintaining hover, from full charge until usable battery capacity is consumed, in calm ISA air with default battery-temperature effects. See catalog.derived.hoverCalibration and assumptions.hoverCalibration."
           },
           "propulsion.motorTimeConstantUpS": {
             "provenance": "estimate",
@@ -12770,9 +12912,9 @@
       },
       "derived": {
         "estimate": true,
-        "maxTotalThrustN": 54.732,
-        "maxThrustPerMotorN": 13.683,
-        "thrustToWeight": 8,
+        "maxTotalThrustN": 70.524288,
+        "maxThrustPerMotorN": 17.631072,
+        "thrustToWeight": 10.311838,
         "hoverThrottleNormalizedRotorSpeed": 0.35355,
         "inertiaKgM2": {
           "ixx": 0.0013659,
@@ -12781,24 +12923,24 @@
         },
         "drag": {
           "referenceTopSpeedMps": 52.778,
-          "referenceTiltDeg": 81.95395855963015,
-          "requiredThrustN": 48.879,
-          "horizontalDragForceN": 48.398,
-          "effectiveDragAreaM2": 0.028367,
+          "referenceTiltDeg": 82.62593137996434,
+          "requiredThrustN": 53.305,
+          "horizontalDragForceN": 52.864,
+          "effectiveDragAreaM2": 0.030985,
           "assumedReferenceAreaM2": 0.019494,
-          "dimensionlessCd": 1.4552,
+          "dimensionlessCd": 1.5895,
           "quadDrag": {
-            "x": 0.10551,
-            "y": 0.12134,
-            "z": 0.017547
+            "x": 0.12569,
+            "y": 0.14454,
+            "z": 0.019136
           },
           "linRotorDrag": {
-            "x": 0.13755,
-            "y": 0.13755,
+            "x": 0.15024,
+            "y": 0.15024,
             "z": 0
           },
           "calibration": "full-throttle",
-          "fullThrottleVoltageV": 20.979
+          "fullThrottleVoltageV": 21.909
         },
         "motorTimeConstantUpS": 0.025,
         "motorTimeConstantDownS": 0.03125,
@@ -12809,14 +12951,27 @@
           "basis": "published hover",
           "source": "https://www.iflight.com/en-Evoque-F5-V3.html",
           "note": "iFlight lab hover 12–13 min; midpoint 12.5 min.",
-          "previousKQ": 1.6792e-8,
-          "kQ": 2.5188e-8,
+          "previousKQ": 2.5188e-8,
+          "kQ": 1.8008e-8,
           "electricalEfficiency": 0.8,
           "hoverOmegaRadS": 1150.7,
-          "hoverElectricalPowerW": 194.89,
-          "maintainedHoverMin": 9.235,
-          "fixedThrottleTestMin": 12.149,
-          "calibrationMethod": "P-BAT-03 fixed-throttle reference"
+          "hoverElectricalPowerW": 140.19,
+          "maintainedHoverMin": 12.501,
+          "calibrationMethod": "altitude-maintaining hover"
+        },
+        "referenceVoltageThrust": {
+          "provenance": "derived",
+          "referenceVoltageV": 22.2,
+          "thrustToWeight": 8,
+          "maxTotalThrustN": 54.732,
+          "maxThrustPerMotorN": 13.683,
+          "note": "Previous catalog estimate at propulsion.referenceVoltageV. The ratio was the engineering assumption or representative class value originally used to derive kT; it is not a manufacturer-published value."
+        },
+        "thrustToWeightDefinition": {
+          "provenance": "derived",
+          "criterion": "P-THR-02",
+          "fullChargeVoltageV": 25.2,
+          "note": "Static full-charge open-circuit value without voltage sag or axial-inflow losses. See assumptions.thrust."
         }
       },
       "sources": [
@@ -13080,24 +13235,24 @@
           "height": 0.054
         },
         "prop_diameter_in": 5.118,
-        "max_thrust_N": 54.732,
-        "thrust_to_weight": 8,
-        "thrustMethod": "Maximum total thrust = assumed thrust-to-weight × mass × g = 8 × 0.6974 kg × g.",
+        "max_thrust_N": 70.524288,
+        "thrust_to_weight": 10.311838,
+        "thrustMethod": "Derived P-THR-02: 4 × kT × (maxOmegaRadS × 25.2 V / 22.2 V)² = 70.5243 N; divide by mass × 9.80665. Full-charge open-circuit voltage, without voltage sag.",
         "drag": {
-          "effectiveCd": 1.4552,
-          "effectiveCdA_m2": 0.028367,
+          "effectiveCd": 1.5895,
+          "effectiveCdA_m2": 0.030985,
           "quadratic": {
-            "x": 0.10551,
-            "y": 0.12134,
-            "z": 0.017547
+            "x": 0.12569,
+            "y": 0.14454,
+            "z": 0.019136
           },
           "linear": {
-            "x": 0.13755,
-            "y": 0.13755,
+            "x": 0.15024,
+            "y": 0.15024,
             "z": 0
           },
           "referenceTopSpeedMps": 52.778,
-          "referenceTiltDeg": 81.95395855963015
+          "referenceTiltDeg": 82.62593137996434
         },
         "max_speed_ms": 52.778,
         "maxSpeedEstimated": false,
@@ -13137,6 +13292,7 @@
       "active": true,
       "status": "active",
       "djiEquivalent": "dji-fpv",
+      "publishedThrustToWeight": null,
       "id": "iflight-nazgul-evoque-f5-v3",
       "name": "iFlight Nazgul Evoque F5 V3",
       "category": "freestyle",
@@ -13148,8 +13304,8 @@
       "motorKv": 1750,
       "cellCount": 6,
       "maxThrustN": 54.73228487461199,
-      "dragLinear": 0.13755,
-      "dragQuadratic": 0.10551,
+      "dragLinear": 0.15024,
+      "dragQuadratic": 0.12569,
       "rates": {
         "type": "actual",
         "rcRate": [
@@ -13222,7 +13378,7 @@
         "propulsion": {
           "motorKv": 1750,
           "kT": 0.0000012917,
-          "kQ": 2.5188e-8,
+          "kQ": 1.8008e-8,
           "maxOmegaRadS": 3254.7,
           "referenceVoltageV": 22.2,
           "motorTimeConstantUpS": 0.025,
@@ -13233,13 +13389,13 @@
         },
         "aero": {
           "quadDrag": {
-            "x": 0.10551,
-            "y": 0.12134,
-            "z": 0.017547
+            "x": 0.12569,
+            "y": 0.14454,
+            "z": 0.019136
           },
           "linRotorDrag": {
-            "x": 0.13755,
-            "y": 0.13755,
+            "x": 0.15024,
+            "y": 0.15024,
             "z": 0
           },
           "rotorDragScalesWithRpm": false
@@ -13391,7 +13547,7 @@
           "propulsion.kQ": {
             "provenance": "derived",
             "source": "https://www.iflight.com/en-Evoque-F5-V3.html",
-            "note": "Derived from published hover target of 12.5 min. FPV Physics supplied value; matches physics/params reference copy. Its reported endurance is the fixed-throttle P-BAT-03 procedure. See catalog.derived.hoverCalibration and assumptions.hoverCalibration."
+            "note": "Derived from published hover target of 12.5 min. Full-simulator altitude-maintaining hover, from full charge until usable battery capacity is consumed, in calm ISA air with default battery-temperature effects. See catalog.derived.hoverCalibration and assumptions.hoverCalibration."
           },
           "propulsion.motorTimeConstantUpS": {
             "provenance": "estimate",
@@ -13783,9 +13939,9 @@
       },
       "derived": {
         "estimate": true,
-        "maxTotalThrustN": 50.007,
-        "maxThrustPerMotorN": 12.502,
-        "thrustToWeight": 9,
+        "maxTotalThrustN": 64.438002,
+        "maxThrustPerMotorN": 16.1095,
+        "thrustToWeight": 11.601073,
         "hoverThrottleNormalizedRotorSpeed": 0.33333,
         "inertiaKgM2": {
           "ixx": 0.0010009,
@@ -13827,9 +13983,23 @@
           "electricalEfficiency": 0.8,
           "hoverOmegaRadS": 1215.1,
           "hoverElectricalPowerW": 262.58,
-          "maintainedHoverMin": 5.992,
+          "maintainedHoverMin": 5.907,
           "fixedThrottleTestMin": 7.96,
           "calibrationMethod": "altitude-maintaining hover"
+        },
+        "referenceVoltageThrust": {
+          "provenance": "derived",
+          "referenceVoltageV": 22.2,
+          "thrustToWeight": 9,
+          "maxTotalThrustN": 50.007,
+          "maxThrustPerMotorN": 12.502,
+          "note": "Previous catalog estimate at propulsion.referenceVoltageV. The ratio was the engineering assumption or representative class value originally used to derive kT; it is not a manufacturer-published value."
+        },
+        "thrustToWeightDefinition": {
+          "provenance": "derived",
+          "criterion": "P-THR-02",
+          "fullChargeVoltageV": 25.2,
+          "note": "Static full-charge open-circuit value without voltage sag or axial-inflow losses. See assumptions.thrust."
         }
       },
       "sources": [
@@ -14093,9 +14263,9 @@
           "height": 0.0562
         },
         "prop_diameter_in": 5,
-        "max_thrust_N": 50.009,
-        "thrust_to_weight": 9,
-        "thrustMethod": "Maximum total thrust = assumed thrust-to-weight × mass × g = 9 × 0.5664 kg × g.",
+        "max_thrust_N": 64.438002,
+        "thrust_to_weight": 11.601073,
+        "thrustMethod": "Derived P-THR-02: 4 × kT × (maxOmegaRadS × 25.2 V / 22.2 V)² = 64.438 N; divide by mass × 9.80665. Full-charge open-circuit voltage, without voltage sag.",
         "drag": {
           "effectiveCd": 1.6422,
           "effectiveCdA_m2": 0.029097,
@@ -14150,6 +14320,7 @@
       "active": true,
       "status": "active",
       "djiEquivalent": "dji-fpv",
+      "publishedThrustToWeight": null,
       "id": "geprc-mark5",
       "name": "GEPRC MARK5 Analog 6S",
       "category": "freestyle",
@@ -14796,9 +14967,9 @@
       },
       "derived": {
         "estimate": true,
-        "maxTotalThrustN": 34.139,
-        "maxThrustPerMotorN": 8.5347,
-        "thrustToWeight": 12,
+        "maxTotalThrustN": 43.98842,
+        "maxThrustPerMotorN": 10.997105,
+        "thrustToWeight": 15.467484,
         "hoverThrottleNormalizedRotorSpeed": 0.28868,
         "inertiaKgM2": {
           "ixx": 0.00044043,
@@ -14840,9 +15011,23 @@
           "electricalEfficiency": 0.8,
           "hoverOmegaRadS": 859.02,
           "hoverElectricalPowerW": 121.51,
-          "maintainedHoverMin": 5.492,
+          "maintainedHoverMin": 5.415,
           "fixedThrottleTestMin": 7.26,
           "calibrationMethod": "altitude-maintaining hover"
+        },
+        "referenceVoltageThrust": {
+          "provenance": "derived",
+          "referenceVoltageV": 22.2,
+          "thrustToWeight": 12,
+          "maxTotalThrustN": 34.139,
+          "maxThrustPerMotorN": 8.5347,
+          "note": "Previous catalog estimate at propulsion.referenceVoltageV. The ratio was the engineering assumption or representative class value originally used to derive kT; it is not a manufacturer-published value."
+        },
+        "thrustToWeightDefinition": {
+          "provenance": "derived",
+          "criterion": "P-THR-02",
+          "fullChargeVoltageV": 25.2,
+          "note": "Static full-charge open-circuit value without voltage sag or axial-inflow losses. See assumptions.thrust."
         }
       },
       "sources": [
@@ -15103,9 +15288,9 @@
           "height": 0.03
         },
         "prop_diameter_in": 5,
-        "max_thrust_N": 34.138,
-        "thrust_to_weight": 12,
-        "thrustMethod": "Maximum total thrust = assumed thrust-to-weight × mass × g = 12 × 0.29 kg × g.",
+        "max_thrust_N": 43.98842,
+        "thrust_to_weight": 15.467484,
+        "thrustMethod": "Derived P-THR-02: 4 × kT × (maxOmegaRadS × 25.2 V / 22.2 V)² = 43.9884 N; divide by mass × 9.80665. Full-charge open-circuit voltage, without voltage sag.",
         "drag": {
           "effectiveCd": 0.95435,
           "effectiveCdA_m2": 0.01473,
@@ -15160,6 +15345,7 @@
       "active": true,
       "status": "active",
       "djiEquivalent": null,
+      "publishedThrustToWeight": null,
       "id": "emax-hawk-apex",
       "name": "EMAX Hawk Apex 6S",
       "category": "race",
@@ -15807,9 +15993,9 @@
       },
       "derived": {
         "estimate": true,
-        "maxTotalThrustN": 18.382,
-        "maxThrustPerMotorN": 4.5955,
-        "thrustToWeight": 4.5,
+        "maxTotalThrustN": 23.685515,
+        "maxThrustPerMotorN": 5.9213786,
+        "thrustToWeight": 5.800313,
         "hoverThrottleNormalizedRotorSpeed": 0.4714,
         "inertiaKgM2": {
           "ixx": 0.00028875,
@@ -15850,9 +16036,23 @@
           "electricalEfficiency": 0.8,
           "hoverOmegaRadS": 2323.3,
           "hoverElectricalPowerW": 193.39,
-          "maintainedHoverMin": 6.748,
+          "maintainedHoverMin": 6.707,
           "fixedThrottleTestMin": 9.022,
           "calibrationMethod": "altitude-maintaining hover"
+        },
+        "referenceVoltageThrust": {
+          "provenance": "derived",
+          "referenceVoltageV": 22.2,
+          "thrustToWeight": 4.5,
+          "maxTotalThrustN": 18.382,
+          "maxThrustPerMotorN": 4.5955,
+          "note": "Previous catalog estimate at propulsion.referenceVoltageV. The ratio was the engineering assumption or representative class value originally used to derive kT; it is not a manufacturer-published value."
+        },
+        "thrustToWeightDefinition": {
+          "provenance": "derived",
+          "criterion": "P-THR-02",
+          "fullChargeVoltageV": 25.2,
+          "note": "Static full-charge open-circuit value without voltage sag or axial-inflow losses. See assumptions.thrust."
         }
       },
       "sources": [
@@ -16115,9 +16315,9 @@
           "height": 0.0355
         },
         "prop_diameter_in": 3.543,
-        "max_thrust_N": 18.382,
-        "thrust_to_weight": 4.5,
-        "thrustMethod": "Maximum total thrust = assumed thrust-to-weight × mass × g = 4.5 × 0.4164 kg × g.",
+        "max_thrust_N": 23.685515,
+        "thrust_to_weight": 5.800313,
+        "thrustMethod": "Derived P-THR-02: 4 × kT × (maxOmegaRadS × 25.2 V / 22.2 V)² = 23.6855 N; divide by mass × 9.80665. Full-charge open-circuit voltage, without voltage sag.",
         "drag": {
           "effectiveCd": 2.0877,
           "effectiveCdA_m2": 0.014734,
@@ -16172,6 +16372,7 @@
       "active": true,
       "status": "active",
       "djiEquivalent": "dji-avata-2",
+      "publishedThrustToWeight": null,
       "id": "geprc-cinelog35-v2",
       "name": "GEPRC CineLog35 V2 Analog 6S",
       "category": "cinewhoop",
@@ -16818,9 +17019,9 @@
       },
       "derived": {
         "estimate": true,
-        "maxTotalThrustN": 16.74,
-        "maxThrustPerMotorN": 4.1849,
-        "thrustToWeight": 4,
+        "maxTotalThrustN": 21.569911,
+        "maxThrustPerMotorN": 5.3924777,
+        "thrustToWeight": 5.1559277,
         "hoverThrottleNormalizedRotorSpeed": 0.5,
         "inertiaKgM2": {
           "ixx": 0.00032224,
@@ -16861,9 +17062,23 @@
           "electricalEfficiency": 0.8,
           "hoverOmegaRadS": 2231.8,
           "hoverElectricalPowerW": 119.88,
-          "maintainedHoverMin": 10.997,
+          "maintainedHoverMin": 10.774,
           "fixedThrottleTestMin": 14.478,
           "calibrationMethod": "altitude-maintaining hover"
+        },
+        "referenceVoltageThrust": {
+          "provenance": "derived",
+          "referenceVoltageV": 22.2,
+          "thrustToWeight": 4,
+          "maxTotalThrustN": 16.74,
+          "maxThrustPerMotorN": 4.1849,
+          "note": "Previous catalog estimate at propulsion.referenceVoltageV. The ratio was the engineering assumption or representative class value originally used to derive kT; it is not a manufacturer-published value."
+        },
+        "thrustToWeightDefinition": {
+          "provenance": "derived",
+          "criterion": "P-THR-02",
+          "fullChargeVoltageV": 25.2,
+          "note": "Static full-charge open-circuit value without voltage sag or axial-inflow losses. See assumptions.thrust."
         }
       },
       "sources": [
@@ -17125,9 +17340,9 @@
           "height": 0.037
         },
         "prop_diameter_in": 3.543,
-        "max_thrust_N": 16.74,
-        "thrust_to_weight": 4,
-        "thrustMethod": "Maximum total thrust = assumed thrust-to-weight × mass × g = 4 × 0.4266 kg × g.",
+        "max_thrust_N": 21.569911,
+        "thrust_to_weight": 5.1559277,
+        "thrustMethod": "Derived P-THR-02: 4 × kT × (maxOmegaRadS × 25.2 V / 22.2 V)² = 21.5699 N; divide by mass × 9.80665. Full-charge open-circuit voltage, without voltage sag.",
         "drag": {
           "effectiveCd": 2.4699,
           "effectiveCdA_m2": 0.018935,
@@ -17182,6 +17397,7 @@
       "active": true,
       "status": "active",
       "djiEquivalent": "dji-avata-2",
+      "publishedThrustToWeight": null,
       "id": "betafpv-pavo35",
       "name": "BETAFPV Pavo35 (DJI O3)",
       "category": "cinewhoop",
@@ -17828,9 +18044,9 @@
       },
       "derived": {
         "estimate": true,
-        "maxTotalThrustN": 0.91233,
-        "maxThrustPerMotorN": 0.22808,
-        "thrustToWeight": 4,
+        "maxTotalThrustN": 1.1955256,
+        "maxThrustPerMotorN": 0.29888139,
+        "thrustToWeight": 5.2434272,
         "hoverThrottleNormalizedRotorSpeed": 0.5,
         "inertiaKgM2": {
           "ixx": 0.0000034928,
@@ -17871,9 +18087,23 @@
           "electricalEfficiency": 0.8,
           "hoverOmegaRadS": 3661,
           "hoverElectricalPowerW": 16.337,
-          "maintainedHoverMin": 3.495,
+          "maintainedHoverMin": 3.494,
           "fixedThrottleTestMin": 4.883,
           "calibrationMethod": "altitude-maintaining hover"
+        },
+        "referenceVoltageThrust": {
+          "provenance": "derived",
+          "referenceVoltageV": 3.8,
+          "thrustToWeight": 4,
+          "maxTotalThrustN": 0.91233,
+          "maxThrustPerMotorN": 0.22808,
+          "note": "Previous catalog estimate at propulsion.referenceVoltageV. The ratio was the engineering assumption or representative class value originally used to derive kT; it is not a manufacturer-published value."
+        },
+        "thrustToWeightDefinition": {
+          "provenance": "derived",
+          "criterion": "P-THR-02",
+          "fullChargeVoltageV": 4.35,
+          "note": "Static full-charge open-circuit value without voltage sag or axial-inflow losses. See assumptions.thrust."
         }
       },
       "sources": [
@@ -18136,9 +18366,9 @@
           "height": 0.02
         },
         "prop_diameter_in": 1.22,
-        "max_thrust_N": 0.91232,
-        "thrust_to_weight": 4,
-        "thrustMethod": "Maximum total thrust = assumed thrust-to-weight × mass × g = 4 × 0.02325 kg × g.",
+        "max_thrust_N": 1.1955256,
+        "thrust_to_weight": 5.2434272,
+        "thrustMethod": "Derived P-THR-02: 4 × kT × (maxOmegaRadS × 4.35 V / 3.8 V)² = 1.19553 N; divide by mass × 9.80665. Full-charge open-circuit voltage, without voltage sag.",
         "drag": {
           "effectiveCd": 1.9385,
           "effectiveCdA_m2": 0.0028666,
@@ -18193,6 +18423,23 @@
       "active": true,
       "status": "active",
       "djiEquivalent": "dji-neo",
+      "publishedThrustToWeight": {
+        "value": 5.26,
+        "provenance": "manufacturer",
+        "source": "https://betafpv.com/products/air65-brushless-whoop-quadcopter",
+        "variant": "Air65 Freestyle Version, 0702SE II 23000KV",
+        "note": "BETAFPV published ratio for the Freestyle version. Verified against the saved manufacturer product page.",
+        "otherVariants": [
+          {
+            "value": 5.82,
+            "variant": "Air65 Racing Version, 0702SE II 27000KV"
+          },
+          {
+            "value": 6.4,
+            "variant": "Air65 Champion, 0702 II 30000KV"
+          }
+        ]
+      },
       "id": "betafpv-air65",
       "name": "BETAFPV Air65 Freestyle",
       "category": "whoop",
@@ -18844,9 +19091,9 @@
       },
       "derived": {
         "estimate": true,
-        "maxTotalThrustN": 1.6141,
-        "maxThrustPerMotorN": 0.40353,
-        "thrustToWeight": 3.8,
+        "maxTotalThrustN": 2.0798982,
+        "maxThrustPerMotorN": 0.51997455,
+        "thrustToWeight": 4.8981661,
         "hoverThrottleNormalizedRotorSpeed": 0.51299,
         "inertiaKgM2": {
           "ixx": 0.0000099374,
@@ -18887,9 +19134,23 @@
           "electricalEfficiency": 0.8,
           "hoverOmegaRadS": 3498.3,
           "hoverElectricalPowerW": 16.352,
-          "maintainedHoverMin": 6.498,
+          "maintainedHoverMin": 6.497,
           "fixedThrottleTestMin": 8.738,
           "calibrationMethod": "altitude-maintaining hover"
+        },
+        "referenceVoltageThrust": {
+          "provenance": "derived",
+          "referenceVoltageV": 3.7,
+          "thrustToWeight": 3.8,
+          "maxTotalThrustN": 1.6141,
+          "maxThrustPerMotorN": 0.40353,
+          "note": "Previous catalog estimate at propulsion.referenceVoltageV. The ratio was the engineering assumption or representative class value originally used to derive kT; it is not a manufacturer-published value."
+        },
+        "thrustToWeightDefinition": {
+          "provenance": "derived",
+          "criterion": "P-THR-02",
+          "fullChargeVoltageV": 4.2,
+          "note": "Static full-charge open-circuit value without voltage sag or axial-inflow losses. See assumptions.thrust."
         }
       },
       "sources": [
@@ -19151,9 +19412,9 @@
           "height": 0.0202
         },
         "prop_diameter_in": 1.772,
-        "max_thrust_N": 1.6142,
-        "thrust_to_weight": 3.8,
-        "thrustMethod": "Maximum total thrust = assumed thrust-to-weight × mass × g = 3.8 × 0.0433 kg × g.",
+        "max_thrust_N": 2.0798982,
+        "thrust_to_weight": 4.8981661,
+        "thrustMethod": "Derived P-THR-02: 4 × kT × (maxOmegaRadS × 4.2 V / 3.7 V)² = 2.0799 N; divide by mass × 9.80665. Full-charge open-circuit voltage, without voltage sag.",
         "drag": {
           "effectiveCd": 1.6225,
           "effectiveCdA_m2": 0.0037074,
@@ -19208,6 +19469,7 @@
       "active": true,
       "status": "active",
       "djiEquivalent": "dji-neo",
+      "publishedThrustToWeight": null,
       "id": "betafpv-meteor75-pro",
       "name": "BETAFPV Meteor75 Pro",
       "category": "whoop",
@@ -19855,9 +20117,9 @@
       },
       "derived": {
         "estimate": true,
-        "maxTotalThrustN": 53.323,
-        "maxThrustPerMotorN": 13.331,
-        "thrustToWeight": 4.5,
+        "maxTotalThrustN": 68.704132,
+        "maxThrustPerMotorN": 17.176033,
+        "thrustToWeight": 5.8000429,
         "hoverThrottleNormalizedRotorSpeed": 0.4714,
         "inertiaKgM2": {
           "ixx": 0.0046713,
@@ -19893,14 +20155,27 @@
           "basis": "published flight",
           "source": "https://oscarliang.com/geprc-moz7-v2/",
           "note": "Approximately 25 min claimed flight time; review lists 6S 3300 mAh LiPo as recommended, matching the catalog battery. Used as hover proxy.",
-          "previousKQ": 3.492e-8,
-          "kQ": 1.5295e-8,
+          "previousKQ": 1.5295e-8,
+          "kQ": 1.4774e-8,
           "electricalEfficiency": 0.8,
           "hoverOmegaRadS": 1271.3,
-          "hoverElectricalPowerW": 160.12,
-          "maintainedHoverMin": 25,
-          "fixedThrottleTestMin": 32.656,
+          "hoverElectricalPowerW": 154.77,
+          "maintainedHoverMin": 24.996,
           "calibrationMethod": "altitude-maintaining hover"
+        },
+        "referenceVoltageThrust": {
+          "provenance": "derived",
+          "referenceVoltageV": 22.2,
+          "thrustToWeight": 4.5,
+          "maxTotalThrustN": 53.323,
+          "maxThrustPerMotorN": 13.331,
+          "note": "Previous catalog estimate at propulsion.referenceVoltageV. The ratio was the engineering assumption or representative class value originally used to derive kT; it is not a manufacturer-published value."
+        },
+        "thrustToWeightDefinition": {
+          "provenance": "derived",
+          "criterion": "P-THR-02",
+          "fullChargeVoltageV": 25.2,
+          "note": "Static full-charge open-circuit value without voltage sag or axial-inflow losses. See assumptions.thrust."
         }
       },
       "sources": [
@@ -20163,9 +20438,9 @@
           "height": 0.084
         },
         "prop_diameter_in": 7.5,
-        "max_thrust_N": 53.32,
-        "thrust_to_weight": 4.5,
-        "thrustMethod": "Maximum total thrust = assumed thrust-to-weight × mass × g = 4.5 × 1.2079 kg × g.",
+        "max_thrust_N": 68.704132,
+        "thrust_to_weight": 5.8000429,
+        "thrustMethod": "Derived P-THR-02: 4 × kT × (maxOmegaRadS × 25.2 V / 22.2 V)² = 68.7041 N; divide by mass × 9.80665. Full-charge open-circuit voltage, without voltage sag.",
         "drag": {
           "effectiveCd": 0.65623,
           "effectiveCdA_m2": 0.02593,
@@ -20220,6 +20495,7 @@
       "active": true,
       "status": "active",
       "djiEquivalent": null,
+      "publishedThrustToWeight": null,
       "id": "geprc-moz7-v2",
       "name": "GEPRC MOZ7 V2 HD",
       "category": "long-range",
@@ -20305,7 +20581,7 @@
         "propulsion": {
           "motorKv": 1450,
           "kT": 0.000001833,
-          "kQ": 1.5295e-8,
+          "kQ": 1.4774e-8,
           "maxOmegaRadS": 2696.7,
           "referenceVoltageV": 22.2,
           "motorTimeConstantUpS": 0.045,
@@ -20474,7 +20750,7 @@
           "propulsion.kQ": {
             "provenance": "derived",
             "source": "https://oscarliang.com/geprc-moz7-v2/",
-            "note": "Derived from published flight target of 25 min. Solved for altitude-maintaining hover at constant omega=sqrt(m*g/4/kT), integrating battery coulomb counting with voltage sag to usable capacity. See catalog.derived.hoverCalibration and assumptions.hoverCalibration."
+            "note": "Derived from published flight target of 25 min. Full-simulator altitude-maintaining hover, from full charge until usable battery capacity is consumed, in calm ISA air with default battery-temperature effects. See catalog.derived.hoverCalibration and assumptions.hoverCalibration."
           },
           "propulsion.motorTimeConstantUpS": {
             "provenance": "estimate",
@@ -20864,9 +21140,9 @@
       },
       "derived": {
         "estimate": true,
-        "maxTotalThrustN": 59.04,
-        "maxThrustPerMotorN": 14.76,
-        "thrustToWeight": 8.6,
+        "maxTotalThrustN": 76.075198,
+        "maxThrustPerMotorN": 19.0188,
+        "thrustToWeight": 11.082159,
         "hoverThrottleNormalizedRotorSpeed": 0.341,
         "inertiaKgM2": {
           "ixx": 0.002038,
@@ -20908,9 +21184,23 @@
           "electricalEfficiency": 0.8,
           "hoverOmegaRadS": 1237,
           "hoverElectricalPowerW": 236.99,
-          "maintainedHoverMin": 5.998,
+          "maintainedHoverMin": 5.897,
           "fixedThrottleTestMin": 7.614,
           "calibrationMethod": "altitude-maintaining hover"
+        },
+        "referenceVoltageThrust": {
+          "provenance": "derived",
+          "referenceVoltageV": 22.2,
+          "thrustToWeight": 8.6,
+          "maxTotalThrustN": 59.04,
+          "maxThrustPerMotorN": 14.76,
+          "note": "Previous catalog estimate at propulsion.referenceVoltageV. The ratio was the engineering assumption or representative class value originally used to derive kT; it is not a manufacturer-published value."
+        },
+        "thrustToWeightDefinition": {
+          "provenance": "derived",
+          "criterion": "P-THR-02",
+          "fullChargeVoltageV": 25.2,
+          "note": "Static full-charge open-circuit value without voltage sag or axial-inflow losses. See assumptions.thrust."
         }
       },
       "sources": [
@@ -21185,9 +21475,9 @@
           "height": 0.1
         },
         "prop_diameter_in": 5,
-        "max_thrust_N": 59.04,
-        "thrust_to_weight": 8.6,
-        "thrustMethod": "Maximum total thrust = assumed thrust-to-weight × mass × g = 8.6 × 0.7 kg × g.",
+        "max_thrust_N": 76.075198,
+        "thrust_to_weight": 11.082159,
+        "thrustMethod": "Derived P-THR-02: 4 × kT × (maxOmegaRadS × 25.2 V / 22.2 V)² = 76.0752 N; divide by mass × 9.80665. Full-charge open-circuit voltage, without voltage sag.",
         "drag": {
           "effectiveCd": 2.4912,
           "effectiveCdA_m2": 0.044141,
@@ -21452,6 +21742,7 @@
       "active": true,
       "status": "active",
       "djiEquivalent": "dji-fpv",
+      "publishedThrustToWeight": null,
       "id": "generic-5-freestyle",
       "name": "5-inch Freestyle",
       "category": "freestyle",
@@ -22167,9 +22458,9 @@
       },
       "derived": {
         "estimate": true,
-        "maxTotalThrustN": 47.07,
-        "maxThrustPerMotorN": 11.768,
-        "thrustToWeight": 10,
+        "maxTotalThrustN": 60.664657,
+        "maxThrustPerMotorN": 15.166164,
+        "thrustToWeight": 12.887653,
         "hoverThrottleNormalizedRotorSpeed": 0.31623,
         "inertiaKgM2": {
           "ixx": 0.0011426,
@@ -22211,9 +22502,23 @@
           "electricalEfficiency": 0.8,
           "hoverOmegaRadS": 1264.7,
           "hoverElectricalPowerW": 219.25,
-          "maintainedHoverMin": 5.498,
+          "maintainedHoverMin": 5.407,
           "fixedThrottleTestMin": 6.985,
           "calibrationMethod": "altitude-maintaining hover"
+        },
+        "referenceVoltageThrust": {
+          "provenance": "derived",
+          "referenceVoltageV": 22.2,
+          "thrustToWeight": 10,
+          "maxTotalThrustN": 47.07,
+          "maxThrustPerMotorN": 11.768,
+          "note": "Previous catalog estimate at propulsion.referenceVoltageV. The ratio was the engineering assumption or representative class value originally used to derive kT; it is not a manufacturer-published value."
+        },
+        "thrustToWeightDefinition": {
+          "provenance": "derived",
+          "criterion": "P-THR-02",
+          "fullChargeVoltageV": 25.2,
+          "note": "Static full-charge open-circuit value without voltage sag or axial-inflow losses. See assumptions.thrust."
         }
       },
       "sources": [
@@ -22487,9 +22792,9 @@
           "height": 0.075
         },
         "prop_diameter_in": 5,
-        "max_thrust_N": 47.08,
-        "thrust_to_weight": 10,
-        "thrustMethod": "Maximum total thrust = assumed thrust-to-weight × mass × g = 10 × 0.48 kg × g.",
+        "max_thrust_N": 60.664657,
+        "thrust_to_weight": 12.887653,
+        "thrustMethod": "Derived P-THR-02: 4 × kT × (maxOmegaRadS × 25.2 V / 22.2 V)² = 60.6647 N; divide by mass × 9.80665. Full-charge open-circuit voltage, without voltage sag.",
         "drag": {
           "effectiveCd": 1.5752,
           "effectiveCdA_m2": 0.024314,
@@ -22753,6 +23058,7 @@
       "active": true,
       "status": "active",
       "djiEquivalent": null,
+      "publishedThrustToWeight": null,
       "id": "generic-5-race",
       "name": "5-inch Race",
       "category": "race",
@@ -23467,9 +23773,9 @@
       },
       "derived": {
         "estimate": true,
-        "maxTotalThrustN": 12.62,
-        "maxThrustPerMotorN": 3.155,
-        "thrustToWeight": 4.5,
+        "maxTotalThrustN": 16.269332,
+        "maxThrustPerMotorN": 4.067333,
+        "thrustToWeight": 5.8007349,
         "hoverThrottleNormalizedRotorSpeed": 0.4714,
         "inertiaKgM2": {
           "ixx": 0.0003319,
@@ -23509,9 +23815,23 @@
           "electricalEfficiency": 0.8,
           "hoverOmegaRadS": 2250.4,
           "hoverElectricalPowerW": 84.602,
-          "maintainedHoverMin": 7.243,
+          "maintainedHoverMin": 7.136,
           "fixedThrottleTestMin": 9.116,
           "calibrationMethod": "altitude-maintaining hover"
+        },
+        "referenceVoltageThrust": {
+          "provenance": "derived",
+          "referenceVoltageV": 14.8,
+          "thrustToWeight": 4.5,
+          "maxTotalThrustN": 12.62,
+          "maxThrustPerMotorN": 3.155,
+          "note": "Previous catalog estimate at propulsion.referenceVoltageV. The ratio was the engineering assumption or representative class value originally used to derive kT; it is not a manufacturer-published value."
+        },
+        "thrustToWeightDefinition": {
+          "provenance": "derived",
+          "criterion": "P-THR-02",
+          "fullChargeVoltageV": 16.8,
+          "note": "Static full-charge open-circuit value without voltage sag or axial-inflow losses. See assumptions.thrust."
         }
       },
       "sources": [
@@ -23783,9 +24103,9 @@
           "height": 0.085
         },
         "prop_diameter_in": 3,
-        "max_thrust_N": 12.626,
-        "thrust_to_weight": 4.5,
-        "thrustMethod": "Maximum total thrust = assumed thrust-to-weight × mass × g = 4.5 × 0.286 kg × g.",
+        "max_thrust_N": 16.269332,
+        "thrust_to_weight": 5.8007349,
+        "thrustMethod": "Derived P-THR-02: 4 × kT × (maxOmegaRadS × 16.8 V / 14.8 V)² = 16.2693 N; divide by mass × 9.80665. Full-charge open-circuit voltage, without voltage sag.",
         "drag": {
           "effectiveCd": 1.7855,
           "effectiveCdA_m2": 0.0096091,
@@ -24050,6 +24370,7 @@
       "active": true,
       "status": "active",
       "djiEquivalent": "dji-avata-2",
+      "publishedThrustToWeight": null,
       "id": "generic-3-cinewhoop",
       "name": "3-inch Cinewhoop",
       "category": "cinewhoop",
@@ -24764,9 +25085,9 @@
       },
       "derived": {
         "estimate": true,
-        "maxTotalThrustN": 2.103,
-        "maxThrustPerMotorN": 0.52575,
-        "thrustToWeight": 6.4,
+        "maxTotalThrustN": 2.9054461,
+        "maxThrustPerMotorN": 0.72636153,
+        "thrustToWeight": 8.8439717,
         "hoverThrottleNormalizedRotorSpeed": 0.39528,
         "inertiaKgM2": {
           "ixx": 0.00001192,
@@ -24806,9 +25127,23 @@
           "electricalEfficiency": 0.8,
           "hoverOmegaRadS": 2818.8,
           "hoverElectricalPowerW": 10.937,
-          "maintainedHoverMin": 5.747,
+          "maintainedHoverMin": 5.745,
           "fixedThrottleTestMin": 8.47,
           "calibrationMethod": "altitude-maintaining hover"
+        },
+        "referenceVoltageThrust": {
+          "provenance": "derived",
+          "referenceVoltageV": 3.7,
+          "thrustToWeight": 6.4,
+          "maxTotalThrustN": 2.103,
+          "maxThrustPerMotorN": 0.52575,
+          "note": "Previous catalog estimate at propulsion.referenceVoltageV. The ratio was the engineering assumption or representative class value originally used to derive kT; it is not a manufacturer-published value."
+        },
+        "thrustToWeightDefinition": {
+          "provenance": "derived",
+          "criterion": "P-THR-02",
+          "fullChargeVoltageV": 4.35,
+          "note": "Static full-charge open-circuit value without voltage sag or axial-inflow losses. See assumptions.thrust."
         }
       },
       "sources": [
@@ -25077,9 +25412,9 @@
           "height": 0.04
         },
         "prop_diameter_in": 1.575,
-        "max_thrust_N": 2.102,
-        "thrust_to_weight": 6.4,
-        "thrustMethod": "Maximum total thrust = assumed thrust-to-weight × mass × g = 6.4 × 0.0335 kg × g.",
+        "max_thrust_N": 2.9054461,
+        "thrust_to_weight": 8.8439717,
+        "thrustMethod": "Derived P-THR-02: 4 × kT × (maxOmegaRadS × 4.35 V / 3.7 V)² = 2.90545 N; divide by mass × 9.80665. Full-charge open-circuit voltage, without voltage sag.",
         "drag": {
           "effectiveCd": 1.2113,
           "effectiveCdA_m2": 0.0023847,
@@ -25409,6 +25744,7 @@
       "active": true,
       "status": "active",
       "djiEquivalent": "dji-neo",
+      "publishedThrustToWeight": null,
       "id": "generic-tiny-whoop",
       "name": "Tiny Whoop (65–75 mm)",
       "category": "whoop",
@@ -26121,9 +26457,9 @@
       },
       "derived": {
         "estimate": true,
-        "maxTotalThrustN": 74.43,
-        "maxThrustPerMotorN": 18.608,
-        "thrustToWeight": 6,
+        "maxTotalThrustN": 101.28732,
+        "maxThrustPerMotorN": 25.32183,
+        "thrustToWeight": 8.1647684,
         "hoverThrottleNormalizedRotorSpeed": 0.40825,
         "inertiaKgM2": {
           "ixx": 0.0065261,
@@ -26163,9 +26499,23 @@
           "electricalEfficiency": 0.8,
           "hoverOmegaRadS": 960.48,
           "hoverElectricalPowerW": 245.63,
-          "maintainedHoverMin": 17.492,
+          "maintainedHoverMin": 16.999,
           "fixedThrottleTestMin": 22.106,
           "calibrationMethod": "altitude-maintaining hover"
+        },
+        "referenceVoltageThrust": {
+          "provenance": "derived",
+          "referenceVoltageV": 21.6,
+          "thrustToWeight": 6,
+          "maxTotalThrustN": 74.43,
+          "maxThrustPerMotorN": 18.608,
+          "note": "Previous catalog estimate at propulsion.referenceVoltageV. The ratio was the engineering assumption or representative class value originally used to derive kT; it is not a manufacturer-published value."
+        },
+        "thrustToWeightDefinition": {
+          "provenance": "derived",
+          "criterion": "P-THR-02",
+          "fullChargeVoltageV": 25.2,
+          "note": "Static full-charge open-circuit value without voltage sag or axial-inflow losses. See assumptions.thrust."
         }
       },
       "sources": [
@@ -26437,9 +26787,9 @@
           "height": 0.13
         },
         "prop_diameter_in": 7,
-        "max_thrust_N": 74.415,
-        "thrust_to_weight": 6,
-        "thrustMethod": "Maximum total thrust = assumed thrust-to-weight × mass × g = 6 × 1.265 kg × g.",
+        "max_thrust_N": 101.28732,
+        "thrust_to_weight": 8.1647684,
+        "thrustMethod": "Derived P-THR-02: 4 × kT × (maxOmegaRadS × 25.2 V / 21.6 V)² = 101.287 N; divide by mass × 9.80665. Full-charge open-circuit voltage, without voltage sag.",
         "drag": {
           "effectiveCd": 0.68871,
           "effectiveCdA_m2": 0.021694,
@@ -26689,6 +27039,7 @@
       "active": true,
       "status": "active",
       "djiEquivalent": null,
+      "publishedThrustToWeight": null,
       "id": "generic-7-long-range",
       "name": "7-inch Long Range",
       "category": "long-range",
@@ -27621,6 +27972,14 @@
     {
       "scope": "dji-mini-3",
       "change": "QA F20: verified 6 in 6030F propeller and -90° to 60° camera tilt; corrected motor diagonal from estimated 231.63 mm to official 247 mm and updated dependent inertia, drag reference area and rendering positions. Retained estimated 2335 KV."
+    },
+    {
+      "scope": "dji-avata-2, dji-fpv, dji-mini-3, dji-air-3, dji-air-3s, dji-mavic-3, dji-mavic-3-pro, dji-mavic-4-pro, iflight-nazgul-evoque-f5-v3, geprc-moz7-v2",
+      "change": "Recalibrated derived kQ for 10 aircraft to altitude-maintaining hover in the full simulator, including battery-temperature effects. Nazgul targets 12.5 min; DJI Avata 2 targets DJI's published 21 min Max Hovering Time. The other 13 aircraft were already within 3% of target. Recalculated full-throttle drag for Nazgul."
+    },
+    {
+      "scope": "all 23 aircraft",
+      "change": "QA F4-10: recomputed derived thrust-to-weight and maximum thrust using the P-THR-02 full-charge definition. Retained previous reference-voltage estimates separately and added a separate sourced field for manufacturer-published thrust-to-weight."
     }
   ],
   "djiEquivalent": {
