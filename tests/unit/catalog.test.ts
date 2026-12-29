@@ -17,7 +17,7 @@ describe("aircraft catalog", () => {
     expect(ids).toEqual([
       "dji-avata-2",
       "dji-fpv",
-      "dji-mini-fpv",
+      "dji-mini-3",
       "freestyle-5in",
       "cinewhoop-3in",
       "tinywhoop-65mm",
@@ -29,6 +29,12 @@ describe("aircraft catalog", () => {
       expect(craft.flightModelId).toBe("placeholder-quad");
       expect(craft.modelAsset).toBeUndefined();
     }
+    const mini = catalog.aircraft.find((craft) => craft.id === "dji-mini-3");
+    expect(mini?.massKg).toBe(0.248);
+    expect(mini?.camera.fovHorizontalDeg).toBe(82.1);
+    expect(mini?.maxSpeedMs).toEqual({ ascent: 5, descent: 3.5, horizontal: 16 });
+    expect(mini?.dimensionsMm?.unfoldedWithPropellersLwh).toEqual([251, 362, 72]);
+    expect(mini?.specSource).toBe("https://www.dji.com/mini-3/specs");
   });
 
   it("accepts an optional glTF model asset path", () => {

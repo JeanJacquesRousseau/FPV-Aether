@@ -48,6 +48,16 @@ interface AircraftDefinition {
     uptiltDeg: number;         // 0 .. 60
     fovHorizontalDeg: number;  // 40 .. 180
   };
+  specSource?: string;
+  dimensionsMm?: {
+    foldedLwh: [number, number, number];
+    unfoldedWithPropellersLwh: [number, number, number];
+  };
+  maxSpeedMs?: {
+    ascent: number;
+    descent: number;
+    horizontal: number;
+  };
   flightModelId: string;
   /** Optional glTF or GLB path/URL. Missing or unloadable assets use a primitive mesh. */
   modelAsset?: string;
@@ -96,4 +106,5 @@ The selection screen may replace the current `<select id="aircraft-selector">`, 
 2. Set `flightModelId` to a registered model.
 3. Optionally set `modelAsset` to a `.glb` or `.gltf` under `public/`.
 4. Mark unmeasured numbers with `"placeholder": true` and say so in `notes`.
-5. Run `npm test`.
+5. When an entry uses published manufacturer figures, cite the source in `specSource` and `notes`. DJI Mini 3 mass, dimensions, max speeds, and camera FOV come from https://www.dji.com/mini-3/specs. Remaining Mini 3 flight-model numbers stay placeholders.
+6. Run `npm test`.

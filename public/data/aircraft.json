@@ -48,14 +48,14 @@
       "flightModelId": "placeholder-quad"
     },
     {
-      "id": "dji-mini-fpv",
-      "name": "DJI Mini (FPV-flown camera drone)",
+      "id": "dji-mini-3",
+      "name": "DJI Mini 3",
       "category": "camera",
       "placeholder": true,
-      "notes": "PLACEHOLDER. A camera drone flown as if it had an FPV feed. It is not an acro quad: lower thrust-to-weight and milder rates are intentional stand-ins.",
-      "massKg": 0.249,
-      "frameSizeMm": 213,
-      "armLengthM": 0.1,
+      "notes": "PLACEHOLDER flight model. Official mass, dimensions, max speeds, and camera FOV from https://www.dji.com/mini-3/specs. KV, thrust, drag, rates, arm length, and prop size are stand-ins until a measured model lands. Flown here as an FPV camera drone, not an acro quad.",
+      "massKg": 0.248,
+      "frameSizeMm": 362,
+      "armLengthM": 0.12,
       "propSizeIn": 4.4,
       "motorKv": 2400,
       "cellCount": 2,
@@ -67,7 +67,17 @@
         "pitch": { "rcRate": 0.55, "superRate": 0.45, "expo": 0.15 },
         "yaw": { "rcRate": 0.5, "superRate": 0.4, "expo": 0.15 }
       },
-      "camera": { "uptiltDeg": 0, "fovHorizontalDeg": 84 },
+      "camera": { "uptiltDeg": 0, "fovHorizontalDeg": 82.1 },
+      "specSource": "https://www.dji.com/mini-3/specs",
+      "dimensionsMm": {
+        "foldedLwh": [148, 90, 62],
+        "unfoldedWithPropellersLwh": [251, 362, 72]
+      },
+      "maxSpeedMs": {
+        "ascent": 5,
+        "descent": 3.5,
+        "horizontal": 16
+      },
       "flightModelId": "placeholder-quad"
     },
     {

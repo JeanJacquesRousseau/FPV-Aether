@@ -30,6 +30,21 @@ export const aircraftSchema = z.object({
     uptiltDeg: z.number().min(0).max(60),
     fovHorizontalDeg: z.number().min(40).max(180),
   }),
+  /** Official published figures when a real airframe is catalogued. */
+  specSource: z.string().min(1).optional(),
+  dimensionsMm: z
+    .object({
+      foldedLwh: z.tuple([z.number().positive(), z.number().positive(), z.number().positive()]),
+      unfoldedWithPropellersLwh: z.tuple([z.number().positive(), z.number().positive(), z.number().positive()]),
+    })
+    .optional(),
+  maxSpeedMs: z
+    .object({
+      ascent: z.number().positive(),
+      descent: z.number().positive(),
+      horizontal: z.number().positive(),
+    })
+    .optional(),
   flightModelId: z.string().min(1),
   /**
    * Optional glTF/GLB path or URL for the airframe mesh.
