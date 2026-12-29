@@ -1,0 +1,276 @@
+import * as THREE from "three";
+import type { AircraftDefinition } from "../data/aircraftCatalog";
+
+export interface DuctGeometrySpec {
+  segmentsByLod: [number, number, number];
+  tipClearanceM: number;
+  innerRadiusM: number;
+  wallThicknessM: number;
+  outerRadiusM: number;
+  outerSupportLengthM: number;
+  outerSupportWidthM: number;
+  adjacentGapM: number;
+  mergedShroud: boolean;
+}
+
+interface Point2 {
+  x: number;
+  z: number;
+}
+
+const WELD_M = 1e-5;
+
+export function ductGeometryOf(aircraft: AircraftDefinition): DuctGeometrySpec | null {
+  const geometry = aircraft.visual.ductGeometry;
+  if (!aircraft.visual.ducts || !geometry) return null;
+  return geometry;
+}
+
+export function ductSegmentsForLod(aircraft: AircraftDefinition, level: 0 | 1 | 2): number {
+  return ductGeometryOf(aircraft)?.segmentsByLod[level] ?? (level === 0 ? 20 : level === 1 ? 12 : 8);
+}
+
+export function needsMergedShroud(aircraft: AircraftDefinition): boolean {
+  const geometry = ductGeometryOf(aircraft);
+  if (!geometry) return false;
+  return geometry.mergedShroud || geometry.adjacentGapM <= 0;
+}
+
+/** Closed extruded ducts, or one shared shroud, for one LOD. */
+export function createDuctMeshes(
+  aircraft: AircraftDefinition,
+  level: 0 | 1 | 2,
+  yMin: number,
+  yMax: number,
+): Array<{ name: string; geometry: THREE.BufferGeometry }> {
+  const geometry = ductGeometryOf(aircraft);
+  if (!geometry) throw new Error(`${aircraft.id} has no duct geometry`);
+  const segments = geometry.segmentsByLod[level];
+  const motors = aircraft.visual.propellers.map((prop) => ({
+    x: prop.positionM[0],
+    z: prop.positionM[2],
+    node: prop.node,
+  }));
+  const holes = motors.map((motor) => regularPolygon(motor, geometry.innerRadiusM, segments));
+  const outers = motors.map((motor) => outerPolygon(motor, geometry, segments));
+  if (needsMergedShroud(aircraft)) {
+    return [{ name: "duct-shroud", geometry: extrudeWithHoles(unionPolygons(outers), holes, yMin, yMax) }];
+  }
+  return outers.map((outer, index) => ({
+    name: `${motors[index]!.node}-duct`,
+    geometry: extrudeWithHoles(outer, [holes[index]!], yMin, yMax),
+  }));
+}
+
+export function outerPolygon(
+  motor: Point2,
+  geometry: DuctGeometrySpec,
+  segments: number,
+): Point2[] {
+  const points: Point2[] = [];
+  for (let k = 0; k < segments; k++) {
+    const faceA = faceLine(motor, geometry, segments, k);
+    const faceB = faceLine(motor, geometry, segments, (k + 1) % segments);
+    points.push(intersectFaces(faceA, faceB));
+  }
+  return points;
+}
+
+export function regularPolygon(center: Point2, apothem: number, segments: number): Point2[] {
+  const vertexRadius = apothem / Math.cos(Math.PI / segments);
+  const points: Point2[] = [];
+  for (let k = 0; k < segments; k++) {
+    const angle = ((k + 0.5) * 2 * Math.PI) / segments;
+    points.push({
+      x: center.x + Math.cos(angle) * vertexRadius,
+      z: center.z + Math.sin(angle) * vertexRadius,
+    });
+  }
+  return points;
+}
+
+function faceLine(
+  motor: Point2,
+  geometry: DuctGeometrySpec,
+  segments: number,
+  face: number,
+): { nx: number; nz: number; d: number } {
+  const theta = (face * 2 * Math.PI) / segments;
+  const nx = Math.cos(theta);
+  const nz = Math.sin(theta);
+  const outwardX = Math.sign(motor.x);
+  const outwardZ = Math.sign(motor.z);
+  const alignWidth = Math.max(0, nx * outwardX);
+  const alignLength = Math.max(0, nz * outwardZ);
+  const apothem =
+    geometry.outerRadiusM +
+    (geometry.outerSupportWidthM - geometry.outerRadiusM) * alignWidth +
+    (geometry.outerSupportLengthM - geometry.outerRadiusM) * alignLength;
+  return { nx, nz, d: apothem + nx * motor.x + nz * motor.z };
+}
+
+function intersectFaces(
+  a: { nx: number; nz: number; d: number },
+  b: { nx: number; nz: number; d: number },
+): Point2 {
+  const det = a.nx * b.nz - a.nz * b.nx;
+  return {
+    x: (a.d * b.nz - b.d * a.nz) / det,
+    z: (a.nx * b.d - b.nx * a.d) / det,
+  };
+}
+
+function unionPolygons(polygons: Point2[][]): Point2[] {
+  const pieces: Array<{ a: Point2; b: Point2 }> = [];
+  for (let i = 0; i < polygons.length; i++) {
+    const poly = polygons[i]!;
+    for (let e = 0; e < poly.length; e++) {
+      const a = poly[e]!;
+      const b = poly[(e + 1) % poly.length]!;
+      const cuts = [0, 1];
+      for (let j = 0; j < polygons.length; j++) {
+        if (j === i) continue;
+        const other = polygons[j]!;
+        for (let f = 0; f < other.length; f++) {
+          const hit = segmentIntersection(a, b, other[f]!, other[(f + 1) % other.length]!);
+          if (hit) cuts.push(hit.t);
+        }
+      }
+      cuts.sort((left, right) => left - right);
+      for (let c = 0; c < cuts.length - 1; c++) {
+        const t0 = cuts[c]!;
+        const t1 = cuts[c + 1]!;
+        if (t1 - t0 < 1e-8) continue;
+        const mid = lerp(a, b, (t0 + t1) / 2);
+        const insideOther = polygons.some((candidate, index) => index !== i && pointInPolygon(mid, candidate));
+        if (!insideOther) pieces.push({ a: lerp(a, b, t0), b: lerp(a, b, t1) });
+      }
+    }
+  }
+  return chainLoop(pieces);
+}
+
+function chainLoop(pieces: Array<{ a: Point2; b: Point2 }>): Point2[] {
+  if (pieces.length === 0) throw new Error("duct union produced no boundary");
+  const unused = pieces.map((piece) => ({ ...piece }));
+  const loop = [unused[0]!.a, unused[0]!.b];
+  unused.splice(0, 1);
+  while (unused.length > 0) {
+    const tip = loop[loop.length - 1]!;
+    const index = unused.findIndex((piece) => samePoint(piece.a, tip) || samePoint(piece.b, tip));
+    if (index < 0) break;
+    const piece = unused.splice(index, 1)[0]!;
+    loop.push(samePoint(piece.a, tip) ? piece.b : piece.a);
+  }
+  if (loop.length > 1 && samePoint(loop[0]!, loop[loop.length - 1]!)) loop.pop();
+  return loop;
+}
+
+function extrudeWithHoles(outer: Point2[], holes: Point2[][], yMin: number, yMax: number): THREE.BufferGeometry {
+  const contour = outer.map((point) => new THREE.Vector2(point.x, point.z));
+  const holePaths = holes.map((hole) => hole.map((point) => new THREE.Vector2(point.x, point.z)));
+  const faces = THREE.ShapeUtils.triangulateShape(contour, holePaths);
+  const ring = [...outer, ...holes.flat()];
+  const positions: number[] = [];
+  const indices: number[] = [];
+  const pushVertex = (point: Point2, y: number) => {
+    positions.push(point.x, y, point.z);
+    return positions.length / 3 - 1;
+  };
+  const bottom = ring.map((point) => pushVertex(point, yMin));
+  const top = ring.map((point) => pushVertex(point, yMax));
+  for (const face of faces) {
+    indices.push(bottom[face[0]!]!, bottom[face[2]!]!, bottom[face[1]!]!);
+    indices.push(top[face[0]!]!, top[face[1]!]!, top[face[2]!]!);
+  }
+  const addWall = (loop: Point2[], offset: number) => {
+    for (let i = 0; i < loop.length; i++) {
+      const next = (i + 1) % loop.length;
+      const b0 = bottom[offset + i]!;
+      const b1 = bottom[offset + next]!;
+      const t0 = top[offset + i]!;
+      const t1 = top[offset + next]!;
+      indices.push(b0, b1, t1, b0, t1, t0);
+    }
+  };
+  addWall(outer, 0);
+  let offset = outer.length;
+  for (const hole of holes) {
+    addWall(hole, offset);
+    offset += hole.length;
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+function segmentIntersection(a: Point2, b: Point2, c: Point2, d: Point2): { t: number } | null {
+  const r = { x: b.x - a.x, z: b.z - a.z };
+  const s = { x: d.x - c.x, z: d.z - c.z };
+  const denom = r.x * s.z - r.z * s.x;
+  if (Math.abs(denom) < 1e-12) return null;
+  const q = { x: c.x - a.x, z: c.z - a.z };
+  const t = (q.x * s.z - q.z * s.x) / denom;
+  const u = (q.x * r.z - q.z * r.x) / denom;
+  if (t <= 1e-8 || t >= 1 - 1e-8 || u <= 1e-8 || u >= 1 - 1e-8) return null;
+  return { t };
+}
+
+function pointInPolygon(point: Point2, polygon: Point2[]): boolean {
+  let inside = false;
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+    const a = polygon[i]!;
+    const b = polygon[j]!;
+    const crosses = a.z > point.z !== b.z > point.z && point.x < ((b.x - a.x) * (point.z - a.z)) / (b.z - a.z) + a.x;
+    if (crosses) inside = !inside;
+  }
+  return inside;
+}
+
+function lerp(a: Point2, b: Point2, t: number): Point2 {
+  return { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t };
+}
+
+function samePoint(a: Point2, b: Point2): boolean {
+  return Math.hypot(a.x - b.x, a.z - b.z) <= WELD_M;
+}
+
+/** Distance from the origin along a ray to the outer shroud, or null if the ray misses. */
+export function rayOuterDistance(geometry: THREE.BufferGeometry, dirX: number, dirZ: number): number | null {
+  const position = geometry.getAttribute("position");
+  const index = geometry.getIndex();
+  if (!index) return null;
+  let best: number | null = null;
+  const a = new THREE.Vector3();
+  const b = new THREE.Vector3();
+  const c = new THREE.Vector3();
+  for (let i = 0; i < index.count; i += 3) {
+    a.fromBufferAttribute(position, index.getX(i));
+    b.fromBufferAttribute(position, index.getX(i + 1));
+    c.fromBufferAttribute(position, index.getX(i + 2));
+    const hit = rayTriangleXZ(dirX, dirZ, a, b, c);
+    if (hit !== null && hit > 1e-6 && (best === null || hit > best)) best = hit;
+  }
+  return best;
+}
+
+function rayTriangleXZ(dirX: number, dirZ: number, a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3): number | null {
+  const edges: Array<[THREE.Vector3, THREE.Vector3]> = [
+    [a, b],
+    [b, c],
+    [c, a],
+  ];
+  let best: number | null = null;
+  for (const [p, q] of edges) {
+    const ex = q.x - p.x;
+    const ez = q.z - p.z;
+    const denom = dirX * ez - dirZ * ex;
+    if (Math.abs(denom) < 1e-12) continue;
+    const t = (p.x * ez - p.z * ex) / denom;
+    const u = (p.x * dirZ - p.z * dirX) / denom;
+    if (t > 1e-6 && u >= -1e-6 && u <= 1 + 1e-6 && (best === null || t < best)) best = t;
+  }
+  return best;
+}

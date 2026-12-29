@@ -1,4 +1,5 @@
 import type { AircraftDefinition } from "../data/aircraftCatalog";
+import type { RenderBasis } from "./frames";
 import type { Environment } from "../environment/types";
 import type { Quat, Vec3 } from "./math";
 
@@ -36,6 +37,8 @@ export type GroundSample =
 export interface CollisionWorld {
   /** Highest ground or roof surface as NED Down; null if collision data is not loaded. */
   getGroundDown(north: number, east: number): number | null;
+  /** Ground down-coordinate at the given north/east position, meters. */
+  getGroundHeight(north: number, east: number): number;
   sampleGround?(north: number, east: number): GroundSample;
   queryCollision(
     origin: Vec3,
@@ -64,6 +67,8 @@ export interface SpawnPose {
 
 export interface FlightModel {
   readonly id: string;
+  /** World render↔ENU basis used when spawn yaw is converted into NED. */
+  setRenderBasis?(basis: RenderBasis): void;
   init(aircraft: AircraftDefinition, spawn: SpawnPose): void;
   /**
    * Advance one fixed step. Must be a pure function of current state, inputs, dt,

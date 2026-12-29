@@ -84,6 +84,15 @@ If open-data chunks fail to load, the test field is the fallback.
 
 Open-data credits stay visible during flight. When Google tiles are visible, the Google Maps logo and dynamic copyright strings are shown as image/text attributions. Full credits are on the Credits screen.
 
+## Coordinates
+
+- Physics state is NED. Each world declares `renderBasis`: geographic east, up, and north in that world's render frame.
+- Test field and geodata worlds use the canonical glTF basis: +X east, +Y up, -Z north. Heading 0 faces north.
+- Tiles worlds keep the `ReorientationPlugin` frame: +Y up, +X west, +Z north. `TILES_RENDER_BASIS` declares that frame, and `frames.ts` converts through the world's basis. `headingDeg` is converted by `tilesHeadingToYawRad`.
+- Google Photorealistic 3D Tiles stay a visual layer. The layer rotates the tiles group onto the geodata glTF basis so published NED still matches the open-data map.
+
+`getGroundDown` and `getGroundHeight` return NED Down. `queryCollision` is a raycast against loaded open-data geometry.
+
 ## Adding a location
 
 1. Append a version 2 entry to `public/data/locations.json`.

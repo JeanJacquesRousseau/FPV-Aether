@@ -65,7 +65,7 @@ Prefer the Settings fields on a deployed build. Vite inlines `VITE_` variables i
 
 ## Add an aircraft
 
-Append a validated entry to `public/data/aircraft.json`. Required fields are listed in `docs/contracts/aircraft.md`. Set optional `modelAsset` to a glTF/GLB path; otherwise the sim draws a primitive quad. Use a registered `flightModelId` (`placeholder-quad` today). Run `npm test`.
+Add the physics-schema entry to `data/drone-catalog.json`, then run `node scripts/build-aircraft-catalog.mjs`. Required fields are listed in `docs/contracts/aircraft.md`. Aircraft render procedurally from catalog geometry. A glTF/GLB path is allowed only with an approved commercial-safe `visual.license`. Use a registered `flightModelId` (`placeholder-quad` today; `aether-physics-v1` is reserved). Run `npm test`.
 
 ## Add a map
 
@@ -74,7 +74,9 @@ Append a version 2 location to `public/data/locations.json` as described in `doc
 ## Known limits
 
 - The quad model is a placeholder, not a measured Betaflight or blade-element model.
-- Aircraft numbers in the catalog are labeled placeholders.
+- Catalog physics values are the drone-models estimates; the flight model is still the placeholder quad.
+- No approved external airframe meshes are shipped. Procedural geometry is the default.
 - Open-data chunks collide only after they have loaded; the drone is held at an unloaded boundary.
 - Ville de Montréal 2020 LOD2 archives are multi-gigabyte 3DM/GML files; OSM extrusions fill Montréal until a converted LOD2 extract is committed.
 - Google photorealistic coverage for the Dominican Republic is treated as unavailable.
+- Real-world spawn coordinates are provisional public-landmark approximations.

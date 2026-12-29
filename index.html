@@ -15,6 +15,7 @@
           <p class="eyebrow">Browser FPV simulator</p>
           <h1>Aether FPV</h1>
           <p class="lede">Pick an aircraft and a location, then fly. DualShock 4 mode 2, or keyboard.</p>
+          <p class="hint">Aether FPV is not affiliated with or endorsed by DJI or the other manufacturers named here.</p>
           <label>
             Aircraft
             <select id="aircraft-selector" data-testid="aircraft-selector"></select>
@@ -26,6 +27,10 @@
           <label>
             Spawn
             <select id="spawn-selector" data-testid="spawn-selector"></select>
+          </label>
+          <label id="lens-row" class="hidden">
+            Camera lens
+            <select id="lens-selector" data-testid="lens-selector"></select>
           </label>
           <p id="menu-aircraft-note" class="hint" data-testid="aircraft-name"></p>
           <p id="menu-input-status" class="menu-input-status" data-testid="menu-input-status" role="status"></p>
@@ -92,7 +97,7 @@
           <button type="button" id="settings-close">Close</button>
         </div>
         <div class="settings-body">
-        <p class="hint">Saved in this browser. Placeholder aircraft numbers are labeled in the catalog.</p>
+        <p class="hint">Saved in this browser. Catalog entries keep derived values marked as estimates.</p>
 
         <label>
           Throttle mapping
@@ -140,8 +145,8 @@
 
         <fieldset>
           <legend>Camera</legend>
-          <label>Uptilt (deg) <input id="cam-uptilt" type="number" min="0" max="60" step="1" /></label>
-          <label>Horizontal FOV (deg) <input id="cam-fov" type="number" min="60" max="160" step="1" /></label>
+          <label>Tilt (deg) <input id="cam-uptilt" type="number" min="-90" max="60" step="1" /></label>
+          <label>Horizontal FOV (deg) <input id="cam-fov" type="number" min="5" max="180" step="1" /></label>
           <button type="button" id="cam-reset-defaults">Use aircraft defaults</button>
         </fieldset>
 

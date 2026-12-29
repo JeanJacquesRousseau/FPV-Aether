@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { geoToNed, headingDegToYawRad } from "../coords/geo";
 import { createNedRenderRoot } from "../coords/nedRender";
+import { GLTF_RENDER_BASIS } from "../physics/frames";
 import { quatFromYaw } from "../physics/math";
 import type { CollisionHit, GroundSample, Vec3 } from "../physics/types";
 import type { LocationDefinition, LocationSpawn } from "../data/locationsCatalog";
@@ -41,6 +42,7 @@ interface MapManifest {
 
 export class GeodataWorld implements World {
   readonly kind = "geodata" as const;
+  readonly renderBasis = GLTF_RENDER_BASIS;
   readonly id: string;
   private readonly location: LocationDefinition;
   private spawnId: string;
@@ -195,6 +197,10 @@ export class GeodataWorld implements World {
   getGroundDown(north: number, east: number): number | null {
     const sample = this.sampleGround(north, east);
     return sample.loaded ? sample.down : null;
+  }
+
+  getGroundHeight(north: number, east: number): number {
+    return this.getGroundDown(north, east) ?? 0;
   }
 
   sampleGround(north: number, east: number): GroundSample {
