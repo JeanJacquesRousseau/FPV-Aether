@@ -1,4 +1,5 @@
-import { readFileSync, existsSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, existsSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as THREE from "three";
 import { it, vi } from "vitest";
@@ -34,5 +35,5 @@ it("rays", async () => {
     }
     out[lid] = { n, terrainMatch: ok, plausibleBuildingRoof: above, implausible: below, miss, horizHitsAt80mAGL: horizHits, bad };
   }
-  writeFileSync("/tmp/pr3-rays.json", JSON.stringify(out, null, 1));
+  writeFileSync(join(mkdtempSync(join(tmpdir(), "pr3-rays-")), "pr3-rays.json"), JSON.stringify(out, null, 1));
 });

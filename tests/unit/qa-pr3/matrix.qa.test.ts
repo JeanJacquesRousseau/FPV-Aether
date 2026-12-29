@@ -1,4 +1,5 @@
-import { readFileSync, existsSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, existsSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as THREE from "three";
 import { it, vi } from "vitest";
@@ -31,5 +32,5 @@ it("matrix", async () => {
       if (raycastNed(w.collisionRoot, { x, y, z: t + 2 }, { x: 0, y: 0, z: -1 }, 10)) hitsFromBelow++; }
     out[lid + "/" + sid] = { listedAgl: loc.spawns.find((x: any) => x.id === sid)!.aglM, terrainElev: loc.origin.elevationM - td, spawnAglBeforeMatrixUpdate: td - before, spawnAglAfterMatrixUpdate: td - after, meshDown: meshDown?.point.z ?? null, meshUpFromBelow: meshUp?.point.z ?? null, n, meshHitsFromAbove: hitsFromAbove, meshHitsFromBelow: hitsFromBelow };
   }
-  writeFileSync("/tmp/pr3-matrix.json", JSON.stringify(out, null, 1));
+  writeFileSync(join(mkdtempSync(join(tmpdir(), "pr3-matrix-")), "pr3-matrix.json"), JSON.stringify(out, null, 1));
 });
