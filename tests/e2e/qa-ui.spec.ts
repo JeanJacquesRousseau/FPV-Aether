@@ -127,20 +127,27 @@ test("F37: Bind axes prompt advances as the wizard observes each axis", async ({
   await expect(page.locator("#cal-status")).toContainText("Capture center");
 });
 
-test("Settings Close stays visible at 390x844 without scrolling", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/");
-  await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
-  await page.getByTestId("settings-toggle").click();
-  const close = page.locator("#settings-close");
-  await expect(close).toBeVisible();
-  const box = await close.boundingBox();
-  expect(box).not.toBeNull();
-  expect(box!.y).toBeGreaterThanOrEqual(0);
-  expect(box!.y + box!.height).toBeLessThanOrEqual(844);
-  await close.click();
-  await expect(page.locator("#settings-panel")).toBeHidden();
-});
+for (const viewport of [
+  { width: 844, height: 390 },
+  { width: 390, height: 844 },
+]) {
+  test(`Settings Close stays visible at ${viewport.width}x${viewport.height} after resize`, async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto("/");
+    await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
+    await page.getByTestId("aircraft-selector").selectOption("dji-avata-2");
+    await page.getByTestId("settings-toggle").click();
+    await page.setViewportSize(viewport);
+    const close = page.locator("#settings-close");
+    await expect(close).toBeVisible();
+    const box = await close.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.y).toBeGreaterThanOrEqual(0);
+    expect(box!.y + box!.height).toBeLessThanOrEqual(viewport.height);
+    expect(box!.x).toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(viewport.width);
+  });
+}
 
 test("F29: map banner stays hidden while Settings or the menu is open", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
