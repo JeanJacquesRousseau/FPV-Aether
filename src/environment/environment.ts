@@ -113,6 +113,13 @@ export class EnvironmentModel implements EnvironmentProvider {
   private airCacheConfig: EnvironmentConfig["atmosphere"] | null = null;
   private heightSpeed = 0;
   private heightSpeedH = Number.NaN;
+  private profileH = Number.NaN;
+  private profileSpeed = Number.NaN;
+  private profileFrom = Number.NaN;
+  private profileRough = Number.NaN;
+  private profileKind = "";
+  private profilePower = Number.NaN;
+  private profileVeer = Number.NaN;
   private precipCacheTemp = Number.NaN;
   private precipCacheConfig: EnvironmentConfig["precipitation"] | null = null;
 
@@ -209,8 +216,22 @@ export class EnvironmentModel implements EnvironmentProvider {
     const world = this.shelter.world;
     const alt = world.origin.elevationM - p.z;
     const h = Math.max(0, alt - this.groundAt(p.x, p.y));
-    windDirection(h, w, this.dir);
-    const speed = windSpeedAtHeight(h, w);
+    if (
+      h !== this.profileH || w.speed10Mps !== this.profileSpeed || w.fromDeg !== this.profileFrom ||
+      w.roughnessM !== this.profileRough || w.profile !== this.profileKind ||
+      w.powerExponent !== this.profilePower || w.veeringDegAt300m !== this.profileVeer
+    ) {
+      windDirection(h, w, this.dir);
+      this.heightSpeed = windSpeedAtHeight(h, w);
+      this.profileH = h;
+      this.profileSpeed = w.speed10Mps;
+      this.profileFrom = w.fromDeg;
+      this.profileRough = w.roughnessM;
+      this.profileKind = w.profile;
+      this.profilePower = w.powerExponent;
+      this.profileVeer = w.veeringDegAt300m;
+    }
+    const speed = this.heightSpeed;
     this.heightSpeed = speed;
     this.heightSpeedH = h;
     const sh = this.shelter.sample(p.x, p.y, alt, this.dir.north, this.dir.east, speed, w.shelteringEnabled);

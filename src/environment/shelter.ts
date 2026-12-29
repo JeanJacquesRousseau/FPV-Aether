@@ -196,14 +196,15 @@ export class ShelterModel {
 
   sample(north: number, east: number, altitudeMsl: number, dirNorth: number, dirEast: number, speedMps: number, enabled = true): ShelterSample {
     const r = this.result;
+    if (
+      enabled && speedMps > 0 &&
+      north === this.cacheNorth && east === this.cacheEast && altitudeMsl === this.cacheAlt &&
+      dirNorth === this.cacheDn && dirEast === this.cacheDe && speedMps === this.cacheSpeed && enabled === this.cacheEnabled
+    ) return r;
     r.horizontalFactor = 1;
     r.upwardMps = 0;
     r.turbulenceMultiplier = 1;
     if (!enabled || speedMps <= 0) return r;
-    if (
-      north === this.cacheNorth && east === this.cacheEast && altitudeMsl === this.cacheAlt &&
-      dirNorth === this.cacheDn && dirEast === this.cacheDe && speedMps === this.cacheSpeed && enabled === this.cacheEnabled
-    ) return r;
 
     const w = this.world;
     this.north = north; this.east = east; this.alt = altitudeMsl;
@@ -224,10 +225,12 @@ export class ShelterModel {
         const behind = w.getTerrainElevationM(north - 10 * dirNorth, east - 10 * dirEast);
         const upwind = w.getTerrainElevationM(north - 40 * dirNorth, east - 40 * dirEast);
         if (Number.isFinite(ahead) && Number.isFinite(behind) && Number.isFinite(upwind)) {
-          slope = clamp((ahead - behind) / 20, -1, 1);
-          const leeDrop = Math.max(0, upwind - terrain);
-          lee = smooth(2, 20, leeDrop) * clamp(-slope / 0.2, 0, 1) * Math.exp(-h / Math.max(10, leeDrop));
-          r.upwardMps = slope * Math.exp(-h / 80);
+          if (ahead !== terrain || behind !== terrain || upwind !== terrain) {
+            slope = clamp((ahead - behind) / 20, -1, 1);
+            const leeDrop = Math.max(0, upwind - terrain);
+            lee = smooth(2, 20, leeDrop) * clamp(-slope / 0.2, 0, 1) * Math.exp(-h / Math.max(10, leeDrop));
+            r.upwardMps = slope * Math.exp(-h / 80);
+          }
         }
       }
     }

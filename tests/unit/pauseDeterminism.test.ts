@@ -83,8 +83,11 @@ describe("pause failsafe", () => {
       readPad: () => current,
       now: () => now,
     });
-    current = pad({ timestamp: 2, axes: [0, 1, 0, 0], buttons: buttonsWith(0) });
+    current = pad({ timestamp: 2, axes: [0, 1, 0, 0] });
     now = 16;
+    input.sample(0.001);
+    current = pad({ timestamp: 3, axes: [0, 1, 0, 0], buttons: buttonsWith(0) });
+    now = 32;
     input.sample(0.001);
     expect(input.isArmed()).toBe(true);
 
