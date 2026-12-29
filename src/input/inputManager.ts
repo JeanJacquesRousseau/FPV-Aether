@@ -6,6 +6,7 @@ import {
   forgetFingerprintedProfile,
   loadPadBindings,
   mappingReadable,
+  IDENTIFY_HINT,
   observeRestProof,
   resetRestProof,
   savePadBindings,
@@ -128,8 +129,8 @@ export class InputManager {
 
   getOsdHint(): string | null {
     if (this.failsafe) return "RX LOSS / FAILSAFE";
+    if (this.needsBind()) return IDENTIFY_HINT;
     if (this.armBlockReason) return this.armBlockReason;
-    if (this.needsBind()) return "BIND AXES";
     if (!gamepadApiAvailable() && !this.readPad().connected) return "GAMEPAD API UNAVAILABLE";
     if (!this.readPad().connected) return "CONNECT CONTROLLER / PRESS ANY BUTTON";
     if (this.timestampWarning) return "CONTROLLER TIMESTAMP STALE";
@@ -305,6 +306,9 @@ export class InputManager {
       this.armed = false;
       this.incrementalThrottle = 0;
     }
+
+    if (this.armBlockReason === "BIND AXES" && !resolved.needsBind) this.armBlockReason = null;
+    if (this.armBlockReason === "THROTTLE" && stickThrottle <= ARM_THROTTLE_MAX) this.armBlockReason = null;
 
     if (armToggle) {
       this.tryArm(pad, stickThrottle, source, resolved.needsBind, presence.lost);

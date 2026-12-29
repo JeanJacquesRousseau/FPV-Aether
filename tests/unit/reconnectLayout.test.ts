@@ -30,7 +30,9 @@ describe("F34 reconnect clears the cached layout", () => {
     });
 
     input.sample(0.001);
-    now = 500;
+    current = pad([0, 0, 0, 0, 0, -1]);
+    input.sample(0.001);
+    current = pad([0, 0, 0, -1, 0, -1]);
     input.sample(0.001);
     expect(input.getBindings().axes.roll).toBe(2);
 
@@ -41,7 +43,9 @@ describe("F34 reconnect clears the cached layout", () => {
     input.sample(0.001);
     expect(input.needsBind()).toBe(true);
 
-    now = 1100;
+    current = pad([0, 0, 0, 0, 0, -1]);
+    input.sample(0.001);
+    current = pad([0, 0, -1, 0, 0, -1]);
     input.sample(0.001);
     expect(input.needsBind()).toBe(false);
     expect(input.getBindings().axes.roll).toBe(3);
