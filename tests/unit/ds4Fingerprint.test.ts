@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import {
   defaultBindingsForPad,
   fingerprintDs4BtProfile,
@@ -10,6 +10,7 @@ import { defaultSettings } from "../../src/input/settings";
 import { InputManager } from "../../src/input/inputManager";
 import { padNeedsBind, resolveInputConfig } from "../../src/input/resolve";
 import type { RawGamepadSnapshot } from "../../src/input/types";
+import { resetInputState } from "../../src/input/bindings";
 
 const IDS = [
   "Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 09cc)",
@@ -28,6 +29,8 @@ function pad(id: string, axes: number[], partial: Partial<RawGamepadSnapshot> = 
     ...partial,
   };
 }
+
+beforeEach(() => resetInputState());
 
 describe("F25 DS4 Bluetooth fingerprint", () => {
   for (const id of IDS) {

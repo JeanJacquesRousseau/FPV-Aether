@@ -1,7 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { defaultSettings } from "../../src/input/settings";
 import { InputManager } from "../../src/input/inputManager";
 import type { RawGamepadSnapshot } from "../../src/input/types";
+import { resetInputState } from "../../src/input/bindings";
 
 const fakeWindow = { addEventListener() {}, removeEventListener() {} } as unknown as Window;
 
@@ -17,6 +18,8 @@ function pad(partial: Partial<RawGamepadSnapshot> = {}): RawGamepadSnapshot {
     ...partial,
   };
 }
+
+beforeEach(() => resetInputState());
 
 describe("arming and pad latch", () => {
   it("F7: first arm is blocked unless throttle is at or below 5%", () => {

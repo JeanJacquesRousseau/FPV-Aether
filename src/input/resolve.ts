@@ -26,7 +26,7 @@ export function resolveInputConfig(
   store: KeyValueStore | null,
 ): ResolvedInputConfig {
   const profile = defaultBindingsForPad(pad);
-  const saved = store && pad.id ? loadPadBindings(store, pad.id) : null;
+  const saved = store && pad.id ? loadPadBindings(store, pad.id, pad) : null;
   const hardware = saved ?? profile;
   const userInvert = {} as Record<AxisName, boolean>;
   const hardwareInvert = {} as Record<AxisName, boolean>;
@@ -49,7 +49,7 @@ export function composedInvert(hardwareInvert: boolean, userInvert: boolean): bo
 
 export function padNeedsBind(pad: RawGamepadSnapshot, store: KeyValueStore | null): boolean {
   if (!pad.connected || !pad.id) return false;
-  if (store && loadPadBindings(store, pad.id)) return false;
+  if (store && loadPadBindings(store, pad.id, pad)) return false;
   if (pad.mapping === "standard") return false;
   if (padHasKnownProfile(pad)) return false;
   return true;

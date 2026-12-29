@@ -1,6 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { applyDeadzone, processAxis, throttleFromAxis } from "../../src/input/mapping";
 import { betaflightRateDeg } from "../../src/physics/rates";
+import { resetInputState } from "../../src/input/bindings";
+
+beforeEach(() => resetInputState());
 
 describe("input mapping", () => {
   it("maps center-zero throttle from a centering stick", () => {

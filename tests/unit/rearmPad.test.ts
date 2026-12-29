@@ -1,7 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { defaultSettings } from "../../src/input/settings";
 import { InputManager } from "../../src/input/inputManager";
 import type { RawGamepadSnapshot } from "../../src/input/types";
+import { resetInputState } from "../../src/input/bindings";
 
 function pad(partial: Partial<RawGamepadSnapshot> = {}): RawGamepadSnapshot {
   return {
@@ -46,6 +47,8 @@ function armThenFailsafe(
   expect(input.isFailsafe()).toBe(true);
   expect(input.isArmed()).toBe(false);
 }
+
+beforeEach(() => resetInputState());
 
 describe("F5 re-arm after failsafe", () => {
   it("lets a different pad arm with low throttle without Reset", () => {

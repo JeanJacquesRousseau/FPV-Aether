@@ -5,7 +5,9 @@ import {
   beginFingerprintConnect,
   forgetFingerprintedProfile,
   loadPadBindings,
+  mappingReadable,
   observeRestProof,
+  resetRestProof,
   savePadBindings,
   setMappingLocked,
   type GamepadBindings,
@@ -70,6 +72,11 @@ export class InputManager {
   private lastSeenPadId = "";
   private lastSeenPadShape = "";
   private keyboardArmReleased = false;
+  private lastPresentMs: number | null = null;
+  private eventLossStartMs: number | null = null;
+  private lockedBindings: GamepadBindings | null = null;
+  private lockedShape: { axes: number; buttons: number; mapping: string } | null = null;
+  private reseedArmEdge = false;
 
   constructor(settings: InputSettings, target: Window = window, options: InputManagerOptions = {}) {
     this.settings = settings;
@@ -81,9 +88,12 @@ export class InputManager {
     this.beginArmGate();
     target.addEventListener("gamepadconnected", (event) => {
       this.watch.noteConnected(event.gamepad.id, event.gamepad.index);
+      this.onPadSlotChanged(event.gamepad.id);
     });
     target.addEventListener("gamepaddisconnected", (event) => {
       this.watch.noteDisconnected(event.gamepad.id, event.gamepad.index);
+      if (this.armed && this.eventLossStartMs === null) this.eventLossStartMs = this.now();
+      this.onPadSlotChanged(event.gamepad.id);
     });
   }
 
@@ -136,6 +146,9 @@ export class InputManager {
     this.latchedPad = null;
     this.watch.reset();
     this.beginArmGate();
+    this.lockedBindings = null;
+    this.lockedShape = null;
+    this.eventLossStartMs = null;
     setMappingLocked(false);
   }
 
@@ -155,12 +168,26 @@ export class InputManager {
     this.timestampWarning = presence.timestampWarning;
     this.notePadConnection(pad);
     setMappingLocked(this.armed);
-    const savedBinding = Boolean(this.store && pad.id && loadPadBindings(this.store, pad.id));
+    const savedBinding = Boolean(this.store && pad.id && loadPadBindings(this.store, pad.id, pad));
     observeRestProof(pad, this.now(), savedBinding);
 
-    if (this.armed && presence.justLost) {
+    if (pad.connected && pad.id && !presence.lost) {
+      this.lastPresentMs = this.now();
+    }
+
+    const shapeLoss =
+      this.armed &&
+      pad.connected &&
+      this.lockedBindings !== null &&
+      this.lockedShape !== null &&
+      (pad.axes.length !== this.lockedShape.axes ||
+        pad.buttons.length !== this.lockedShape.buttons ||
+        pad.mapping !== this.lockedShape.mapping) &&
+      !mappingReadable(pad, this.lockedBindings);
+
+    if (this.armed && (presence.justLost || shapeLoss || this.eventLossStartMs !== null) && this.failsafeStage === 0) {
       this.failsafeStage = 1;
-      this.lossStartedMs = this.now();
+      this.lossStartedMs = this.eventLossStartMs ?? this.lastPresentMs ?? this.now();
       this.requireRearm = true;
       this.beginArmGate();
     }
@@ -170,6 +197,7 @@ export class InputManager {
         this.lossStartedMs === null ? 0 : Math.max(0, (this.now() - this.lossStartedMs) / 1000);
       const samePadBack =
         !presence.lost &&
+        !shapeLoss &&
         pad.connected &&
         this.latchedPad !== null &&
         pad.id === this.latchedPad.id &&
@@ -181,6 +209,7 @@ export class InputManager {
       } else if (samePadBack) {
         this.failsafeStage = 0;
         this.lossStartedMs = null;
+        this.eventLossStartMs = null;
         this.requireRearm = false;
         this.failsafe = false;
       } else if (this.lastCommand) {
@@ -189,16 +218,22 @@ export class InputManager {
     }
 
     this.syncBindings(pad);
+    if (this.armed && this.lockedBindings) this.bindings = cloneBindings(this.lockedBindings);
     if (this.calibration.phase === "bind") {
       const finished = this.calibration.observeBind(pad);
       if (finished && pad.id) {
         this.bindings = cloneBindings(this.calibration.bindings);
-        if (this.store) savePadBindings(this.store, pad.id, this.bindings);
+        if (this.store) savePadBindings(this.store, pad.id, this.bindings, pad);
       }
     }
     this.calibration.observeRange(pad, this.bindings);
     const keys = this.keyboard.sample();
     const resolved = resolveInputConfig(this.settings, pad, this.store);
+    if (this.armed && this.lockedBindings) {
+      resolved.axes = { ...this.lockedBindings.axes };
+      resolved.hardwareInvert = { ...this.lockedBindings.invert };
+      resolved.needsBind = false;
+    }
 
     const processedAxes = { throttle: 0, yaw: 0, pitch: 0, roll: 0 };
     if (pad.connected) {
@@ -319,7 +354,7 @@ export class InputManager {
 
   persistCurrentBindings(): void {
     const pad = this.readPad();
-    if (this.store && pad.id) savePadBindings(this.store, pad.id, this.bindings);
+    if (this.store && pad.id) savePadBindings(this.store, pad.id, this.bindings, pad);
   }
 
   private tryArm(
@@ -335,6 +370,8 @@ export class InputManager {
       this.watch.reset();
       this.armBlockReason = null;
       this.beginArmGate();
+      this.lockedBindings = null;
+      this.lockedShape = null;
       setMappingLocked(false);
       return;
     }
@@ -357,6 +394,10 @@ export class InputManager {
     this.requireRearm = false;
     this.armBlockReason = null;
     setMappingLocked(true);
+    this.lockedBindings = cloneBindings(this.bindings);
+    this.lockedShape = pad.connected
+      ? { axes: pad.axes.length, buttons: pad.buttons.length, mapping: pad.mapping }
+      : null;
     if (pad.connected) {
       this.latchedPad = { index: pad.index, id: pad.id };
       this.watch.latch(pad.id, pad.index);
@@ -368,6 +409,9 @@ export class InputManager {
     this.failsafeStage = 2;
     this.requireRearm = true;
     this.lossStartedMs = null;
+    this.eventLossStartMs = null;
+    this.lockedBindings = null;
+    this.lockedShape = null;
     this.armed = false;
     this.incrementalThrottle = 0;
     this.latchedPad = null;
@@ -402,6 +446,16 @@ export class InputManager {
     };
   }
 
+  private onPadSlotChanged(padId: string): void {
+    this.reseedArmEdge = true;
+    this.armPrevByPad.clear();
+    this.beginArmGate();
+    if (this.armed) return;
+    if (padId) forgetFingerprintedProfile(padId);
+    resetRestProof();
+    this.lastSeenPadShape = "";
+  }
+
   private notePadConnection(pad: RawGamepadSnapshot): void {
     if (this.armed) return;
     if (!pad.connected || !pad.id) {
@@ -429,10 +483,11 @@ export class InputManager {
     let padEdge = false;
     if (pad.connected) {
       const key = `${pad.index}:${pad.id}`;
-      if (key !== this.lastArmPadKey) {
-        // A newly selected pad starts from a fresh observation, not the previous pad's buttons.
+      if (key !== this.lastArmPadKey || this.reseedArmEdge) {
+        // A reconnect seeds the previous state from the current press, so a held button is not an edge.
         this.armPrevByPad.delete(key);
         this.lastArmPadKey = key;
+        this.reseedArmEdge = false;
       }
       const down = pad.buttons[armButton] === true;
       if (!down) this.armReleasedSinceGate.set(key, true);

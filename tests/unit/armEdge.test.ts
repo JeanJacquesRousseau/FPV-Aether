@@ -1,7 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { defaultSettings } from "../../src/input/settings";
 import { InputManager } from "../../src/input/inputManager";
 import type { RawGamepadSnapshot } from "../../src/input/types";
+import { resetInputState } from "../../src/input/bindings";
 
 function pad(partial: Partial<RawGamepadSnapshot> = {}): RawGamepadSnapshot {
   return {
@@ -17,6 +18,8 @@ function pad(partial: Partial<RawGamepadSnapshot> = {}): RawGamepadSnapshot {
 }
 
 const fakeWindow = { addEventListener() {}, removeEventListener() {} } as unknown as Window;
+
+beforeEach(() => resetInputState());
 
 describe("F3-11 fresh arm rising edge", () => {
   it("does not arm on first connect when the arm button is already held", () => {
