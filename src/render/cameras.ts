@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import type { AircraftCamera } from "../data/aircraftCatalog";
+import { nedFrdQuatToRender, nedToRender } from "../physics/frames";
 import type { RigidBodyState } from "../physics/types";
 
 export type CameraMode = "fpv" | "chase";
@@ -112,8 +113,10 @@ export class CameraRig {
   }
 
   update(state: RigidBodyState, aircraft: THREE.Object3D, frameDt: number): void {
-    aircraft.position.set(state.position.x, state.position.y, state.position.z);
-    aircraft.quaternion.set(state.orientation.x, state.orientation.y, state.orientation.z, state.orientation.w);
+    const renderPosition = nedToRender(state.position);
+    const renderOrientation = nedFrdQuatToRender(state.orientation);
+    aircraft.position.set(renderPosition.x, renderPosition.y, renderPosition.z);
+    aircraft.quaternion.set(renderOrientation.x, renderOrientation.y, renderOrientation.z, renderOrientation.w);
     aircraft.updateMatrixWorld(true);
 
     const tiltRad = (this.config.uptiltDeg * Math.PI) / 180;

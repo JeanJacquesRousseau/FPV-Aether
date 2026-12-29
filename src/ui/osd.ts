@@ -32,7 +32,7 @@ export class Osd {
     const volts = cellCount * (4.2 - 0.35 * state.throttle);
     this.voltage.textContent = `${volts.toFixed(1)}V`;
     this.throttle.textContent = `THR ${Math.round(state.throttle * 100)}%`;
-    const agl = state.position.y - groundHeight;
+    const agl = groundHeight - state.position.z;
     this.alt.textContent = `ALT ${agl.toFixed(1)}m`;
     this.speed.textContent = `SPD ${length(state.velocity).toFixed(1)}m/s`;
   }

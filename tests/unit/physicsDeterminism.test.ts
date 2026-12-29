@@ -35,7 +35,7 @@ function run(steps: number): RigidBodyState {
   const aircraft = freestyle();
   const model = new PlaceholderQuadModel();
   const world = new FlatWorld(0);
-  model.init(aircraft, { position: { x: 0, y: 1.2, z: 0 }, yawRad: 0 });
+  model.init(aircraft, { position: { x: 0, y: 0, z: -1.2 }, yawRad: 0 });
   for (let i = 0; i < steps; i++) {
     model.step(sequence(i), PHYSICS_DT, world);
   }
@@ -59,7 +59,7 @@ describe("placeholder physics determinism", () => {
     const params = paramsFromAircraft(aircraft);
     const world = new FlatWorld(0);
     const model = new PlaceholderQuadModel();
-    model.init(aircraft, { position: { x: 0, y: 0.2, z: 0 }, yawRad: 0.2 });
+    model.init(aircraft, { position: { x: 0, y: 0, z: -0.2 }, yawRad: 0.2 });
     const start = model.getState();
     const inputs = sequence(40);
 
