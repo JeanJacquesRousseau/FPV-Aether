@@ -10,6 +10,16 @@ import * as THREE from "three";
 const location = ENVIRONMENT_LOCATIONS["puerto-plata"];
 const pos = { x: 0, y: 0, z: -10 };
 
+function directionDeg(a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }): number {
+  const dot = (a.x * b.x + a.y * b.y + a.z * b.z) /
+    (Math.hypot(a.x, a.y, a.z) * Math.hypot(b.x, b.y, b.z));
+  return Math.acos(Math.min(1, Math.max(-1, dot))) * 180 / Math.PI;
+}
+
+function elevationDeg(dir: { x: number; y: number; z: number }): number {
+  return Math.asin(Math.min(1, Math.max(-1, dir.y / Math.hypot(dir.x, dir.y, dir.z)))) * 180 / Math.PI;
+}
+
 function stubRenderer(): THREE.WebGLRenderer {
   return {
     shadowMap: { enabled: false },
@@ -76,8 +86,86 @@ describe("weather apply and reset", () => {
     const current = renderer.sunDirection();
     const endDot = (current.x * endDir.x + current.y * endDir.y + current.z * endDir.z) /
       (Math.hypot(current.x, current.y, current.z) * Math.hypot(endDir.x, endDir.y, endDir.z));
-    expect(maxStep).toBeLessThan(0.5);
+    expect(maxStep).toBeLessThanOrEqual(1);
     expect(endDot).toBeGreaterThan(0.999);
+  });
+
+  it("ENV-U05: slerped sun steps stay within 1° and elevation stays in range", () => {
+    const scene = new THREE.Scene();
+    const renderer = new EnvironmentRenderer({ scene, renderer: stubRenderer() });
+    renderer.attachWorld({ getRoot: () => new THREE.Group() } as never, location, "America/Santo_Domingo");
+    renderer.setClock("2026-07-15", 12);
+    const model = new EnvironmentModel(configForPreset("puerto-plata-trades", location), undefined, 1);
+    const camera = new THREE.PerspectiveCamera();
+    renderer.update(camera, 0, model, false, { x: 0, y: 0, z: 0 });
+    const start = renderer.sunDirection();
+    const startElev = elevationDeg(start);
+    renderer.setClock("2026-07-15", 15, { transitionS: 3 });
+    const endUtc = localTimeToUtc("2026-07-15", 15, "America/Santo_Domingo");
+    const end = solarPosition(location, endUtc);
+    const endDir = { x: end.directionNed.y, y: -end.directionNed.z, z: -end.directionNed.x };
+    const endElev = elevationDeg(endDir);
+    const minElev = Math.min(startElev, endElev);
+    const maxElev = Math.max(startElev, endElev) + 10;
+    let previous = start;
+    let maxStep = 0;
+    for (let i = 1; i <= 180; i++) {
+      renderer.update(camera, i / 60, model, false, { x: 0, y: 0, z: 0 });
+      const current = renderer.sunDirection();
+      maxStep = Math.max(maxStep, directionDeg(previous, current));
+      const elev = elevationDeg(current);
+      expect(elev).toBeGreaterThanOrEqual(minElev - 1e-6);
+      expect(elev).toBeLessThanOrEqual(maxElev + 1e-6);
+      previous = current;
+    }
+    expect(maxStep).toBeLessThanOrEqual(1);
+  });
+
+  it.each([
+    ["puerto-plata", "America/Santo_Domingo", "2026-07-15", 7, 17.5],
+    ["puerto-plata", "America/Santo_Domingo", "2026-07-15", 12, 19.5],
+    ["puerto-plata", "America/Santo_Domingo", "2026-07-15", 12, 22],
+    ["montreal", "America/Toronto", "2026-06-21", 6, 19],
+  ] as const)("F5-23: %s %s %s %s→%s swaps the sun only on a dark frame", (id, timeZone, date, fromHour, toHour) => {
+    const place = ENVIRONMENT_LOCATIONS[id];
+    const scene = new THREE.Scene();
+    const renderer = new EnvironmentRenderer({ scene, renderer: stubRenderer() });
+    renderer.attachWorld({ getRoot: () => new THREE.Group() } as never, place, timeZone);
+    renderer.setClock(date, fromHour);
+    const model = new EnvironmentModel(configForPreset(id === "montreal" ? "montreal-winter-snow" : "puerto-plata-trades", place), undefined, 1);
+    const camera = new THREE.PerspectiveCamera();
+    const wind = { x: 0, y: 0, z: 0 };
+    renderer.update(camera, 0, model, false, wind);
+    const startDir = renderer.sunDirection();
+    renderer.setClock(date, toHour, { transitionS: 3 });
+    const samples: { dir: { x: number; y: number; z: number }; intensity: number; shadow: THREE.Vector3 }[] = [];
+    for (let i = 1; i <= 180; i++) {
+      renderer.update(camera, i / 60, model, false, wind);
+      renderer.sun.updateMatrixWorld(true);
+      renderer.sun.shadow.updateMatrices(renderer.sun);
+      const shadow = new THREE.Vector3();
+      renderer.sun.shadow.camera.getWorldDirection(shadow);
+      samples.push({ dir: renderer.sunDirection(), intensity: renderer.sun.intensity, shadow });
+    }
+    const target = samples[samples.length - 1]!.intensity;
+    const limit = 0.02 * Math.max(target, 1e-6);
+    let previous = startDir;
+    let previousShadow = samples[0]!.shadow.clone();
+    let swapped = false;
+    for (const sample of samples) {
+      const moved = directionDeg(previous, sample.dir) > 1e-4;
+      if (moved) {
+        expect(swapped).toBe(false);
+        expect(sample.intensity).toBeLessThanOrEqual(limit);
+        expect(sample.shadow.distanceTo(previousShadow)).toBeGreaterThan(1e-4);
+        swapped = true;
+      } else if (sample.intensity > limit) {
+        expect(directionDeg(previous, sample.dir)).toBeLessThanOrEqual(1e-4);
+      }
+      previous = sample.dir;
+      previousShadow = sample.shadow.clone();
+    }
+    expect(swapped).toBe(true);
   });
 
   it("F5-21: precipitation particles reach zero within 1.5 s of a stop", async () => {

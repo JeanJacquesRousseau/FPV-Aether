@@ -68,6 +68,11 @@ export class EnvironmentRenderer {
   private sunBlendFromIntensity = 1;
   private sunBlendFromHemi = 1;
   private sunBlendFromDay = 1;
+  private sunBlendToHemi = 1;
+  private sunBlendToDay = 1;
+  private sunBlendSwapped = false;
+  private sunBlendZeroFrame = false;
+  private sunBlendTargetCaptured = false;
   private precipFadeElapsedS = 0;
   private visualRainMmH = 0;
   private visualSnowMmH = 0;
@@ -177,6 +182,9 @@ export class EnvironmentRenderer {
     this.sunBlendFromIntensity = this.sun.intensity;
     this.sunBlendFromHemi = this.hemi.intensity;
     this.sunBlendFromDay = this.dayFactor;
+    this.sunBlendSwapped = false;
+    this.sunBlendZeroFrame = false;
+    this.sunBlendTargetCaptured = false;
   }
 
   /**
@@ -241,10 +249,31 @@ export class EnvironmentRenderer {
     const skyMat = this.sky.material as THREE.ShaderMaterial;
     if (this.sunBlendDurationS > 0 && this.sunCrossfade) {
       const progress = Math.min(1, Math.max(0, (this.lastSimTime - this.sunBlendStartS) / this.sunBlendDurationS));
-      const curved = progress * progress * (3 - 2 * progress);
-      this.sun.intensity = this.sunBlendFromIntensity + (this.sun.intensity - this.sunBlendFromIntensity) * curved;
-      this.hemi.intensity = this.sunBlendFromHemi + (this.hemi.intensity - this.sunBlendFromHemi) * curved;
-      this.dayFactor = this.sunBlendFromDay + (this.dayFactor - this.sunBlendFromDay) * curved;
+      if (!this.sunBlendTargetCaptured) {
+        const targetElev = Math.asin(THREE.MathUtils.clamp(this.sunBlendTo.y, -1, 1)) * 180 / Math.PI;
+        const targetDay = THREE.MathUtils.smoothstep(targetElev, -4, 3);
+        const targetLight = lightingFactors(config, targetElev, this.lighting);
+        const targetHorizontal = Math.max(0, Math.sin(targetElev * Math.PI / 180));
+        const targetDiffused = 1.45 * (1 - targetLight.cloud) *
+          Math.min(0.35 * targetHorizontal + 0.15 * targetDay, 0.5 * targetLight.horizon * targetHorizontal);
+        this.sunBlendToHemi = 1.05 + targetDiffused + (snowDepthM > 0.05 ? 0.15 : 0);
+        this.sunBlendToDay = targetDay;
+        this.sunBlendTargetCaptured = true;
+      }
+      const targetIntensity = this.sun.intensity;
+      if (this.sunBlendZeroFrame || (!this.sunBlendSwapped && progress >= 0.5)) {
+        this.sunBlendSwapped = true;
+        this.sunBlendZeroFrame = false;
+        this.sun.intensity = 0;
+      } else if (!this.sunBlendSwapped) {
+        const fade = smoothstep01(progress / 0.5);
+        this.sun.intensity = this.sunBlendFromIntensity * (1 - fade);
+      } else {
+        const rise = smoothstep01((progress - 0.5) / 0.5);
+        this.sun.intensity = targetIntensity * rise;
+      }
+      this.hemi.intensity = this.sunBlendFromHemi + (this.sunBlendToHemi - this.sunBlendFromHemi) * progress;
+      this.dayFactor = this.sunBlendFromDay + (this.sunBlendToDay - this.sunBlendFromDay) * progress;
       skyMat.uniforms.uDay!.value = this.dayFactor;
     }
     this.sun.visible = this.sun.intensity > 0;
@@ -412,9 +441,11 @@ export class EnvironmentRenderer {
       const curved = progress * progress * (3 - 2 * progress);
       if (!this.sunCrossfade) {
         dir = slerpDirection(this.sunBlendFrom, this.sunBlendTo, curved);
-      } else if (curved < 0.5) {
+      } else if (!this.sunBlendSwapped && progress < 0.5) {
         dir = this.sunBlendFrom.clone();
       } else {
+        if (!this.sunBlendSwapped) this.sunBlendZeroFrame = true;
+        this.sunBlendSwapped = true;
         dir = this.sunBlendTo.clone();
       }
       if (progress >= 1) this.sunBlendDurationS = 0;
@@ -647,6 +678,11 @@ function createSkyDome(): THREE.Mesh {
   mesh.frustumCulled = false;
   mesh.renderOrder = -10;
   return mesh;
+}
+
+function smoothstep01(t: number): number {
+  const u = Math.min(1, Math.max(0, t));
+  return u * u * (3 - 2 * u);
 }
 
 function slerpDirection(from: THREE.Vector3, to: THREE.Vector3, t: number): THREE.Vector3 {
