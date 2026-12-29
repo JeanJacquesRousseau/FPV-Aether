@@ -63,7 +63,7 @@ describe("simulation loop", () => {
     const catalog = parseAircraftCatalog(JSON.parse(readFileSync(join(root, "public/data/aircraft.json"), "utf8")));
     const aircraft = catalog.aircraft[0]!;
     const model = new PlaceholderQuadModel();
-    model.init(aircraft, { position: { x: 0, y: 1, z: 0 }, yawRad: 0 });
+    model.init(aircraft, { position: { x: 0, y: 0, z: -1 }, yawRad: 0 });
     const loop = new SimulationLoop(model, new FlatWorld());
     const steps = loop.advance(2, () => ({
       throttle: 0,
