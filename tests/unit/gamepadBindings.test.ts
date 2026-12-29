@@ -34,6 +34,7 @@ function swappedPad(partial: Partial<RawGamepadSnapshot> = {}): RawGamepadSnapsh
     axes: [0.8, -1, -0.6, 0.4, 0, 0],
     buttons: [false, false, false, false],
     timestamp: 1,
+    index: 0,
     ...partial,
   };
 }
@@ -76,6 +77,7 @@ describe("gamepad bindings", () => {
     expect(session.bindings.axes.roll).toBe(0);
     expect(session.bindings.axes.pitch).toBe(3);
     expect(session.bindings.invert.throttle).toBe(true);
+    expect(session.bindings.invert.pitch).toBe(true);
 
     const live = swappedPad();
     expect(readBoundAxis(live, session.bindings, "yaw")).toBe(-0.6);
@@ -110,6 +112,6 @@ describe("gamepad bindings", () => {
 
   it("reports the moved axis and sign", () => {
     const detected = detectMovedAxis([0, 0, 0, 0], [0, -0.9, 0, 0], []);
-    expect(detected).toEqual({ index: 1, invert: true });
+    expect(detected).toEqual({ index: 1, invert: true, delta: -0.9 });
   });
 });

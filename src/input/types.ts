@@ -23,6 +23,7 @@ export interface ButtonBindings {
 
 export interface InputSettings {
   throttleMode: ThrottleMode;
+  incrementalRate: number;
   axes: Record<AxisName, AxisSettings>;
   calibration: Record<AxisName, AxisCalibration>;
   buttons: ButtonBindings;
@@ -41,6 +42,7 @@ export interface RawGamepadSnapshot {
   axes: number[];
   buttons: boolean[];
   timestamp: number;
+  index: number;
 }
 
 export interface ProcessedInput {

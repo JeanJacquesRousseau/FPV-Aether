@@ -1,4 +1,5 @@
-import { axisLabel, saveSettings, type KeyValueStore } from "../input/settings";
+import { clearAllPadBindings, clearPadBindings } from "../input/bindings";
+import { axisLabel, defaultSettings, saveSettings, type KeyValueStore } from "../input/settings";
 import type { AxisName, InputSettings, ThrottleMode } from "../input/types";
 import { AXIS_NAMES } from "../input/types";
 import type { CalibrationSession } from "../input/calibration";
@@ -66,6 +67,27 @@ export class SettingsPanel {
     requireElement<HTMLSelectElement>("throttle-mode").addEventListener("change", (event) => {
       const value = (event.target as HTMLSelectElement).value as ThrottleMode;
       this.settings.throttleMode = value;
+      this.persist();
+    });
+    requireElement<HTMLInputElement>("incremental-rate").addEventListener("change", (event) => {
+      const value = Number((event.target as HTMLInputElement).value);
+      if (Number.isFinite(value) && value > 0) this.settings.incrementalRate = value;
+      this.persist();
+    });
+    requireElement("restore-defaults").addEventListener("click", () => {
+      const next = defaultSettings();
+      next.selectedAircraftId = this.settings.selectedAircraftId;
+      next.selectedLocationId = this.settings.selectedLocationId;
+      next.googleMapsApiKey = this.settings.googleMapsApiKey;
+      next.cesiumIonToken = this.settings.cesiumIonToken;
+      this.settings = next;
+      clearAllPadBindings(this.store);
+      this.persist();
+      this.syncFromSettings();
+    });
+    requireElement("restore-pad-defaults").addEventListener("click", () => {
+      const pad = this.readPad();
+      if (pad.id) clearPadBindings(this.store, pad.id);
       this.persist();
     });
 
@@ -145,6 +167,7 @@ export class SettingsPanel {
 
   private syncFromSettings(): void {
     requireElement<HTMLSelectElement>("throttle-mode").value = this.settings.throttleMode;
+    requireElement<HTMLInputElement>("incremental-rate").value = String(this.settings.incrementalRate);
     for (const name of AXIS_NAMES) {
       const deadzone = this.axisHost.querySelector<HTMLInputElement>(`input[data-axis="${name}"][data-field="deadzone"]`);
       const expo = this.axisHost.querySelector<HTMLInputElement>(`input[data-axis="${name}"][data-field="expo"]`);

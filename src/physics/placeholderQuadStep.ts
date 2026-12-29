@@ -22,9 +22,10 @@ import type { CollisionWorld, FlightInputs, RigidBodyState, SpawnPose } from "./
  *
  * Body frame: +Y thrust/up, -Z nose/forward, +X right.
  * Stick signs expected by this step:
- * - roll +1 = roll right
- * - pitch +1 = nose up (stick back)
- * - yaw +1 = yaw right
+ * Canonical RC frame:
+ * - roll +1 = stick right = roll right
+ * - pitch +1 = stick forward = nose down
+ * - yaw +1 = stick right = yaw right
  *
  * This is intentionally simple. A later FlightModel can replace it without
  * changing the sim loop.
@@ -97,7 +98,8 @@ function targetBodyRates(inputs: FlightInputs, params: PlaceholderParams): Vec3 
   if (!inputs.armed) {
     return { x: 0, y: 0, z: 0 };
   }
-  // Positive pitch stick (nose up) is negative rotation about +X.
+  // Canonical pitch +1 is stick forward / nose down. In this body frame that is
+  // negative rotation about +X, matching the existing rate sign.
   const pitchRate = -axisRateRad(inputs.pitch, params.rates, 1);
   // Positive yaw stick (yaw right) is negative rotation about +Y in this frame.
   const yawRate = -axisRateRad(inputs.yaw, params.rates, 2);

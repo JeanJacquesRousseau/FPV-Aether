@@ -56,7 +56,12 @@ export function throttleFromAxis(axis: number, mode: ThrottleMode): number {
   }
 }
 
-export function stepIncrementalThrottle(current: number, axis: number, dt: number, ratePerSecond = 0.7): number {
+export function stepIncrementalThrottle(
+  current: number,
+  axis: number,
+  dt: number,
+  ratePerSecond = DEFAULT_INCREMENTAL_RATE,
+): number {
   return clamp(current + axis * ratePerSecond * dt, 0, 1);
 }
 
@@ -70,10 +75,12 @@ export const DS4_MODE2_AXES: Record<AxisName, number> = {
   pitch: 3,
 };
 
+/** User Invert defaults. Hardware invert lives on the mapping profile. */
 export const DEFAULT_INVERT: Record<AxisName, boolean> = {
-  // Gamepad Y axes read negative when the stick is pushed up / forward.
-  throttle: true,
+  throttle: false,
   yaw: false,
-  pitch: true,
+  pitch: false,
   roll: false,
 };
+
+export const DEFAULT_INCREMENTAL_RATE = 0.8;

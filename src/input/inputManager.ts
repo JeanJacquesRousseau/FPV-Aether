@@ -2,16 +2,15 @@ import { PHYSICS_DT } from "../sim/loop";
 import {
   cloneBindings,
   defaultBindingsForPad,
-  readBoundAxis,
-  resolvePadBindings,
   savePadBindings,
   type GamepadBindings,
 } from "./bindings";
 import { CalibrationSession } from "./calibration";
-import { readPreferredGamepad } from "./gamepad";
+import { gamepadApiAvailable, readPreferredGamepad } from "./gamepad";
 import { GamepadWatch } from "./gamepadWatch";
 import { KeyboardInput } from "./keyboard";
 import { processAxis, stepIncrementalThrottle, throttleFromAxis } from "./mapping";
+import { composedInvert, resolveInputConfig } from "./resolve";
 import type { KeyValueStore } from "./settings";
 import type { InputSettings, ProcessedInput, RawGamepadSnapshot } from "./types";
 import { AXIS_NAMES } from "./types";
@@ -27,19 +26,16 @@ export interface PilotCommand {
   debugToggle: boolean;
 }
 
-export const REARM_THROTTLE_MAX = 0.05;
+export const ARM_THROTTLE_MAX = 0.05;
+export const DEFAULT_FAILSAFE_GRACE_S = 0.3;
 
 export interface InputManagerOptions {
   store?: KeyValueStore | null;
   readPad?: () => RawGamepadSnapshot;
   now?: () => number;
+  failsafeGraceS?: number;
 }
 
-/**
- * Combines DualShock 4 (mode 2) and keyboard fallback.
- * Gamepad wins while a pad is connected and the sticks are outside the deadzone,
- * or whenever the keyboard is idle.
- */
 export class InputManager {
   readonly keyboard: KeyboardInput;
   readonly calibration = new CalibrationSession();
@@ -48,27 +44,34 @@ export class InputManager {
   private armed = false;
   private prevButtons: boolean[] = [];
   private lastProcessed: ProcessedInput | null = null;
-  private latched = { reset: false, cameraToggle: false, debugToggle: false };
+  private lastCommand: PilotCommand | null = null;
+  private latchedEvents = { reset: false, cameraToggle: false, debugToggle: false };
   private readonly store: KeyValueStore | null;
   private readonly readPad: () => RawGamepadSnapshot;
-  private activePadId = "";
+  private readonly now: () => number;
+  private readonly failsafeGraceS: number;
   private bindings: GamepadBindings = defaultBindingsForPad({ id: "", mapping: "standard", axes: [0, 0, 0, 0] });
   private readonly watch = new GamepadWatch();
-  private readonly now: () => number;
+  private latchedPad: { index: number; id: string } | null = null;
   private failsafe = false;
+  private failsafeStage: 0 | 1 | 2 = 0;
+  private failsafeElapsed = 0;
   private requireRearm = false;
+  private armBlockReason: string | null = null;
+  private timestampWarning = false;
 
   constructor(settings: InputSettings, target: Window = window, options: InputManagerOptions = {}) {
     this.settings = settings;
     this.keyboard = new KeyboardInput(target);
-    this.store = options.store ?? (typeof localStorage === "undefined" ? null : localStorage);
-    this.readPad = options.readPad ?? readPreferredGamepad;
+    this.store = options.store ?? null;
+    this.readPad = options.readPad ?? (() => readPreferredGamepad(this.armed ? this.latchedPad : null));
     this.now = options.now ?? (() => (typeof performance === "undefined" ? Date.now() : performance.now()));
+    this.failsafeGraceS = options.failsafeGraceS ?? DEFAULT_FAILSAFE_GRACE_S;
     target.addEventListener("gamepadconnected", (event) => {
-      this.watch.noteConnected(event.gamepad.id);
+      this.watch.noteConnected(event.gamepad.id, event.gamepad.index);
     });
     target.addEventListener("gamepaddisconnected", (event) => {
-      this.watch.noteDisconnected(event.gamepad.id);
+      this.watch.noteDisconnected(event.gamepad.id, event.gamepad.index);
     });
   }
 
@@ -92,16 +95,34 @@ export class InputManager {
     return this.failsafe;
   }
 
+  getArmBlockReason(): string | null {
+    return this.armBlockReason;
+  }
+
+  needsBind(): boolean {
+    const pad = this.readPad();
+    return resolveInputConfig(this.settings, pad, this.store).needsBind;
+  }
+
+  getOsdHint(): string | null {
+    if (this.failsafe) return "RX LOSS / FAILSAFE";
+    if (this.armBlockReason) return this.armBlockReason;
+    if (this.needsBind()) return "BIND AXES";
+    if (!gamepadApiAvailable() && !this.readPad().connected) return "GAMEPAD API UNAVAILABLE";
+    if (!this.readPad().connected) return "CONNECT CONTROLLER / PRESS ANY BUTTON";
+    if (this.timestampWarning) return "CONTROLLER TIMESTAMP STALE";
+    return null;
+  }
+
   setArmed(armed: boolean): void {
     this.armed = armed;
-    if (!armed && this.settings.throttleMode !== "incremental") {
-      // Keep incremental throttle where the pilot left it; other modes read the stick.
-    }
   }
 
   resetFlightState(): void {
     this.armed = false;
     this.incrementalThrottle = 0;
+    this.latchedPad = null;
+    this.watch.reset();
   }
 
   getLastProcessed(): ProcessedInput | null {
@@ -114,37 +135,45 @@ export class InputManager {
     this.calibration.startBind(pad, this.bindings);
   }
 
-  /** Sample once per physics step. dt defaults to the fixed physics step. */
   sample(dt = PHYSICS_DT): PilotCommand {
     const pad = this.readPad();
     const presence = this.watch.observe(pad, this.now());
-    if (presence.justLost && this.armed) {
-      this.enterFailsafe();
+    this.timestampWarning = presence.timestampWarning;
+
+    if (this.armed && presence.justLost) {
+      this.failsafeStage = 1;
+      this.failsafeElapsed = 0;
+      this.requireRearm = true;
     }
+
+    if (this.failsafeStage === 1) {
+      this.failsafeElapsed += dt;
+      if (this.failsafeElapsed >= this.failsafeGraceS) {
+        this.enterFailsafeStage2();
+      } else if (this.lastCommand) {
+        return this.holdLastCommand(pad);
+      }
+    }
+
     this.syncBindings(pad);
     if (this.calibration.phase === "bind") {
       const finished = this.calibration.observeBind(pad);
       if (finished && pad.id) {
         this.bindings = cloneBindings(this.calibration.bindings);
-        this.applyBindingInvert();
         if (this.store) savePadBindings(this.store, pad.id, this.bindings);
       }
     }
     this.calibration.observeRange(pad, this.bindings);
     const keys = this.keyboard.sample();
+    const resolved = resolveInputConfig(this.settings, pad, this.store);
 
-    const processedAxes = {
-      throttle: 0,
-      yaw: 0,
-      pitch: 0,
-      roll: 0,
-    };
+    const processedAxes = { throttle: 0, yaw: 0, pitch: 0, roll: 0 };
     if (pad.connected) {
       for (const name of AXIS_NAMES) {
-        const raw = readBoundAxis(pad, this.bindings, name);
+        const raw = pad.axes[resolved.axes[name]] ?? 0;
         processedAxes[name] = processAxis(raw, this.settings.calibration[name], {
           ...this.settings.axes[name],
-          invert: this.bindings.invert[name],
+          invert: composedInvert(resolved.hardwareInvert[name], resolved.userInvert[name]),
         });
       }
     }
@@ -168,9 +197,13 @@ export class InputManager {
       roll = keys.roll;
       pitch = keys.pitch;
       yaw = keys.yaw;
-      // Keyboard throttle is always incremental so a key tap does not slam the motors.
       const axis = (keys.throttleUp ? 1 : 0) + (keys.throttleDown ? -1 : 0);
-      this.incrementalThrottle = stepIncrementalThrottle(this.incrementalThrottle, axis, dt, 0.85);
+      this.incrementalThrottle = stepIncrementalThrottle(
+        this.incrementalThrottle,
+        axis,
+        dt,
+        this.settings.incrementalRate,
+      );
       keyboardActive = keys.anyFlightKey || keys.throttleUp || keys.throttleDown;
       source = keyboardActive || !pad.connected ? "keyboard" : source;
       throttleAxis = 0;
@@ -179,7 +212,12 @@ export class InputManager {
     let throttle: number;
     if (source === "keyboard" || this.settings.throttleMode === "incremental") {
       if (source !== "keyboard") {
-        this.incrementalThrottle = stepIncrementalThrottle(this.incrementalThrottle, throttleAxis, dt);
+        this.incrementalThrottle = stepIncrementalThrottle(
+          this.incrementalThrottle,
+          throttleAxis,
+          dt,
+          this.settings.incrementalRate,
+        );
       }
       throttle = this.incrementalThrottle;
     } else {
@@ -187,10 +225,10 @@ export class InputManager {
       this.incrementalThrottle = throttle;
     }
 
-    const armToggle = this.buttonEdge(pad, this.bindings.buttons.arm) || keys.armPressed;
-    const reset = this.buttonEdge(pad, this.bindings.buttons.reset) || keys.resetPressed;
-    const cameraToggle = this.buttonEdge(pad, this.bindings.buttons.camera) || keys.cameraPressed;
-    const debugToggle = this.buttonEdge(pad, this.bindings.buttons.debug) || keys.debugPressed;
+    const armToggle = this.buttonEdge(pad, resolved.buttons.arm) || keys.armPressed;
+    const reset = this.buttonEdge(pad, resolved.buttons.reset) || keys.resetPressed;
+    const cameraToggle = this.buttonEdge(pad, resolved.buttons.camera) || keys.cameraPressed;
+    const debugToggle = this.buttonEdge(pad, resolved.buttons.debug) || keys.debugPressed;
     this.prevButtons = pad.buttons;
 
     const stickThrottle = throttle;
@@ -201,22 +239,14 @@ export class InputManager {
     }
 
     if (armToggle) {
-      if (this.requireRearm) {
-        if (!presence.lost && pad.connected && stickThrottle <= REARM_THROTTLE_MAX) {
-          this.requireRearm = false;
-          this.failsafe = false;
-          this.armed = true;
-        }
-      } else {
-        this.armed = !this.armed;
-      }
+      this.tryArm(pad, stickThrottle, source, resolved.needsBind, presence.lost);
     }
     if (reset) {
       this.resetFlightState();
-      this.latched.reset = true;
+      this.latchedEvents.reset = true;
     }
-    if (cameraToggle) this.latched.cameraToggle = true;
-    if (debugToggle) this.latched.debugToggle = true;
+    if (cameraToggle) this.latchedEvents.cameraToggle = true;
+    if (debugToggle) this.latchedEvents.debugToggle = true;
 
     this.lastProcessed = {
       throttle,
@@ -230,7 +260,7 @@ export class InputManager {
       source,
     };
 
-    return {
+    const command = {
       throttle,
       roll,
       pitch,
@@ -240,44 +270,95 @@ export class InputManager {
       cameraToggle,
       debugToggle,
     };
+    this.lastCommand = command;
+    return command;
   }
 
   peekPad(): RawGamepadSnapshot {
     return this.readPad();
   }
 
-  /** UI events latched across the physics steps of one frame. */
   consumeLatchedEvents(): { reset: boolean; cameraToggle: boolean; debugToggle: boolean } {
-    const events = { ...this.latched };
-    this.latched = { reset: false, cameraToggle: false, debugToggle: false };
+    const events = { ...this.latchedEvents };
+    this.latchedEvents = { reset: false, cameraToggle: false, debugToggle: false };
     return events;
   }
 
-  private enterFailsafe(): void {
+  persistCurrentBindings(): void {
+    const pad = this.readPad();
+    if (this.store && pad.id) savePadBindings(this.store, pad.id, this.bindings);
+  }
+
+  private tryArm(
+    pad: RawGamepadSnapshot,
+    stickThrottle: number,
+    source: ProcessedInput["source"],
+    needsBind: boolean,
+    lost: boolean,
+  ): void {
+    if (this.armed) {
+      this.armed = false;
+      this.latchedPad = null;
+      this.watch.reset();
+      this.armBlockReason = null;
+      return;
+    }
+    if (needsBind && source === "gamepad") {
+      this.armBlockReason = "BIND AXES";
+      return;
+    }
+    if (stickThrottle > ARM_THROTTLE_MAX) {
+      this.armBlockReason = "THROTTLE";
+      return;
+    }
+    if (this.requireRearm && (lost || (!pad.connected && source !== "keyboard"))) {
+      this.armBlockReason = "RX LOSS / FAILSAFE";
+      return;
+    }
+    this.armed = true;
+    this.failsafe = false;
+    this.failsafeStage = 0;
+    this.requireRearm = false;
+    this.armBlockReason = null;
+    if (pad.connected) {
+      this.latchedPad = { index: pad.index, id: pad.id };
+      this.watch.latch(pad.id, pad.index);
+    }
+  }
+
+  private enterFailsafeStage2(): void {
     this.failsafe = true;
+    this.failsafeStage = 2;
     this.requireRearm = true;
     this.armed = false;
     this.incrementalThrottle = 0;
+    this.latchedPad = null;
   }
 
-  persistCurrentBindings(): void {
-    if (this.store && this.activePadId) {
-      savePadBindings(this.store, this.activePadId, this.bindings);
-    }
+  private holdLastCommand(pad: RawGamepadSnapshot): PilotCommand {
+    const held = this.lastCommand!;
+    this.lastProcessed = {
+      throttle: held.throttle,
+      yaw: held.yaw,
+      pitch: held.pitch,
+      roll: held.roll,
+      armed: true,
+      raw: pad,
+      processedAxes: this.lastProcessed?.processedAxes ?? { throttle: 0, yaw: 0, pitch: 0, roll: 0 },
+      keyboardActive: false,
+      source: "gamepad",
+    };
+    return { ...held, armToggle: false, reset: false, cameraToggle: false, debugToggle: false };
   }
 
   private syncBindings(pad: RawGamepadSnapshot): void {
     if (!pad.connected) return;
-    if (pad.id === this.activePadId) return;
-    this.activePadId = pad.id;
-    this.bindings = resolvePadBindings(this.store, pad);
-    this.applyBindingInvert();
-  }
-
-  private applyBindingInvert(): void {
-    for (const name of AXIS_NAMES) {
-      this.settings.axes[name].invert = this.bindings.invert[name];
-    }
+    const resolved = resolveInputConfig(this.settings, pad, this.store);
+    this.bindings = {
+      axes: { ...resolved.axes },
+      invert: { ...resolved.hardwareInvert },
+      buttons: { ...resolved.buttons },
+    };
   }
 
   private buttonEdge(pad: RawGamepadSnapshot, index: number): boolean {

@@ -11,6 +11,7 @@ import type { LocationDefinition, LocationsCatalog } from "./data/locationsCatal
 import { loadLocationsCatalog } from "./data/locationsCatalog";
 import { InputManager } from "./input/inputManager";
 import { loadSettings, saveSettings } from "./input/settings";
+import { createSettingsStore } from "./input/storage";
 import type { InputSettings } from "./input/types";
 import { createFlightModel } from "./physics/registry";
 import type { FlightModel } from "./physics/types";
@@ -37,7 +38,8 @@ export async function startApp(): Promise<void> {
     loadLocationsCatalog(),
   ]);
 
-  const store = window.localStorage;
+  const storage = createSettingsStore();
+  const store = storage.store;
   let settings = loadSettings(store);
   settings = ensureSelections(settings, aircraftCatalog, locationsCatalog);
   saveSettings(store, settings);
@@ -164,7 +166,20 @@ export async function startApp(): Promise<void> {
       rig.update(state, visual.root, frameDt);
       world.update(rig.active(), renderer);
       const ground = world.getGroundHeight(state.position.x, state.position.z);
-      if (flying) osd.update(state, ground, aircraft.cellCount, frameDt, input.isFailsafe());
+      if (flying) osd.update(state, ground, aircraft.cellCount, frameDt, input.getOsdHint());
+      const inputHint = requireElement("input-hint");
+      const hint = input.getOsdHint();
+      if (hint) {
+        inputHint.textContent = hint;
+        inputHint.classList.remove("hidden");
+      } else {
+        inputHint.classList.add("hidden");
+      }
+      const storageNotice = requireElement("storage-notice");
+      if (!storage.persistent) {
+        storageNotice.textContent = "Settings won't be saved";
+        storageNotice.classList.remove("hidden");
+      }
       debug.update(input.getLastProcessed(), loop.getStats());
       const status = requireElement("status-line");
       status.textContent = flying

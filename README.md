@@ -37,9 +37,10 @@ docs/contracts/
   aircraft.md
   world.md
   environment.md
+  input.md
 ```
 
-The simulation runs at 1000 Hz (1 ms step, P-INT-01) with an accumulator. The rate stays configurable through `SimulationLoop`. Rendering interpolates between the previous and current physics states. `stepPlaceholderQuad` is a pure function of state, inputs, `dt`, aircraft params, world queries, and the placeholder environment (calm default).
+The simulation runs at 1000 Hz (1 ms step, P-INT-01) with an accumulator. The rate stays configurable through `SimulationLoop`. After a stall the loop advances at most 50 substeps (P-INT-06, configurable) and drops the excess accumulated time so sim time slows instead of taking a larger dt. Rendering interpolates between the previous and current physics states. `stepPlaceholderQuad` is a pure function of state, inputs, `dt`, aircraft params, world queries, and the placeholder environment (calm default).
 
 Physics sits behind `FlightModel` (`init` / `step` / `getState` / `reset`). Worlds sit behind `World` (`load` / `unload`, spawn points, ground height, collision raycast). See `docs/contracts/`.
 
@@ -52,7 +53,7 @@ Mode 2 on a DualShock 4: left stick throttle (Y) and yaw (X), right stick pitch 
 - Center = hover / 50%
 - Incremental
 
-Keyboard fallback: WASD or arrows for pitch/roll, Q/E yaw, R/F throttle, Space arm, Backspace reset, C camera, `` ` `` debug.
+Keyboard fallback: WASD or arrows for pitch/roll (`W` is pitch forward / nose down), Q/E yaw, R/F throttle, Space arm, Backspace reset, C camera, `` ` `` debug. Canonical stick signs are documented in `docs/contracts/input.md`.
 
 Default pad buttons: Cross arm, Circle reset, Square camera, Triangle debug. Axis indices are not hardcoded: standard mapping is the default, known non-standard DualShock 4 Bluetooth profiles are selected from the pad id, and Settings → Bind axes can detect each stick. Bindings persist per gamepad id in `localStorage`, along with deadzone, expo, invert, and calibration.
 

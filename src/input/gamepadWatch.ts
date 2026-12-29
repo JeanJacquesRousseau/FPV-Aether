@@ -1,87 +1,97 @@
 import type { RawGamepadSnapshot } from "./types";
 
-export const GAMEPAD_STALE_MS = 2000;
+export const GAMEPAD_TIMESTAMP_WARN_MS = 10_000;
 
 export interface GamepadWatchState {
   lost: boolean;
   justLost: boolean;
   justReconnected: boolean;
+  timestampWarning: boolean;
 }
 
 /**
- * Tracks a previously seen pad across connection events, getGamepads() gaps,
- * and timestamps that stop advancing.
+ * Tracks one pad. RX loss is only a disconnect event, a missing pad, or connected=false.
+ * A frozen timestamp is a warning after GAMEPAD_TIMESTAMP_WARN_MS, never a failsafe by itself.
  */
 export class GamepadWatch {
   private liveId = "";
+  private liveIndex = -1;
   private lastTimestamp = 0;
   private lastTimestampChangeMs = 0;
-  private sawTimestampAdvance = false;
   private lost = false;
   private eventDisconnected = false;
+  private timestampWarning = false;
 
-  noteConnected(id: string): void {
+  noteConnected(id: string, index?: number): void {
     if (this.liveId && id && id !== this.liveId) return;
+    if (this.liveIndex >= 0 && index !== undefined && index !== this.liveIndex) return;
     this.eventDisconnected = false;
   }
 
-  noteDisconnected(id: string): void {
-    if (!this.liveId || !id || id === this.liveId) {
-      this.eventDisconnected = true;
-    }
+  noteDisconnected(id: string, index?: number): void {
+    const idMatch = !this.liveId || !id || id === this.liveId;
+    const indexMatch = index === undefined || this.liveIndex < 0 || index === this.liveIndex;
+    if (idMatch && indexMatch) this.eventDisconnected = true;
   }
 
   observe(pad: RawGamepadSnapshot, nowMs: number): GamepadWatchState {
     const wasLost = this.lost;
-    const present = pad.connected && pad.id.length > 0 && !this.eventDisconnected;
+    const present =
+      pad.connected &&
+      pad.id.length > 0 &&
+      !this.eventDisconnected &&
+      (this.liveIndex < 0 || pad.index === this.liveIndex) &&
+      (this.liveId.length === 0 || pad.id === this.liveId);
 
     if (present) {
-      if (!this.liveId) this.liveId = pad.id;
-      if (pad.id === this.liveId) {
-        if (pad.timestamp !== this.lastTimestamp) {
-          if (this.lastTimestamp !== 0) this.sawTimestampAdvance = true;
-          this.lastTimestamp = pad.timestamp;
-          this.lastTimestampChangeMs = nowMs;
-        } else if (this.lastTimestampChangeMs === 0) {
-          this.lastTimestamp = pad.timestamp;
-          this.lastTimestampChangeMs = nowMs;
-        }
+      if (!this.liveId) {
+        this.liveId = pad.id;
+        this.liveIndex = pad.index;
+      }
+      if (pad.timestamp !== this.lastTimestamp) {
+        this.lastTimestamp = pad.timestamp;
+        this.lastTimestampChangeMs = nowMs;
+        this.timestampWarning = false;
+      } else if (this.lastTimestampChangeMs === 0) {
+        this.lastTimestamp = pad.timestamp;
+        this.lastTimestampChangeMs = nowMs;
+      } else if (nowMs - this.lastTimestampChangeMs >= GAMEPAD_TIMESTAMP_WARN_MS) {
+        this.timestampWarning = true;
       }
     }
 
     const missing = this.liveId.length > 0 && !present;
-    const stale =
-      this.liveId.length > 0 &&
-      present &&
-      this.sawTimestampAdvance &&
-      nowMs - this.lastTimestampChangeMs >= GAMEPAD_STALE_MS;
-
-    this.lost = missing || stale || (this.liveId.length > 0 && this.eventDisconnected);
+    this.lost = missing || (this.liveId.length > 0 && this.eventDisconnected);
 
     if (!this.lost && wasLost && present) {
       this.eventDisconnected = false;
-      this.sawTimestampAdvance = false;
       this.lastTimestamp = pad.timestamp;
       this.lastTimestampChangeMs = nowMs;
-    }
-
-    if (this.lost && !this.liveId && pad.id) {
-      this.liveId = pad.id;
+      this.timestampWarning = false;
     }
 
     return {
       lost: this.lost,
       justLost: this.lost && !wasLost,
       justReconnected: !this.lost && wasLost,
+      timestampWarning: this.timestampWarning,
     };
+  }
+
+  latch(id: string, index: number): void {
+    this.liveId = id;
+    this.liveIndex = index;
+    this.lost = false;
+    this.eventDisconnected = false;
   }
 
   reset(): void {
     this.liveId = "";
+    this.liveIndex = -1;
     this.lastTimestamp = 0;
     this.lastTimestampChangeMs = 0;
-    this.sawTimestampAdvance = false;
     this.lost = false;
     this.eventDisconnected = false;
+    this.timestampWarning = false;
   }
 }

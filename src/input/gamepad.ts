@@ -1,46 +1,62 @@
 import type { RawGamepadSnapshot } from "./types";
+import { isDualShock4Id } from "./bindings";
 
-export function readPreferredGamepad(): RawGamepadSnapshot {
-  const empty: RawGamepadSnapshot = {
+export function emptyGamepadSnapshot(): RawGamepadSnapshot {
+  return {
     connected: false,
     id: "",
     mapping: "",
     axes: [],
     buttons: [],
     timestamp: 0,
+    index: -1,
   };
-  if (typeof navigator === "undefined" || typeof navigator.getGamepads !== "function") {
-    return empty;
-  }
+}
+
+export function gamepadApiAvailable(): boolean {
+  return typeof navigator !== "undefined" && typeof navigator.getGamepads === "function";
+}
+
+export function listGamepads(): RawGamepadSnapshot[] {
+  if (!gamepadApiAvailable()) return [];
   const pads = navigator.getGamepads();
-  let fallback: Gamepad | null = null;
-  for (const pad of pads) {
+  const result: RawGamepadSnapshot[] = [];
+  for (let index = 0; index < pads.length; index++) {
+    const pad = pads[index];
     if (!pad) continue;
-    if (!fallback) fallback = pad;
-    if (isDualShock4(pad.id)) {
-      return snapshot(pad);
-    }
+    result.push(snapshot(pad, index));
   }
-  return fallback ? snapshot(fallback) : empty;
+  return result;
+}
+
+export function readPreferredGamepad(latched?: { index: number; id: string } | null): RawGamepadSnapshot {
+  const pads = listGamepads();
+  if (latched) {
+    const match = pads.find((pad) => pad.index === latched.index && pad.id === latched.id);
+    if (match) return match;
+    return emptyGamepadSnapshot();
+  }
+  let fallback: RawGamepadSnapshot | null = null;
+  for (const pad of pads) {
+    if (!pad.connected) continue;
+    if (!fallback) fallback = pad;
+    if (isDualShock4(pad.id)) return pad;
+  }
+  return fallback ?? emptyGamepadSnapshot();
 }
 
 export function isDualShock4(id: string): boolean {
-  const lower = id.toLowerCase();
-  return (
-    lower.includes("dualshock") ||
-    lower.includes("wireless controller") ||
-    lower.includes("054c") ||
-    lower.includes("sony")
-  );
+  return isDualShock4Id(id);
 }
 
-function snapshot(pad: Gamepad): RawGamepadSnapshot {
+function snapshot(pad: Gamepad, index: number): RawGamepadSnapshot {
   return {
-    connected: true,
+    connected: pad.connected !== false,
     id: pad.id,
     mapping: pad.mapping,
     axes: [...pad.axes],
     buttons: pad.buttons.map((button) => button.pressed || button.value > 0.5),
     timestamp: pad.timestamp,
+    index,
   };
 }

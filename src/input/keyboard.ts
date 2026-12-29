@@ -44,8 +44,8 @@ export class KeyboardInput {
   }
 
   sample(): KeyboardState {
-    const pitch = (this.held("KeyS") || this.held("ArrowDown") ? 1 : 0) + (this.held("KeyW") || this.held("ArrowUp") ? -1 : 0);
-    // W / ArrowUp = stick forward = nose down = pitch -1. S = nose up = +1.
+    const pitch = (this.held("KeyW") || this.held("ArrowUp") ? 1 : 0) + (this.held("KeyS") || this.held("ArrowDown") ? -1 : 0);
+    // Canonical frame: W / ArrowUp = stick forward = pitch +1 = nose down.
     const roll = (this.held("KeyD") || this.held("ArrowRight") ? 1 : 0) + (this.held("KeyA") || this.held("ArrowLeft") ? -1 : 0);
     const yaw = (this.held("KeyE") ? 1 : 0) + (this.held("KeyQ") ? -1 : 0);
     const state: KeyboardState = {
