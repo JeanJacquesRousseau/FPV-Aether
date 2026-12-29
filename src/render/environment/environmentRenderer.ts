@@ -7,28 +7,6 @@ import type { EnvironmentConfig, EnvironmentLocation, QualityTier } from "../../
 import type { ReleasePreset } from "../../environment/releasePreset";
 import type { World } from "../../world/types";
 import { solarPositionForRender } from "./renderCoordinates";
-import { PUERTO_PLATA_CALM_SUNNY } from "../../environment/releasePreset";
-import {
-  AutoExposure, clearSkyLighting, toneMappingExposureForEv100, type ClearSkyInputs,
-} from "../../environment/clearSky";
-import { applyCalmSea, createSeaHorizonSkirt, setCalmSeaTime, type WaterDepthSampler } from "./calmSeaMaterial";
-import { applyMapMaterialAlbedos, materialTableFromWorld, meanTableAlbedo } from "./materialAlbedo";
-import { clampSceneEvToDjiFpv, type DjiColourProfile } from "../../environment/djiFpvCamera";
-import { applyAerialPerspective, createReleaseSkyMaterial } from "./releaseSky";
-
-/** Metered EV: clear-sky model EV, offset so the default sun lands on the preset EV100. */
-function clearSkyEv(modelEv100: number, presetEv100: number): number {
-  return modelEv100 + (presetEv100 - RELEASE_MODEL_EV_AT_DEFAULT);
-}
-/** clearSkyLighting EV100 at the default 20.095° sun, computed once at module load. */
-const RELEASE_MODEL_EV_AT_DEFAULT = (() => {
-  const r = PUERTO_PLATA_CALM_SUNNY;
-  return clearSkyLighting(r.sun.elevationApparentDeg, {
-    aod550: r.sky.aod550, angstromAlpha: r.sky.angstromAlpha,
-    aerosolSingleScatteringAlbedo: r.sky.aerosolSingleScatteringAlbedo,
-    ozoneDobson: r.sky.ozoneDobson, pressureHpa: r.atmosphere.pressurePa / 100, groundAlbedo: r.sky.groundAlbedo,
-  }).ev100;
-})();
 
 const LIGHT_HEMI = "environment-hemi";
 const LIGHT_SUN = "environment-sun";
@@ -106,26 +84,7 @@ export class EnvironmentRenderer {
   private lensScene: THREE.Scene | null = null;
   private lensCamera: THREE.OrthographicCamera | null = null;
   private target: THREE.WebGLRenderTarget | null = null;
-  private releaseActive = false;
-  private releaseLookRequested = false;
-  private seaSkirt: THREE.Mesh | null = null;
-  private colourProfile: DjiColourProfile = "standard";
-  private mapGroundAlbedo: number | null = null;
-  private releaseSky: THREE.ShaderMaterial | null = null;
-  private legacySkyMaterial: THREE.Material | null = null;
-  private seaMaterials: THREE.MeshStandardMaterial[] = [];
-  private seaWorld: World | null = null;
-  private savedTone: { mapping: THREE.ToneMapping; exposure: number } | null = null;
-  private lastReleaseSimTime = 0;
-  private lastReleaseDt = 0;
-  private readonly autoExposure = new AutoExposure(
-    PUERTO_PLATA_CALM_SUNNY.exposure.defaultEv100,
-    PUERTO_PLATA_CALM_SUNNY.exposure.minEv100,
-    PUERTO_PLATA_CALM_SUNNY.exposure.maxEv100,
-    PUERTO_PLATA_CALM_SUNNY.exposure.adaptToDarkerS,
-    PUERTO_PLATA_CALM_SUNNY.exposure.adaptToBrighterS,
-  );
-  private sunApparentElevationDeg = 90;
+  private releaseLook: ReleasePreset | null = null;
 
   constructor(options: EnvironmentRendererOptions) {
     this.scene = options.scene;
@@ -162,6 +121,7 @@ export class EnvironmentRenderer {
     this.location = location;
     this.timeZone = timeZone;
     this.registerMaterials(world.getRoot());
+    if (this.releaseLook) this.restyleWater(this.releaseLook);
     this.stripForeignLights();
   }
 
@@ -219,15 +179,35 @@ export class EnvironmentRenderer {
     this.sunBlendFromDay = this.dayFactor;
   }
 
-
   /**
-   * Slice entry point. Keeps the release/slice-1 call from app.ts.
-   * The full calm-and-sunny look (sky, sea, aerial perspective, auto exposure) is applied
-   * when the active config is puerto-plata-calm-sunny, and also when this is called.
+   * Closest existing look for the slice preset. Hillaire/Hosek sky, auto exposure,
+   * and swell stay as gaps; fog, AgX, sea colour, and roughness are applied here.
    */
   applyReleaseLook(preset: ReleasePreset): void {
-    this.releaseLookRequested = preset.id === PUERTO_PLATA_CALM_SUNNY.id;
-    if (this.releaseLookRequested && !this.releaseActive) this.setReleaseLook(true);
+    this.releaseLook = preset;
+    this.renderer.toneMapping = THREE.AgXToneMapping;
+    this.renderer.toneMappingExposure = preset.exposure.toneMappingExposureAtDefaultEv;
+    const fogColour = new THREE.Color(preset.sky.fogFallbackSrgb);
+    this.scene.fog = new THREE.FogExp2(fogColour.getHex(), 1.9776 / preset.sky.visibilityM);
+    if (this.scene.background instanceof THREE.Color) this.scene.background.copy(fogColour);
+    this.restyleWater(preset);
+  }
+
+  private restyleWater(preset: ReleasePreset): void {
+    const root = this.world?.getRoot();
+    if (!root) return;
+    root.traverse((obj) => {
+      if (!(obj instanceof THREE.Mesh)) return;
+      const materials = Array.isArray(obj.material) ? obj.material : [obj.material];
+      for (const material of materials) {
+        if (material.userData.surface !== "water" && obj.userData.surface !== "water") continue;
+        if (material instanceof THREE.MeshStandardMaterial) {
+          material.color.set(preset.sea.deepColourSrgb);
+          material.roughness = preset.sea.roughness;
+          material.metalness = 0;
+        }
+      }
+    });
   }
 
   applyVisual(
@@ -239,7 +219,7 @@ export class EnvironmentRenderer {
     paused = false,
     precipTarget: EnvironmentConfig = config,
   ): void {
-    const visibility = Math.max(50, config.visual.visibilityM);
+    const visibility = Math.max(50, this.releaseLook?.sky.visibilityM ?? config.visual.visibilityM);
     const fog = this.scene.fog;
     if (fog instanceof THREE.FogExp2) {
       fog.density = 1.9776 / visibility;
@@ -262,18 +242,18 @@ export class EnvironmentRenderer {
       this.sun.intensity = this.sunBlendFromIntensity + (this.sun.intensity - this.sunBlendFromIntensity) * curved;
       this.hemi.intensity = this.sunBlendFromHemi + (this.hemi.intensity - this.sunBlendFromHemi) * curved;
       this.dayFactor = this.sunBlendFromDay + (this.dayFactor - this.sunBlendFromDay) * curved;
-      if (skyMat.uniforms.uDay) skyMat.uniforms.uDay.value = this.dayFactor;
+      skyMat.uniforms.uDay!.value = this.dayFactor;
     }
     this.sun.visible = this.sun.intensity > 0;
-    const release = this.releaseLookRequested || config.id === PUERTO_PLATA_CALM_SUNNY.id;
-    if (release !== this.releaseActive) this.setReleaseLook(release);
-    if (release) {
-      this.applyReleaseLighting(light.direct, light.cloud, light.horizon);
-      return;
-    }
     const horizon = new THREE.Color().setHSL(0.58, 0.35 * (1 - overcast), 0.62 - 0.12 * overcast);
-    if (this.scene.fog instanceof THREE.FogExp2) this.scene.fog.color.copy(horizon);
-    if (this.scene.background instanceof THREE.Color) this.scene.background.copy(horizon);
+    if (this.releaseLook) {
+      const fogColour = new THREE.Color(this.releaseLook.sky.fogFallbackSrgb);
+      if (this.scene.fog instanceof THREE.FogExp2) this.scene.fog.color.copy(fogColour);
+      if (this.scene.background instanceof THREE.Color) this.scene.background.copy(fogColour);
+    } else {
+      if (this.scene.fog instanceof THREE.FogExp2) this.scene.fog.color.copy(horizon);
+      if (this.scene.background instanceof THREE.Color) this.scene.background.copy(horizon);
+    }
     skyMat.uniforms.uOvercast!.value = overcast;
     skyMat.uniforms.uHorizon!.value.copy(horizon);
     this.updatePrecipCount(precipTarget, preview, simTimeS, paused);
@@ -320,8 +300,6 @@ export class EnvironmentRenderer {
       this.updateSun();
       this.lastSunUpdate = simTimeS;
     }
-    this.lastReleaseDt = paused ? 0 : Math.max(0, simTimeS - this.lastReleaseSimTime);
-    this.lastReleaseSimTime = simTimeS;
     this.applyVisual(
       preview ?? model.state.config,
       model.state.wetness,
@@ -331,13 +309,6 @@ export class EnvironmentRenderer {
       paused,
       preview ?? model.appliedConfig,
     );
-    if (this.releaseActive) {
-      if (this.releaseSky) this.releaseSky.uniforms.uCameraAltM!.value = Math.max(0.5, camera.position.y);
-      this.followShadowCamera(camera);
-      if (this.seaSkirt) this.seaSkirt.position.set(camera.position.x, -0.25, camera.position.z);
-      for (const m of this.seaMaterials) setCalmSeaTime(m, simTimeS);
-      if (this.world && this.world !== this.seaWorld) this.attachReleaseSea();
-    }
     this.frameMs = performance.now() - started;
   }
 
@@ -431,7 +402,7 @@ export class EnvironmentRenderer {
 
   private updateSun(): void {
     const utc = localTimeToUtc(this.localDate, this.localHour, this.timeZone);
-    const { solar, direction } = solarPositionForRender(this.location, utc);
+    const { direction } = solarPositionForRender(this.location, utc);
     let dir = new THREE.Vector3(direction.x, direction.y, direction.z).normalize();
     if (this.sunBlendDurationS > 0) {
       const progress = Math.min(1, Math.max(0, (this.lastSimTime - this.sunBlendStartS) / this.sunBlendDurationS));
@@ -450,14 +421,13 @@ export class EnvironmentRenderer {
     this.sun.target.position.set(0, 0, 0);
     const elev = Math.asin(THREE.MathUtils.clamp(dir.y, -1, 1)) * 180 / Math.PI;
     this.sunElevationDeg = elev;
-    this.sunApparentElevationDeg = this.sunBlendDurationS > 0 ? elev : solar.apparentElevationDeg;
     const day = THREE.MathUtils.smoothstep(elev, -4, 3);
     this.dayFactor = day;
     const warm = THREE.MathUtils.clamp(1 - elev / 40, 0, 1);
     this.sun.color.setRGB(1, 0.96 - 0.18 * warm, 0.88 - 0.28 * warm);
     const skyMat = this.sky.material as THREE.ShaderMaterial;
-    if (skyMat.uniforms.uSunDir) skyMat.uniforms.uSunDir.value.copy(dir);
-    if (skyMat.uniforms.uDay) skyMat.uniforms.uDay.value = day;
+    skyMat.uniforms.uSunDir!.value.copy(dir);
+    skyMat.uniforms.uDay!.value = day;
   }
 
   private advanceSunBlend(simTimeS: number, paused: boolean): void {
@@ -580,140 +550,6 @@ export class EnvironmentRenderer {
     material.needsUpdate = true;
   }
 
-
-  /** Standard is the DJI FPV default. D-Cinelike uses the flatter Neutral curve as an approximation. */
-  setColourProfile(profile: DjiColourProfile): void {
-    this.colourProfile = profile;
-    if (!this.releaseActive) return;
-    this.renderer.toneMapping = profile === "d-cinelike" ? THREE.NeutralToneMapping : THREE.AgXToneMapping;
-  }
-
-  private followShadowCamera(camera: THREE.PerspectiveCamera): void {
-    if (!this.sun.castShadow) return;
-    const dir = this.sun.position.clone().sub(this.sun.target.position);
-    if (dir.lengthSq() < 1e-6) dir.set(0, 1, 0);
-    dir.normalize();
-    this.sun.target.position.copy(camera.position);
-    this.sun.position.copy(camera.position).addScaledVector(dir, 220);
-    this.sun.target.updateMatrixWorld();
-    // Single map, tightened around the camera for low-altitude FPV. Medium 1024 over 140 m is ~0.14 m/texel.
-    const half = this.quality === "high" ? 90 : 70;
-    const cam = this.sun.shadow.camera;
-    cam.left = -half;
-    cam.right = half;
-    cam.top = half;
-    cam.bottom = -half;
-    cam.near = 1;
-    cam.far = 500;
-    cam.updateProjectionMatrix();
-    this.sun.shadow.bias = -0.0004;
-    this.sun.shadow.normalBias = 0.04;
-  }
-
-  private setReleaseLook(active: boolean): void {
-    this.releaseActive = active;
-    if (active) {
-      this.savedTone = { mapping: this.renderer.toneMapping, exposure: this.renderer.toneMappingExposure };
-      this.renderer.toneMapping = this.colourProfile === "d-cinelike" ? THREE.NeutralToneMapping : THREE.AgXToneMapping;
-      this.renderer.toneMappingExposure = toneMappingExposureForEv100(this.autoExposure.ev100);
-      if (!this.releaseSky) this.releaseSky = createReleaseSkyMaterial();
-      if (!this.legacySkyMaterial) this.legacySkyMaterial = this.sky.material as THREE.Material;
-      this.sky.material = this.releaseSky;
-      this.scene.fog = new THREE.FogExp2(0xc5d7e8, 1.9776 / PUERTO_PLATA_CALM_SUNNY.sky.visibilityM);
-      this.attachReleaseSea();
-      this.applyReleaseAerial();
-    } else {
-      if (this.savedTone) {
-        this.renderer.toneMapping = this.savedTone.mapping;
-        this.renderer.toneMappingExposure = this.savedTone.exposure;
-        this.savedTone = null;
-      }
-      if (this.legacySkyMaterial) this.sky.material = this.legacySkyMaterial;
-      if (this.seaSkirt) this.seaSkirt.visible = false;
-    }
-  }
-
-  private attachReleaseSea(): void {
-    if (!this.world) return;
-    this.seaWorld = this.world;
-    const sampler = waterDepthSampler(this.world);
-    this.seaMaterials = applyCalmSea(this.world.getRoot(), {}, sampler);
-    const table = materialTableFromWorld(this.world);
-    applyMapMaterialAlbedos(this.world.getRoot(), table);
-    this.mapGroundAlbedo = meanTableAlbedo(table);
-    if (!this.seaSkirt) {
-      this.seaSkirt = createSeaHorizonSkirt();
-      this.scene.add(this.seaSkirt);
-      const mat = this.seaSkirt.material as THREE.MeshStandardMaterial;
-      this.seaMaterials.push(mat);
-    }
-    this.seaSkirt.visible = true;
-    if (this.releaseSky) applyAerialPerspective(this.seaSkirt.material as THREE.Material, this.releaseSky.uniforms);
-  }
-
-  private applyReleaseAerial(): void {
-    if (!this.releaseSky || !this.world) return;
-    const shared = this.releaseSky.uniforms;
-    this.world.getRoot().traverse((obj) => {
-      const mesh = obj as THREE.Mesh;
-      if (!mesh.isMesh) return;
-      const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-      for (const m of mats) {
-        applyAerialPerspective(m, shared);
-      }
-    });
-  }
-
-  /**
-   * Physical sun and sky for the release preset. Direct sun keeps the QA cloud and horizon
-   * factor lightingFactors(...).direct; the hemisphere keeps the QA diffuse term, rescaled
-   * from the legacy 1.45 sun units to lux.
-   */
-  private applyReleaseLighting(direct: number, cloud: number, horizon: number): void {
-    const r = PUERTO_PLATA_CALM_SUNNY;
-    const inputs: ClearSkyInputs = {
-      aod550: r.sky.aod550,
-      angstromAlpha: r.sky.angstromAlpha,
-      aerosolSingleScatteringAlbedo: r.sky.aerosolSingleScatteringAlbedo,
-      ozoneDobson: r.sky.ozoneDobson,
-      pressureHpa: r.atmosphere.pressurePa / 100,
-      groundAlbedo: this.mapGroundAlbedo ?? r.sky.groundAlbedo,
-    };
-    const l = clearSkyLighting(this.sunApparentElevationDeg, inputs);
-    const sun = l.sunColourLinear;
-    const skyC = l.skyColourLinear;
-    this.sun.color.setRGB(sun[0], sun[1], sun[2], THREE.LinearSRGBColorSpace);
-    this.sun.intensity = l.directNormalLux * direct;
-    this.sun.visible = this.sun.intensity > 0;
-    this.hemi.color.setRGB(skyC[0], skyC[1], skyC[2], THREE.LinearSRGBColorSpace);
-    // Ground bounce. Three's hemisphere mixes toward groundColor as the normal turns down, and
-    // groundColor is scaled by the light intensity (the sky diffuse). Scale it so a downward
-    // face receives albedo × global horizontal illuminance, the reflected ground irradiance.
-    const a = this.mapGroundAlbedo ?? r.sky.groundAlbedo;
-    const bounce = l.diffuseHorizontalLux > 1 ? l.globalHorizontalLux / l.diffuseHorizontalLux : 1;
-    this.hemi.groundColor.setRGB(a * bounce, a * 0.95 * bounce, a * 0.85 * bounce, THREE.LinearSRGBColorSpace);
-    const horizontal = Math.max(0, Math.sin(this.sunElevationDeg * Math.PI / 180));
-    const diffused = 1.45 * (1 - cloud) *
-      Math.min(0.35 * horizontal + 0.15 * this.dayFactor, 0.5 * horizon * horizontal);
-    this.hemi.intensity = l.diffuseHorizontalLux * horizon + diffused * (l.directNormalLux / 1.45) * 0.1;
-    // Apparent sun direction for the sky and disc.
-    const utc = localTimeToUtc(this.localDate, this.localHour, this.timeZone);
-    const { direction } = solarPositionForRender(this.location, utc);
-    const az = Math.atan2(direction.x, -direction.z);
-    const e = this.sunApparentElevationDeg * Math.PI / 180;
-    const dir = new THREE.Vector3(Math.cos(e) * Math.sin(az), Math.sin(e), -Math.cos(e) * Math.cos(az));
-    if (this.releaseSky) {
-      (this.releaseSky.uniforms.uSunDir!.value as THREE.Vector3).copy(dir);
-      // Top-of-atmosphere illuminance in the sun chromaticity is not needed; scale by transmittance ratio.
-      const top = 128000;
-      (this.releaseSky.uniforms.uSunIlluminance!.value as THREE.Vector3).set(sun[0] * top, sun[1] * top, sun[2] * top);
-    }
-    this.sun.position.copy(dir).multiplyScalar(200);
-    const target = clampSceneEvToDjiFpv(clearSkyEv(l.ev100, r.exposure.defaultEv100));
-    const ev = clampSceneEvToDjiFpv(this.autoExposure.update(target, this.lastReleaseDt));
-    this.renderer.toneMappingExposure = toneMappingExposureForEv100(ev);
-  }
-
   private stripForeignLights(): void {
     const remove: THREE.Object3D[] = [];
     this.scene.traverse((obj) => {
@@ -824,7 +660,3 @@ function slerpDirection(from: THREE.Vector3, to: THREE.Vector3, t: number): THRE
   ).normalize();
 }
 
-function waterDepthSampler(world: World): WaterDepthSampler | null {
-  const candidate = world as World & { getWaterDepth?: (north: number, east: number) => number | null };
-  return typeof candidate.getWaterDepth === "function" ? (n, e) => candidate.getWaterDepth!(n, e) : null;
-}
