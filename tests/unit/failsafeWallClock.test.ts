@@ -1,7 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { defaultSettings } from "../../src/input/settings";
 import { InputManager } from "../../src/input/inputManager";
 import type { RawGamepadSnapshot } from "../../src/input/types";
+import { resetInputState } from "../../src/input/bindings";
 
 function pad(partial: Partial<RawGamepadSnapshot> = {}): RawGamepadSnapshot {
   return {
@@ -29,6 +30,8 @@ function armedInput(clock: { now: number }, readPad: () => RawGamepadSnapshot): 
   input.sample(0.001);
   return input;
 }
+
+beforeEach(() => resetInputState());
 
 describe("F31 wall-clock failsafe grace", () => {
   it("failsafes after a 1.2 s animation-frame suspension during a loss", () => {

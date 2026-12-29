@@ -1,6 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import {
   defaultBindingsForPad,
+  forgetFingerprintedProfile,
+  observeRestProof,
+  setMappingLocked,
   detectMovedAxis,
   loadPadBindings,
   readBoundAxis,
@@ -11,6 +14,7 @@ import {
 import { CalibrationSession } from "../../src/input/calibration";
 import { processAxis } from "../../src/input/mapping";
 import type { RawGamepadSnapshot } from "../../src/input/types";
+import { resetInputState } from "../../src/input/bindings";
 
 function memoryStore(initial: Record<string, string> = {}) {
   const data = { ...initial };
@@ -39,6 +43,8 @@ function swappedPad(partial: Partial<RawGamepadSnapshot> = {}): RawGamepadSnapsh
   };
 }
 
+beforeEach(() => resetInputState());
+
 describe("gamepad bindings", () => {
   it("uses the standard axis order when mapping is standard", () => {
     const pad = swappedPad({ mapping: "standard", axes: [-0.6, -1, 0.8, 0.4] });
@@ -52,6 +58,10 @@ describe("gamepad bindings", () => {
     const rest = swappedPad({
       axes: [0, 0, 0, -1, 0, -1],
     });
+    setMappingLocked(false);
+    forgetFingerprintedProfile(rest.id);
+    observeRestProof(rest, 0);
+    observeRestProof(rest, 500);
     const bindings = defaultBindingsForPad(rest);
     const pad = swappedPad({
       axes: [0, 0, 0, -1, 0.7, -1],

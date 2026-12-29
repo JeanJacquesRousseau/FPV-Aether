@@ -1,7 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { defaultSettings } from "../../src/input/settings";
 import { InputManager } from "../../src/input/inputManager";
 import type { RawGamepadSnapshot } from "../../src/input/types";
+import { resetInputState } from "../../src/input/bindings";
 
 const IDS = [
   "Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 09cc)",
@@ -11,6 +12,8 @@ const IDS = [
 function disconnected(): RawGamepadSnapshot {
   return { connected: false, id: "", mapping: "", axes: [], buttons: [], timestamp: 0, index: -1 };
 }
+
+beforeEach(() => resetInputState());
 
 describe("F27 fingerprint cache key", () => {
   for (const id of IDS) {
@@ -24,10 +27,14 @@ describe("F27 fingerprint cache key", () => {
         timestamp: 1,
         index: 0,
       };
+      let now = 0;
       const input = new InputManager(defaultSettings(), { addEventListener() {}, removeEventListener() {} } as unknown as Window, {
         store: null,
         readPad: () => current,
+        now: () => now,
       });
+      input.sample(0.001);
+      now = 500;
       input.sample(0.001);
       expect(input.needsBind()).toBe(false);
 

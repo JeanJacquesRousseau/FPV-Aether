@@ -201,6 +201,14 @@ export async function startApp(): Promise<void> {
         mapBanner.classList.add("hidden");
       }
       debug.update(input.getLastProcessed(), loop.getStats());
+      const menuStatus = requireElement("menu-input-status");
+      if (!flying && (hint === "CONNECT CONTROLLER / PRESS ANY BUTTON" || hint === "GAMEPAD API UNAVAILABLE")) {
+        menuStatus.textContent = hint;
+        menuStatus.classList.remove("hidden");
+      } else {
+        menuStatus.textContent = "";
+        menuStatus.classList.add("hidden");
+      }
       const status = requireElement("status-line");
       status.textContent = flying
         ? `${aircraft.name} · ${location.name} · ${rig.mode === "fpv" ? "FPV" : "Chase"}`

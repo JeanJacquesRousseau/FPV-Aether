@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { parseAircraftCatalog } from "../../src/data/aircraftCatalog";
 import { CALM_ENVIRONMENT } from "../../src/environment/calm";
 import { defaultSettings } from "../../src/input/settings";
@@ -16,6 +16,7 @@ import { FlatWorld } from "../../src/physics/flatWorld";
 import { quatRotate } from "../../src/physics/math";
 import { PlaceholderQuadModel } from "../../src/physics/placeholderQuad";
 import { PHYSICS_DT } from "../../src/sim/loop";
+import { resetInputState } from "../../src/input/bindings";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
 const fakeWindow = { addEventListener() {}, removeEventListener() {} } as unknown as Window;
@@ -69,6 +70,8 @@ function bodyRates(command: { roll: number; pitch: number; yaw: number }) {
   }
   return model.getState();
 }
+
+beforeEach(() => resetInputState());
 
 describe("canonical RC frame", () => {
   const rows: Array<{
