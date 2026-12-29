@@ -53,6 +53,7 @@ export class InputManager {
   private bindings: GamepadBindings = defaultBindingsForPad({ id: "", mapping: "standard", axes: [0, 0, 0, 0] });
   private readonly watch = new GamepadWatch();
   private latchedPad: { index: number; id: string } | null = null;
+  private seenPad = false;
   private failsafe = false;
   private failsafeStage: 0 | 1 | 2 = 0;
   private failsafeElapsed = 0;
@@ -176,6 +177,7 @@ export class InputManager {
     buttonsHeld: boolean;
   } {
     const pad = this.readPad();
+    if (pad.connected) this.seenPad = true;
     const keys = this.menuCaptured ? this.keyboard.consumeMenuEdges() : {
       up: false, down: false, left: false, right: false, select: false, cancel: false, reset: false, tabPrev: false, tabNext: false,
     };
@@ -221,7 +223,7 @@ export class InputManager {
     if (this.waitRelease && !buttonsHeld) this.waitRelease = false;
     return {
       openWeather: optionsEdge || weatherKey,
-      disconnected: !pad.connected && this.latchedPad !== null,
+      disconnected: this.seenPad && !pad.connected,
       moveX,
       moveY,
       select: keys.select || (this.menuCaptured && selectEdge),

@@ -220,8 +220,7 @@ export async function startApp(): Promise<void> {
     }
     if (weatherPanel.isOpen()) {
       if (menu.disconnected) {
-        weatherPanel.hide();
-        closeWeather(false);
+        cancelWeatherPreview();
       } else {
         if (menu.moveX || menu.moveY) weatherPanel.move(menu.moveX, menu.moveY);
         if (menu.select) weatherPanel.select();
@@ -274,7 +273,8 @@ export async function startApp(): Promise<void> {
       const weatherOpen = weatherPanel.isOpen();
       const inputHint = requireElement("input-hint");
       const hint = input.getOsdHint();
-      if (hint && !settingsOpen && !weatherOpen) {
+      const reconnectPrompt = hint === "CONNECT CONTROLLER / PRESS ANY BUTTON";
+      if (hint && !settingsOpen && (!weatherOpen || reconnectPrompt)) {
         inputHint.textContent = hint;
         inputHint.classList.remove("hidden");
       } else {
@@ -524,13 +524,25 @@ export async function startApp(): Promise<void> {
     });
   }
 
-  function closeWeather(applied: boolean): void {
-    if (!applied) {
-      const weather = currentLocationWeather();
-      const hints = locationHints(location.id, usedFallback);
-      envModel.setConfig(configForPreset(weather.presetId, hints.location, weather.localHour));
-      environmentRenderer.setClock(weather.localDate, weather.localHour);
+  function cancelWeatherPreview(): void {
+    const weather = currentLocationWeather();
+    const hints = locationHints(location.id, usedFallback);
+    envModel.setConfig(configForPreset(weather.presetId, hints.location, weather.localHour));
+    environmentRenderer.setClock(weather.localDate, weather.localHour);
+    previewConfig = null;
+    if (weatherPanel.isOpen()) {
+      weatherPanel.show({
+        presetId: weather.presetId,
+        quality: weatherSettings.quality,
+        seed: weather.seed,
+        localDate: weather.localDate,
+        localHour: weather.localHour,
+      });
     }
+  }
+
+  function closeWeather(applied: boolean): void {
+    if (!applied) cancelWeatherPreview();
     weatherPanel.hide();
     previewConfig = null;
     paused = false;
