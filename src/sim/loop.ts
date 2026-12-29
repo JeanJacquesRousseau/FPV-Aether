@@ -5,7 +5,9 @@ import { lerpVec3, slerp } from "../physics/math";
 export const DEFAULT_PHYSICS_HZ = 1000;
 export const PHYSICS_HZ = DEFAULT_PHYSICS_HZ;
 export const PHYSICS_DT = 1 / PHYSICS_HZ;
-const MAX_FRAME_DT = 0.1;
+const MAX_FRAME_DT = 0.25;
+/** P-INT-06: drop the backlog after a stall; never run more than 50 substeps. */
+export const MAX_SUBSTEPS = 50;
 
 export interface SimLoopStats {
   stepsLastSecond: number;
@@ -45,7 +47,7 @@ export class SimulationLoop {
     }
     this.physicsHz = hz;
     this.physicsDt = 1 / hz;
-    this.maxStepsPerFrame = Math.max(1, Math.ceil(MAX_FRAME_DT * hz));
+    this.maxStepsPerFrame = MAX_SUBSTEPS;
     this.current = model.getState();
     this.previous = cloneState(this.current);
   }

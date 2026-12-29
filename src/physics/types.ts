@@ -42,6 +42,20 @@ export interface RigidBodyState {
   onGround: boolean;
 }
 
+/** Per-step propulsion and pack telemetry for the OSD and debug overlay. */
+export interface FlightTelemetry {
+  batteryVoltage: number;
+  batteryOcv: number;
+  batterySag: number;
+  batteryCurrent: number;
+  soc: number;
+  motorOmega: number[];
+  motorThrust: number[];
+  motorOutputs: number[];
+  mode: string;
+  altitudeNed: number;
+}
+
 export interface SpawnPose {
   position: Vec3;
   /** Yaw about +Y, radians. 0 faces -Z. */
@@ -58,6 +72,7 @@ export interface FlightModel {
   step(inputs: FlightInputs, dt: number, world: CollisionWorld): void;
   getState(): RigidBodyState;
   reset(spawn: SpawnPose): void;
+  getTelemetry?(): FlightTelemetry;
 }
 
 export function cloneState(state: RigidBodyState): RigidBodyState {

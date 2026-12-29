@@ -142,7 +142,12 @@ export function stepPlaceholderQuad(
 
   const thrustBody = { x: 0, y: throttle * params.maxThrustN, z: 0 };
   const thrustWorld = quatRotate(orientation, thrustBody);
-  const wind = inputs.environment.wind.sample(state.position, state.time);
+  const env = inputs.environment.sample(state.time, {
+    x: -state.position.z,
+    y: state.position.x,
+    z: -state.position.y,
+  });
+  const wind = { x: env.windNed.y, y: -env.windNed.z, z: -env.windNed.x };
   const airVelocity = sub(state.velocity, wind);
   const speed = length(airVelocity);
   const drag = add(

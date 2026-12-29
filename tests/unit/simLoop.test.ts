@@ -58,4 +58,22 @@ describe("simulation loop", () => {
     expect(steps).toBeGreaterThanOrEqual(499);
     expect(steps).toBeLessThanOrEqual(500);
   });
+
+  it("caps a stall at 50 substeps and drops the backlog", () => {
+    const catalog = parseAircraftCatalog(JSON.parse(readFileSync(join(root, "public/data/aircraft.json"), "utf8")));
+    const aircraft = catalog.aircraft[0]!;
+    const model = new PlaceholderQuadModel();
+    model.init(aircraft, { position: { x: 0, y: 1, z: 0 }, yawRad: 0 });
+    const loop = new SimulationLoop(model, new FlatWorld());
+    const steps = loop.advance(2, () => ({
+      throttle: 0,
+      roll: 0,
+      pitch: 0,
+      yaw: 0,
+      armed: false,
+      environment: CALM_ENVIRONMENT,
+    }));
+    expect(steps).toBe(50);
+    expect(Number.isFinite(loop.getCurrentState().position.y)).toBe(true);
+  });
 });

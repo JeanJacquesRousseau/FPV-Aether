@@ -1,39 +1,41 @@
+/**
+ * Single rates implementation for the app: the physics-team reference.
+ * Catalog / parameter files store Betaflight configurator units.
+ * `Rates.setpoint` divides rcRate, super rate and expo by 100 for classic
+ * Betaflight rates, and divides only expo by 100 for Actual rates.
+ */
 import type { AircraftRates } from "../data/aircraftParams";
-import { clamp } from "./math";
+import { actualRates, betaflightRates, Rates } from "./ref/rates";
+
+export {
+  actualRates,
+  applyDeadband,
+  betaflightRates,
+  Rates,
+  type AxisRates,
+  type RatesType,
+} from "./ref/rates";
 
 export type RateAxisIndex = 0 | 1 | 2;
 
-/** Legacy per-axis Betaflight rates used by older tests and the previous catalog. */
+/** Legacy helper used by older tests. `rates` are configurator/100 internals. */
 export interface LegacyRateAxis {
   rcRate: number;
   superRate: number;
   expo: number;
 }
 
-/**
- * Betaflight expo for the classic rates type.
- * stick is -1..1. expo is 0..1.
- */
 export function applyExpo(stick: number, expo: number): number {
-  const x = clamp(stick, -1, 1);
-  const e = clamp(expo, 0, 1);
-  return x * (1 - e) + e * x * x * x;
+  const x = Math.min(1, Math.max(-1, stick));
+  const e = Math.min(1, Math.max(0, expo));
+  const abs = Math.abs(x);
+  if (e === 0) return x;
+  return x * abs * abs * abs * e + x * (1 - e);
 }
 
-/**
- * Classic Betaflight rates.
- * rcRate is the configurator fraction (1.0 = 200 deg/s at full stick before super).
- * superRate is 0..0.99. expo is 0..1.
- */
+/** Classic Betaflight rates. Arguments are configurator values / 100, matching rc.c. */
 export function betaflightRateDeg(stick: number, rates: LegacyRateAxis): number {
-  const commanded = applyExpo(stick, rates.expo);
-  const abs = Math.abs(commanded);
-  let rate = 200 * rates.rcRate * commanded;
-  if (rates.superRate > 0) {
-    const factor = 1 - abs * rates.superRate;
-    rate /= Math.max(factor, 0.01);
-  }
-  return rate;
+  return betaflightRates(stick, rates.rcRate, rates.superRate, rates.expo);
 }
 
 export function betaflightRateRad(stick: number, rates: LegacyRateAxis): number {
@@ -41,33 +43,15 @@ export function betaflightRateRad(stick: number, rates: LegacyRateAxis): number 
 }
 
 /**
- * Betaflight Actual rates, matching firmware `applyActualRates`.
- * Catalog values are CLI numbers:
- * - rcRate 20 → 200 deg/s center sensitivity
- * - superRate 67 → 670 deg/s max
- * - expo 20 → 0.20
+ * Actual rates. `rcRate` and `superRate` are configurator units (×10 inside);
+ * `expo` is the configurator expo 0..100.
  */
 export function actualRateDeg(stick: number, rcRate: number, superRate: number, expo: number): number {
-  const rcCommandf = clamp(stick, -1, 1);
-  const rcCommandfAbs = Math.abs(rcCommandf);
-  const expof = clamp(expo, 0, 100) / 100;
-  const curved =
-    rcCommandfAbs * (rcCommandf ** 5 * expof + rcCommandf * (1 - expof));
-  const centerSensitivity = rcRate * 10;
-  const maxRate = superRate * 10;
-  const stickMovement = Math.max(0, maxRate - centerSensitivity);
-  return rcCommandf * centerSensitivity + stickMovement * curved;
+  return actualRates(stick, rcRate, superRate, expo);
 }
 
 export function axisRateDeg(stick: number, rates: AircraftRates, axis: RateAxisIndex): number {
-  if (rates.type === "actual") {
-    return actualRateDeg(stick, rates.rcRate[axis], rates.superRate[axis], rates.expo[axis]);
-  }
-  return betaflightRateDeg(stick, {
-    rcRate: rates.rcRate[axis],
-    superRate: rates.superRate[axis],
-    expo: rates.expo[axis] > 1 ? rates.expo[axis] / 100 : rates.expo[axis],
-  });
+  return new Rates(rates.type, rates.rcRate, rates.superRate, rates.expo).setpoint(axis, stick);
 }
 
 export function axisRateRad(stick: number, rates: AircraftRates, axis: RateAxisIndex): number {

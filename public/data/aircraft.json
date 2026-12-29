@@ -121,7 +121,7 @@
         ]
       },
       "specSource": "https://www.dji.com/avata-2/specs",
-      "flightModelId": "placeholder-quad",
+      "flightModelId": "aether-physics-v1",
       "active": true,
       "mainLineup": true,
       "class": "dji_fpv",
@@ -585,7 +585,7 @@
         ]
       },
       "specSource": "https://www.dji.com/support/product/dji-fpv",
-      "flightModelId": "placeholder-quad",
+      "flightModelId": "aether-physics-v1",
       "active": true,
       "mainLineup": true,
       "class": "dji_fpv",
@@ -1082,7 +1082,7 @@
         ]
       },
       "specSource": "https://www.dji.com/neo/specs",
-      "flightModelId": "placeholder-quad",
+      "flightModelId": "aether-physics-v1",
       "active": true,
       "mainLineup": true,
       "class": "dji_fpv",
@@ -1573,7 +1573,7 @@
         ]
       },
       "specSource": "https://www.dji.com/mini-3/specs",
-      "flightModelId": "placeholder-quad",
+      "flightModelId": "aether-physics-v1",
       "active": true,
       "mainLineup": true,
       "class": "dji_camera",
@@ -2084,7 +2084,7 @@
         ]
       },
       "specSource": "https://www.dji.com/mini-4-pro/specs",
-      "flightModelId": "placeholder-quad",
+      "flightModelId": "aether-physics-v1",
       "active": false,
       "mainLineup": false,
       "class": "dji_camera",
@@ -2609,7 +2609,7 @@
         ]
       },
       "specSource": "https://www.dji.com/air-3/specs",
-      "flightModelId": "placeholder-quad",
+      "flightModelId": "aether-physics-v1",
       "active": true,
       "mainLineup": true,
       "class": "dji_camera",
@@ -3135,7 +3135,7 @@
         ]
       },
       "specSource": "https://www.dji.com/air-3s/specs",
-      "flightModelId": "placeholder-quad",
+      "flightModelId": "aether-physics-v1",
       "active": true,
       "mainLineup": false,
       "class": "dji_camera",
@@ -3661,7 +3661,7 @@
         ]
       },
       "specSource": "https://www.dji.com/support/product/mavic-3",
-      "flightModelId": "placeholder-quad",
+      "flightModelId": "aether-physics-v1",
       "active": true,
       "mainLineup": false,
       "class": "dji_camera",
@@ -4191,7 +4191,7 @@
         ]
       },
       "specSource": "https://www.dji.com/mavic-3-pro/specs",
-      "flightModelId": "placeholder-quad",
+      "flightModelId": "aether-physics-v1",
       "active": true,
       "mainLineup": true,
       "class": "dji_camera",
@@ -4722,7 +4722,7 @@
         ]
       },
       "specSource": "https://dronespec.dronedesk.io/dji-mavic-4-pro",
-      "flightModelId": "placeholder-quad",
+      "flightModelId": "aether-physics-v1",
       "active": true,
       "mainLineup": false,
       "class": "dji_camera",
@@ -5255,7 +5255,7 @@
         ]
       },
       "specSource": "https://www.iflight.com/en-Evoque-F5-V3.html",
-      "flightModelId": "placeholder-quad",
+      "flightModelId": "aether-physics-v1",
       "active": true,
       "mainLineup": false,
       "class": "freestyle5",
@@ -5703,7 +5703,7 @@
         ]
       },
       "specSource": "https://fpvzoom.com/product/geprc-mark5-fpv-drone-analog-freestyle-4s-6s-5inch-speedx2-2107-5-f722-hd-bt-for-rc-fpv-quadcopter-longrange-freestyle-drone/",
-      "flightModelId": "placeholder-quad",
+      "flightModelId": "aether-physics-v1",
       "active": true,
       "mainLineup": false,
       "class": "freestyle5",
@@ -6152,7 +6152,7 @@
         ]
       },
       "specSource": "https://oscarliang.com/emax-hawk-apex/",
-      "flightModelId": "placeholder-quad",
+      "flightModelId": "aether-physics-v1",
       "active": true,
       "mainLineup": false,
       "class": "race5",
@@ -6600,7 +6600,7 @@
         ]
       },
       "specSource": "https://chinadrone.com/products/geprc-cinelog35-v2-analog/",
-      "flightModelId": "placeholder-quad",
+      "flightModelId": "aether-physics-v1",
       "active": true,
       "mainLineup": false,
       "class": "cinewhoop",
@@ -7048,7 +7048,7 @@
         ]
       },
       "specSource": "https://oscarliang.com/betafpv-pavo35/",
-      "flightModelId": "placeholder-quad",
+      "flightModelId": "aether-physics-v1",
       "active": true,
       "mainLineup": false,
       "class": "cinewhoop",
@@ -7495,7 +7495,7 @@
         ]
       },
       "specSource": "https://oscarliang.com/betafpv-air65/",
-      "flightModelId": "placeholder-quad",
+      "flightModelId": "aether-physics-v1",
       "active": true,
       "mainLineup": false,
       "class": "tinywhoop",
@@ -7943,7 +7943,7 @@
         ]
       },
       "specSource": "https://betafpv.com/products/meteor75-pro-brushless-whoop-quadcopter",
-      "flightModelId": "placeholder-quad",
+      "flightModelId": "aether-physics-v1",
       "active": true,
       "mainLineup": false,
       "class": "tinywhoop",
@@ -8392,7 +8392,7 @@
         ]
       },
       "specSource": "https://oscarliang.com/geprc-moz7-v2/",
-      "flightModelId": "placeholder-quad",
+      "flightModelId": "aether-physics-v1",
       "active": true,
       "mainLineup": false,
       "class": "longrange7",
@@ -8840,7 +8840,7 @@
         ]
       },
       "specSource": "https://oscarliang.com/table-prop-motor-lipo-weight/",
-      "flightModelId": "placeholder-quad",
+      "flightModelId": "aether-physics-v1",
       "active": true,
       "mainLineup": true,
       "class": "freestyle5",
@@ -9367,7 +9367,7 @@
         ]
       },
       "specSource": "https://oscarliang.com/table-prop-motor-lipo-weight/",
-      "flightModelId": "placeholder-quad",
+      "flightModelId": "aether-physics-v1",
       "active": true,
       "mainLineup": true,
       "class": "race5",
@@ -9893,7 +9893,7 @@
         ]
       },
       "specSource": "https://oscarliang.com/table-prop-motor-lipo-weight/",
-      "flightModelId": "placeholder-quad",
+      "flightModelId": "aether-physics-v1",
       "active": true,
       "mainLineup": true,
       "class": "cinewhoop",
@@ -10420,7 +10420,7 @@
         ]
       },
       "specSource": "https://oscarliang.com/table-prop-motor-lipo-weight/",
-      "flightModelId": "placeholder-quad",
+      "flightModelId": "aether-physics-v1",
       "active": true,
       "mainLineup": true,
       "class": "tinywhoop",
@@ -10949,7 +10949,7 @@
         ]
       },
       "specSource": "https://oscarliang.com/table-prop-motor-lipo-weight/",
-      "flightModelId": "placeholder-quad",
+      "flightModelId": "aether-physics-v1",
       "active": true,
       "mainLineup": true,
       "class": "longrange7",

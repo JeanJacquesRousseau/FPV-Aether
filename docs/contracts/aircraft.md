@@ -165,7 +165,7 @@ interface FlightModel {
 }
 ```
 
-Register a replacement with `registerFlightModel(id, factory)`. The default placeholder id is `placeholder-quad`. `aether-physics-v1` is a reserved slot for the detailed physics model and is not implemented yet. Catalog entries keep `placeholder-quad` until that model lands.
+Register a replacement with `registerFlightModel(id, factory)`. Catalog entries use `aether-physics-v1`, the physics-team reference model. `placeholder-quad` stays registered for debugging (`?flightModel=placeholder-quad`).
 
 `FlightInputs` includes `environment` (see `docs/contracts/environment.md`). `step` must stay a pure function of state, inputs, `dt`, aircraft params, and the collision queries for that step. No wall clock and no `Math.random`. The default physics step remains 1 ms.
 

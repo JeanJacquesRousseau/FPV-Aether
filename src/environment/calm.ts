@@ -1,14 +1,6 @@
-import type { Environment, WindVectorField } from "./types";
+import { CALM_ISA, RHO0, type Environment } from "../physics/ref/environment";
 
-const ZERO_WIND: WindVectorField = {
-  sample() {
-    return { x: 0, y: 0, z: 0 };
-  },
-};
+/** Calm ISA sea-level default: zero wind, ρ = 1.225 kg/m³. */
+export const CALM_ENVIRONMENT: Environment = CALM_ISA;
 
-/** Constant calm default used until a real environment model lands. */
-export const CALM_ENVIRONMENT: Environment = {
-  weatherPresetId: "calm",
-  airDensityKgM3: 1.225,
-  wind: ZERO_WIND,
-};
+export const CALM_AIR_DENSITY = RHO0;

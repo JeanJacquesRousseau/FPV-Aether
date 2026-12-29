@@ -1,4 +1,5 @@
 import type { ProcessedInput } from "../input/types";
+import type { FlightTelemetry } from "../physics/types";
 import type { SimLoopStats } from "../sim/loop";
 import { requireElement } from "./dom";
 
@@ -15,7 +16,7 @@ export class DebugOverlay {
     this.setVisible(!this.visible);
   }
 
-  update(input: ProcessedInput | null, stats: SimLoopStats): void {
+  update(input: ProcessedInput | null, stats: SimLoopStats, telemetry?: FlightTelemetry): void {
     if (!this.visible) return;
     if (!input) {
       this.root.textContent = "No input sample yet.";
@@ -26,6 +27,15 @@ export class DebugOverlay {
       .map((pressed, index) => (pressed ? String(index) : null))
       .filter((value) => value !== null)
       .join(", ");
+    const motors = telemetry
+      ? telemetry.motorOmega
+          .map((omega, i) => {
+            const thrust = telemetry.motorThrust[i] ?? 0;
+            const output = telemetry.motorOutputs[i] ?? 0;
+            return `  m${i + 1} ω ${omega.toFixed(0)} rad/s  T ${thrust.toFixed(2)} N  u ${output.toFixed(3)}`;
+          })
+          .join("\n")
+      : "  (placeholder model)";
     this.root.textContent = [
       `controller: ${input.raw.connected ? input.raw.id : "(none)"}`,
       `mapping: ${input.raw.mapping || "-"}`,
@@ -40,6 +50,12 @@ export class DebugOverlay {
       `  axis pitch ${input.processedAxes.pitch.toFixed(3)} roll ${input.processedAxes.roll.toFixed(3)}`,
       `armed: ${input.armed ? "yes" : "no"}`,
       `physics: ${stats.stepsLastSecond} steps/s (target ${stats.physicsHz} Hz)`,
+      telemetry
+        ? `battery: ${telemetry.batteryVoltage.toFixed(2)} V  sag ${telemetry.batterySag.toFixed(2)} V  I ${telemetry.batteryCurrent.toFixed(1)} A  SoC ${(telemetry.soc * 100).toFixed(1)}%`
+        : "battery: n/a",
+      `mode: ${telemetry?.mode ?? "n/a"}`,
+      "motors:",
+      motors,
     ].join("\n");
   }
 }

@@ -28,7 +28,7 @@ src/
   data/       catalog loaders and validators
   input/      DualShock 4, keyboard, calibration, localStorage settings
   sim/        fixed-timestep loop and render interpolation
-  physics/    FlightModel interface and placeholder quad
+  physics/    FlightModel interface, placeholder quad, and aether-physics-v1
   world/      World interface, test field, lazy-loaded 3D Tiles worlds
   render/     renderer, FPV/chase cameras, aircraft visuals
   ui/         menu, OSD, debug overlay, settings
@@ -39,7 +39,7 @@ docs/contracts/
   environment.md
 ```
 
-The simulation runs at 1000 Hz (1 ms step, P-INT-01) with an accumulator. The rate stays configurable through `SimulationLoop`. Rendering interpolates between the previous and current physics states. `stepPlaceholderQuad` is a pure function of state, inputs, `dt`, aircraft params, world queries, and the placeholder environment (calm default).
+The simulation runs at 1000 Hz (1 ms step, P-INT-01) with an accumulator and a 50-substep stall cap. The rate stays configurable through `SimulationLoop`. Rendering interpolates between the previous and current physics states. Catalog craft fly `aether-physics-v1` (NED/FRD reference model). `placeholder-quad` remains selectable with `?flightModel=placeholder-quad`.
 
 Physics sits behind `FlightModel` (`init` / `step` / `getState` / `reset`). Worlds sit behind `World` (`load` / `unload`, spawn points, ground height, collision raycast). See `docs/contracts/`.
 
@@ -64,7 +64,7 @@ Prefer the Settings fields on a deployed build. Vite inlines `VITE_` variables i
 
 ## Add an aircraft
 
-Add the physics-schema entry to `data/drone-catalog.json`, then run `node scripts/build-aircraft-catalog.mjs`. Required fields are listed in `docs/contracts/aircraft.md`. Aircraft render procedurally from catalog geometry. A glTF/GLB path is allowed only with an approved commercial-safe `visual.license`. Use a registered `flightModelId` (`placeholder-quad` today; `aether-physics-v1` is reserved). Run `npm test`.
+Add the physics-schema entry to `data/drone-catalog.json`, then run `node scripts/build-aircraft-catalog.mjs`. Required fields are listed in `docs/contracts/aircraft.md`. Aircraft render procedurally from catalog geometry. A glTF/GLB path is allowed only with an approved commercial-safe `visual.license`. Use a registered `flightModelId` (`aether-physics-v1` by default; `placeholder-quad` remains available). Run `npm test`.
 
 ## Add a map
 
@@ -72,8 +72,8 @@ Append a location to `public/data/locations.json` as described in `docs/contract
 
 ## Known limits
 
-- The quad model is a placeholder, not a measured Betaflight or blade-element model.
-- Catalog physics values are the drone-models estimates; the flight model is still the placeholder quad.
+- `aether-physics-v1` is the physics-team v1.2 reference (no ground contact in the core; the app adapter clamps to queried ground so the craft stays on the field).
+- Catalog physics values are the drone-models estimates. Hover endurance and some drag calibrations are still being tuned.
 - No approved external airframe meshes are shipped. Procedural geometry is the default.
 - Streamed tiles collide only after their meshes have loaded.
 - Real-world spawn coordinates are provisional public-landmark approximations.

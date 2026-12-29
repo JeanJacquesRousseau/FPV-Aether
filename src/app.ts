@@ -48,7 +48,8 @@ export async function startApp(): Promise<void> {
 
   let aircraft = findAircraft(aircraftCatalog, settings.selectedAircraftId);
   let location = findLocation(locationsCatalog, settings.selectedLocationId);
-  let model: FlightModel = createFlightModel(aircraft);
+  const flightModelOverride = new URLSearchParams(window.location.search).get("flightModel");
+  let model: FlightModel = createFlightModel(aircraft, flightModelOverride);
   let world: World | null = null;
   let loop: SimulationLoop | null = null;
   let visual = await loadAircraftVisual(aircraft);
@@ -164,8 +165,9 @@ export async function startApp(): Promise<void> {
       rig.update(state, visual.root, frameDt);
       world.update(rig.active(), renderer);
       const ground = world.getGroundHeight(state.position.x, state.position.z);
-      if (flying) osd.update(state, ground, aircraft.cellCount, frameDt, input.isFailsafe());
-      debug.update(input.getLastProcessed(), loop.getStats());
+      const telemetry = model.getTelemetry?.();
+      if (flying) osd.update(state, ground, aircraft.cellCount, frameDt, input.isFailsafe(), telemetry);
+      debug.update(input.getLastProcessed(), loop.getStats(), telemetry);
       const status = requireElement("status-line");
       status.textContent = flying
         ? `${aircraft.name} · ${location.name} · ${rig.mode === "fpv" ? "FPV" : "Chase"}`
@@ -191,7 +193,7 @@ export async function startApp(): Promise<void> {
     rig.setConfig(cameraConfig(aircraft, settings));
     rig.setChaseFrame(aircraft.physics.geometry.wheelbaseM);
     syncCameraTiltLimits(aircraft);
-    model = createFlightModel(aircraft);
+    model = createFlightModel(aircraft, flightModelOverride);
     respawn();
   }
 
