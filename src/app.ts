@@ -1,0 +1,281 @@
+import * as THREE from "three";
+import type { AircraftCatalog, AircraftDefinition } from "./data/aircraftCatalog";
+import { loadAircraftCatalog } from "./data/aircraftCatalog";
+import type { LocationDefinition, LocationsCatalog } from "./data/locationsCatalog";
+import { loadLocationsCatalog } from "./data/locationsCatalog";
+import { InputManager } from "./input/inputManager";
+import { loadSettings, saveSettings } from "./input/settings";
+import type { InputSettings } from "./input/types";
+import { createFlightModel } from "./physics/registry";
+import type { FlightModel } from "./physics/types";
+import { CameraRig } from "./render/cameras";
+import { disposeObject, loadAircraftVisual } from "./render/aircraftVisual";
+import { createRenderer, resizeRenderer } from "./render/renderer";
+import { PHYSICS_DT, SimulationLoop } from "./sim/loop";
+import { requireElement } from "./ui/dom";
+import { DebugOverlay } from "./ui/debugOverlay";
+import { Osd } from "./ui/osd";
+import { SettingsPanel } from "./ui/settingsPanel";
+import { resolveMapKeys } from "./world/mapKeys";
+import type { World } from "./world/types";
+import { loadLocationWorld } from "./world/worldManager";
+
+export async function startApp(): Promise<void> {
+  const canvas = requireElement<HTMLCanvasElement>("sim-canvas");
+  const renderer = createRenderer(canvas);
+  const scene = new THREE.Scene();
+
+  const [aircraftCatalog, locationsCatalog] = await Promise.all([
+    loadAircraftCatalog(),
+    loadLocationsCatalog(),
+  ]);
+
+  const store = window.localStorage;
+  let settings = loadSettings(store);
+  settings = ensureSelections(settings, aircraftCatalog, locationsCatalog);
+  saveSettings(store, settings);
+
+  const input = new InputManager(settings);
+  const osd = new Osd();
+  const debug = new DebugOverlay();
+
+  let aircraft = findAircraft(aircraftCatalog, settings.selectedAircraftId);
+  let location = findLocation(locationsCatalog, settings.selectedLocationId);
+  let model: FlightModel = createFlightModel(aircraft);
+  let world: World | null = null;
+  let loop: SimulationLoop | null = null;
+  let visual = await loadAircraftVisual(aircraft);
+  scene.add(visual.root);
+
+  const rig = new CameraRig(1, cameraConfig(aircraft, settings));
+  rig.setChaseFrame(aircraft.frameSizeMm / 1000);
+  rig.setMode("chase");
+  scene.add(rig.chase);
+
+  const menu = requireElement("menu");
+  const flightBar = requireElement("flight-bar");
+  const osdRoot = requireElement("osd");
+  let flying = false;
+
+  fillSelectors(aircraftCatalog, locationsCatalog, settings);
+  showAircraftNote(aircraft);
+
+  const settingsPanel = new SettingsPanel(
+    settings,
+    store,
+    (next) => {
+      settings = next;
+      input.setSettings(settings);
+      rig.setConfig(cameraConfig(aircraft, settings));
+    },
+    input.calibration,
+    () => input.peekPad(),
+    () => {
+      void reloadWorld();
+    },
+  );
+
+  requireElement("settings-toggle").addEventListener("click", () => settingsPanel.toggle());
+  requireElement("settings-toggle-flight").addEventListener("click", () => settingsPanel.toggle());
+  requireElement("debug-toggle").addEventListener("click", () => debug.toggle());
+  requireElement("camera-toggle").addEventListener("click", () => {
+    rig.toggle();
+    syncCameraButton();
+  });
+  requireElement("fly-button").addEventListener("click", () => setFlying(true));
+  requireElement("menu-toggle").addEventListener("click", () => setFlying(false));
+
+  requireElement<HTMLSelectElement>("aircraft-selector").addEventListener("change", (event) => {
+    const id = (event.target as HTMLSelectElement).value;
+    settings.selectedAircraftId = id;
+    saveSettings(store, settings);
+    void selectAircraft(id);
+  });
+  requireElement<HTMLSelectElement>("location-selector").addEventListener("change", (event) => {
+    const id = (event.target as HTMLSelectElement).value;
+    settings.selectedLocationId = id;
+    saveSettings(store, settings);
+    location = findLocation(locationsCatalog, id);
+    void reloadWorld();
+  });
+
+  await reloadWorld();
+  setFlying(false);
+
+  let last = performance.now();
+  const tick = (now: number) => {
+    const frameDt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    const size = resizeRenderer(renderer, canvas);
+    rig.setAspect(size.aspect);
+
+    if (loop && world) {
+      loop.advance(frameDt, () => {
+        const command = input.sample(PHYSICS_DT);
+        return {
+          throttle: command.throttle,
+          roll: command.roll,
+          pitch: command.pitch,
+          yaw: command.yaw,
+          armed: input.isArmed(),
+        };
+      });
+      const events = input.consumeLatchedEvents();
+      if (events.reset) {
+        respawn();
+        osd.resetTimer();
+      }
+      if (events.cameraToggle) {
+        rig.toggle();
+        syncCameraButton();
+      }
+      if (events.debugToggle) debug.toggle();
+
+      const state = loop.getInterpolatedState();
+      visual.root.visible = rig.mode === "chase";
+      rig.update(state, visual.root, frameDt);
+      world.update(rig.active(), renderer);
+      const ground = world.getGroundHeight(state.position.x, state.position.z);
+      if (flying) osd.update(state, ground, aircraft.cellCount, frameDt);
+      debug.update(input.getLastProcessed(), loop.getStats());
+      const status = requireElement("status-line");
+      status.textContent = flying
+        ? `${aircraft.name} · ${location.name} · ${rig.mode === "fpv" ? "FPV" : "Chase"}`
+        : "";
+      status.classList.toggle("hidden", !flying);
+    }
+
+    renderer.render(scene, rig.active());
+    document.body.dataset.simReady = "true";
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+
+  async function selectAircraft(id: string): Promise<void> {
+    aircraft = findAircraft(aircraftCatalog, id);
+    showAircraftNote(aircraft);
+    scene.remove(visual.root);
+    disposeObject(visual.root);
+    visual = await loadAircraftVisual(aircraft);
+    scene.add(visual.root);
+    rig.setConfig(cameraConfig(aircraft, settings));
+    rig.setChaseFrame(aircraft.frameSizeMm / 1000);
+    model = createFlightModel(aircraft);
+    respawn();
+  }
+
+  async function reloadWorld(): Promise<void> {
+    const keys = resolveMapKeys({
+      googleMapsApiKey: settings.googleMapsApiKey,
+      cesiumIonToken: settings.cesiumIonToken,
+    });
+    const loaded = await loadLocationWorld(location, keys, { scene, camera: rig.active(), renderer }, world);
+    world = loaded.world;
+    const banner = requireElement("map-banner");
+    if (loaded.banner) {
+      banner.textContent = loaded.banner;
+      banner.classList.remove("hidden");
+    } else {
+      banner.classList.add("hidden");
+    }
+    const attribution = requireElement("attribution");
+    if (loaded.attributions.length > 0) {
+      attribution.textContent = loaded.attributions.join(" · ");
+      attribution.classList.remove("hidden");
+    } else {
+      attribution.classList.add("hidden");
+    }
+    rig.setFar(world.kind === "tiles3d" ? 50000 : 2000);
+    respawn();
+  }
+
+  function respawn(): void {
+    if (!world) return;
+    const spawn = world.getSpawnPoints()[0];
+    if (!spawn) return;
+    const ground = world.getGroundHeight(spawn.position.x, spawn.position.z);
+    const pose = {
+      position: { x: spawn.position.x, y: Math.max(spawn.position.y, ground + 0.15), z: spawn.position.z },
+      yawRad: spawn.yawRad,
+    };
+    model.init(aircraft, pose);
+    input.resetFlightState();
+    loop = new SimulationLoop(model, world);
+    loop.syncFromModel();
+    osd.resetTimer();
+  }
+
+  function setFlying(next: boolean): void {
+    flying = next;
+    menu.classList.toggle("hidden", flying);
+    flightBar.classList.toggle("hidden", !flying);
+    osdRoot.classList.toggle("hidden", !flying);
+    rig.setMode(flying ? "fpv" : "chase");
+    syncCameraButton();
+    if (!flying) settingsPanel.hide();
+  }
+
+  function syncCameraButton(): void {
+    requireElement("camera-toggle").textContent = rig.mode === "fpv" ? "Chase cam" : "FPV cam";
+  }
+}
+
+function fillSelectors(
+  aircraftCatalog: AircraftCatalog,
+  locationsCatalog: LocationsCatalog,
+  settings: InputSettings,
+): void {
+  const aircraftSelect = requireElement<HTMLSelectElement>("aircraft-selector");
+  const locationSelect = requireElement<HTMLSelectElement>("location-selector");
+  aircraftSelect.replaceChildren();
+  for (const craft of aircraftCatalog.aircraft) {
+    const option = document.createElement("option");
+    option.value = craft.id;
+    option.textContent = craft.placeholder ? `${craft.name} (placeholder)` : craft.name;
+    aircraftSelect.append(option);
+  }
+  locationSelect.replaceChildren();
+  for (const item of locationsCatalog.locations) {
+    const option = document.createElement("option");
+    option.value = item.id;
+    option.textContent = item.provisional ? `${item.name} (provisional)` : item.name;
+    locationSelect.append(option);
+  }
+  aircraftSelect.value = settings.selectedAircraftId;
+  locationSelect.value = settings.selectedLocationId;
+}
+
+function showAircraftNote(aircraft: AircraftDefinition): void {
+  requireElement("menu-aircraft-note").textContent = aircraft.notes;
+  requireElement("flight-craft-label").textContent = aircraft.name;
+}
+
+function findAircraft(catalog: AircraftCatalog, id: string): AircraftDefinition {
+  return catalog.aircraft.find((item) => item.id === id) ?? catalog.aircraft[0]!;
+}
+
+function findLocation(catalog: LocationsCatalog, id: string): LocationDefinition {
+  return catalog.locations.find((item) => item.id === id) ?? catalog.locations[0]!;
+}
+
+function ensureSelections(
+  settings: InputSettings,
+  aircraftCatalog: AircraftCatalog,
+  locationsCatalog: LocationsCatalog,
+): InputSettings {
+  const next = { ...settings };
+  if (!aircraftCatalog.aircraft.some((item) => item.id === next.selectedAircraftId)) {
+    next.selectedAircraftId = aircraftCatalog.aircraft[0]!.id;
+  }
+  if (!locationsCatalog.locations.some((item) => item.id === next.selectedLocationId)) {
+    next.selectedLocationId = locationsCatalog.locations[0]!.id;
+  }
+  return next;
+}
+
+function cameraConfig(aircraft: AircraftDefinition, settings: InputSettings) {
+  return {
+    uptiltDeg: settings.cameraUptiltDeg ?? aircraft.camera.uptiltDeg,
+    fovHorizontalDeg: settings.cameraFovHorizontalDeg ?? aircraft.camera.fovHorizontalDeg,
+  };
+}

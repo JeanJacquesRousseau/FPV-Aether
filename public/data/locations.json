@@ -1,0 +1,64 @@
+{
+  "version": 1,
+  "locations": [
+    {
+      "id": "test-field",
+      "name": "Test Field",
+      "kind": "procedural",
+      "provisional": false,
+      "notes": "Procedural practice field. Always available, no map key required.",
+      "spawn": {
+        "lat": null,
+        "lon": null,
+        "altM": 1.2,
+        "headingDeg": 0,
+        "aglM": 1.2
+      }
+    },
+    {
+      "id": "puerto-plata",
+      "name": "Puerto Plata, Dominican Republic",
+      "kind": "tiles3d",
+      "provisional": true,
+      "landmark": "Fortaleza San Felipe",
+      "notes": "PROVISIONAL spawn near Fortaleza San Felipe. Coordinates are public-landmark approximations, not a surveyed pad.",
+      "spawn": {
+        "lat": 19.8041,
+        "lon": -70.6959,
+        "altM": 20,
+        "headingDeg": 200,
+        "aglM": 2.0
+      }
+    },
+    {
+      "id": "cabarete",
+      "name": "Cabarete, Dominican Republic",
+      "kind": "tiles3d",
+      "provisional": true,
+      "landmark": "Cabarete Beach",
+      "notes": "PROVISIONAL spawn on Cabarete Beach. Coordinates are public-landmark approximations, not a surveyed pad.",
+      "spawn": {
+        "lat": 19.7506,
+        "lon": -70.4077,
+        "altM": 8,
+        "headingDeg": 10,
+        "aglM": 2.0
+      }
+    },
+    {
+      "id": "montreal",
+      "name": "Montréal, Canada",
+      "kind": "tiles3d",
+      "provisional": true,
+      "landmark": "Old Port of Montréal",
+      "notes": "PROVISIONAL spawn at the Old Port of Montréal. Coordinates are public-landmark approximations, not a surveyed pad.",
+      "spawn": {
+        "lat": 45.5049,
+        "lon": -73.5524,
+        "altM": 20,
+        "headingDeg": 140,
+        "aglM": 2.0
+      }
+    }
+  ]
+}

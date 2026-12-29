@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Aether FPV</title>
+    <link rel="stylesheet" href="/src/styles.css" />
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="sim-canvas" data-testid="sim-canvas"></canvas>
+
+      <section id="menu" class="menu" data-testid="main-menu">
+        <div class="menu-card">
+          <p class="eyebrow">Browser FPV simulator</p>
+          <h1>Aether FPV</h1>
+          <p class="lede">Pick an aircraft and a location, then fly. DualShock 4 mode 2, or keyboard.</p>
+          <label>
+            Aircraft
+            <select id="aircraft-selector" data-testid="aircraft-selector"></select>
+          </label>
+          <label>
+            Location
+            <select id="location-selector" data-testid="location-selector"></select>
+          </label>
+          <p id="menu-aircraft-note" class="hint" data-testid="aircraft-name"></p>
+          <div class="row">
+            <button type="button" id="fly-button" data-testid="fly-button">Fly</button>
+            <button type="button" id="settings-toggle" data-testid="settings-toggle">Settings</button>
+          </div>
+        </div>
+      </section>
+
+      <header class="topbar hidden" id="flight-bar" data-testid="flight-bar">
+        <div class="brand">
+          <strong>Aether FPV</strong>
+          <span id="flight-craft-label"></span>
+        </div>
+        <button type="button" id="menu-toggle" data-testid="menu-toggle">Menu</button>
+        <button type="button" id="camera-toggle" data-testid="camera-toggle">Chase cam</button>
+        <button type="button" id="debug-toggle" data-testid="debug-toggle">Debug</button>
+        <button type="button" id="settings-toggle-flight">Settings</button>
+      </header>
+
+      <div id="map-banner" class="banner hidden" data-testid="map-banner" role="status"></div>
+      <div id="status-line" class="status-line" data-testid="status-line"></div>
+      <div id="attribution" class="attribution hidden" data-testid="attribution"></div>
+
+      <div id="osd" class="osd hidden" data-testid="osd" aria-hidden="true">
+        <div class="osd-top">
+          <span id="osd-armed" data-testid="osd-armed">DISARMED</span>
+          <span id="osd-mode">ACRO</span>
+          <span id="osd-timer">00:00.0</span>
+        </div>
+        <div class="crosshair" data-testid="crosshair"></div>
+        <div class="osd-bottom">
+          <span id="osd-voltage">0.0V</span>
+          <span id="osd-throttle">THR 0%</span>
+          <span id="osd-alt">ALT 0.0m</span>
+          <span id="osd-speed">SPD 0.0m/s</span>
+        </div>
+      </div>
+
+      <pre id="debug-overlay" class="debug hidden" data-testid="debug-overlay"></pre>
+
+      <aside id="settings-panel" class="settings hidden" data-testid="settings-panel">
+        <h2>Settings</h2>
+        <p class="hint">Saved in this browser. Placeholder aircraft numbers are labeled in the catalog.</p>
+
+        <label>
+          Throttle mapping
+          <select id="throttle-mode" data-testid="throttle-mode">
+            <option value="center-zero">Center = 0% (stick up to 100%)</option>
+            <option value="full-range">Full stick range maps 0–100%</option>
+            <option value="center-hover">Center = hover / 50%</option>
+            <option value="incremental">Incremental (stick up/down changes throttle)</option>
+          </select>
+        </label>
+
+        <fieldset>
+          <legend>Axes</legend>
+          <div id="axis-settings"></div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Buttons (DualShock 4 index)</legend>
+          <label>Arm / disarm <input id="btn-arm" type="number" min="0" max="17" /></label>
+          <label>Reset <input id="btn-reset" type="number" min="0" max="17" /></label>
+          <label>Camera toggle <input id="btn-camera" type="number" min="0" max="17" /></label>
+          <label>Debug overlay <input id="btn-debug" type="number" min="0" max="17" /></label>
+        </fieldset>
+
+        <fieldset>
+          <legend>Calibration</legend>
+          <p id="cal-status" class="hint">Idle</p>
+          <div class="row">
+            <button type="button" id="cal-start">Start calibration</button>
+            <button type="button" id="cal-center">Capture center</button>
+            <button type="button" id="cal-range">Capture min/max</button>
+            <button type="button" id="cal-save">Save calibration</button>
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Camera</legend>
+          <label>Uptilt (deg) <input id="cam-uptilt" type="number" min="0" max="60" step="1" /></label>
+          <label>Horizontal FOV (deg) <input id="cam-fov" type="number" min="60" max="160" step="1" /></label>
+          <button type="button" id="cam-reset-defaults">Use aircraft defaults</button>
+        </fieldset>
+
+        <fieldset>
+          <legend>Map keys</legend>
+          <p class="hint">Stored only in localStorage. Leave empty to keep the test field. Do not paste keys into source files.</p>
+          <label>Google Maps API key <input id="google-key" type="password" autocomplete="off" /></label>
+          <label>Cesium ion token <input id="cesium-token" type="password" autocomplete="off" /></label>
+          <button type="button" id="save-keys">Save keys and reload location</button>
+        </fieldset>
+
+        <p class="hint">
+          Keyboard: WASD pitch/roll, Q/E yaw, R/F throttle, Space arm, Backspace reset, C camera, ` debug.
+          Mode 2: left stick throttle/yaw, right stick pitch/roll.
+        </p>
+        <button type="button" id="settings-close">Close</button>
+      </aside>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
