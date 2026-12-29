@@ -1,6 +1,18 @@
 import type { LocationDefinition } from "../data/locationsCatalog";
 import type { World } from "../world/types";
-import { GeodataWorld } from "../world/geodataWorld";
+
+interface GeodataLike extends World {
+  getTerrainElevationM(north: number, east: number): number;
+  getEnvironmentWaterSurfaceElevationM(north: number, east: number): number | null;
+  getEnvironmentRevision(): number;
+  listBuildings(): ReadonlyArray<{ id: string; heightM: number; ring: Array<[number, number]> }>;
+}
+
+function asGeodata(world: World): GeodataLike | null {
+  if (world.kind !== "geodata") return null;
+  const candidate = world as GeodataLike;
+  return typeof candidate.listBuildings === "function" ? candidate : null;
+}
 import {
   ChunkedEnvironmentWorld, chunkIndex, ENVIRONMENT_LOCATIONS,
   type EnvironmentChunk, type MapBuilding,
@@ -34,7 +46,7 @@ export function locationHints(locationId: string, fallbackToTestField: boolean):
 
 export function defaultPresetForLocation(locationId: string): string {
   if (locationId === "montreal" || locationId === "mtl-olympic-stadium") return "snow";
-  if (locationId === "puerto-plata") return "puerto-plata-trades";
+  if (locationId === "puerto-plata") return "puerto-plata-calm-sunny";
   if (locationId === "cabarete") return "cabarete-trades";
   return "calm";
 }
@@ -57,34 +69,35 @@ export function environmentWorldFrom(
       };
 
   // The index is an immutable snapshot of the buildings loaded with this world.
-  const index = world instanceof GeodataWorld ? indexBuildings(world, origin, location.id) : null;
+  const geodata = asGeodata(world);
+  const index = geodata ? indexBuildings(geodata, origin, location.id) : null;
 
   return {
     origin,
     frame: NED_FRAME,
     locationId: usedFallback ? "test-field" : location.id,
     get revision(): number {
-      return world instanceof GeodataWorld ? (index?.revision ?? 0) + world.getEnvironmentRevision() : 0;
+      return geodata ? (index?.revision ?? 0) + geodata.getEnvironmentRevision() : 0;
     },
     getGroundDown: (north, east) => world.getGroundDown(north, east),
     getTerrainElevationM: (north, east) => {
-      if (world instanceof GeodataWorld) return world.getTerrainElevationM(north, east);
+      if (geodata) return geodata.getTerrainElevationM(north, east);
       return origin.elevationM;
     },
     getWaterSurfaceElevationM: (north, east) => {
-      if (world instanceof GeodataWorld) return world.getEnvironmentWaterSurfaceElevationM(north, east);
+      if (geodata) return geodata.getEnvironmentWaterSurfaceElevationM(north, east);
       return null;
     },
     getNearbyBuildings: (north, east) => index ? index.getNearbyBuildings(north, east) : EMPTY_BUILDINGS,
     forEachNearbyBuilding: (north, east, visitor) => {
       if (index) index.forEachNearbyBuilding(north, east, visitor);
     },
-    getDataQuality: () => (world instanceof GeodataWorld ? "open" : "unknown"),
+    getDataQuality: () => (geodata ? "open" : "unknown"),
   };
 }
 
 /** Build the per-512 m chunk index once, when the world is attached. */
-function indexBuildings(world: GeodataWorld, origin: EnvironmentLocation["origin"], locationId: string): ChunkedEnvironmentWorld {
+function indexBuildings(world: GeodataLike, origin: EnvironmentLocation["origin"], locationId: string): ChunkedEnvironmentWorld {
   const chunks = new Map<string, { chunk: EnvironmentChunk; buildings: MapBuilding[] }>();
   for (const building of world.listBuildings()) {
     const ring = building.ring;

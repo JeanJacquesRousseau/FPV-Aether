@@ -29,6 +29,9 @@ export class Osd {
     if (hint === "RX LOSS / FAILSAFE") {
       this.armed.textContent = hint;
       this.armed.className = "failsafe";
+    } else if (hint?.startsWith("CRASH")) {
+      this.armed.textContent = "CRASH";
+      this.armed.className = "failsafe";
     } else if (hint && !state.armed) {
       this.armed.textContent = hint;
       this.armed.className = "failsafe";
@@ -37,7 +40,7 @@ export class Osd {
       this.armed.className = state.armed ? "armed" : "disarmed";
     }
     this.timer.textContent = formatTimer(this.flightTime);
-    this.mode.textContent = (modeLabel ?? telemetry?.mode ?? "acro").toUpperCase();
+    this.mode.textContent = osdModeLabel(modeLabel ?? telemetry?.mode ?? "acro");
     const volts = telemetry ? telemetry.batteryVoltage : cellCount * 4.2;
     this.voltage.textContent = `${volts.toFixed(1)}V`;
     this.throttle.textContent = `THR ${Math.round(state.throttle * 100)}%`;
@@ -45,6 +48,13 @@ export class Osd {
     this.alt.textContent = `ALT ${agl.toFixed(1)}m`;
     this.speed.textContent = `SPD ${length(state.velocity).toFixed(1)}m/s`;
   }
+}
+
+export function osdModeLabel(mode: string): string {
+  if (mode === "acro" || mode === "manual") return "MANUAL";
+  if (mode === "normal") return "NORMAL";
+  if (mode === "sport") return "SPORT";
+  return mode.toUpperCase();
 }
 
 function formatTimer(seconds: number): string {

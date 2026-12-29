@@ -18,7 +18,7 @@ export interface ReleaseSpawn {
   lon: number;
   headingDeg: number;
   aglM: number;
-  /** Maps Terrarium elevation at this lat/lon. Runtime spawn uses sampled terrain + aglM. */
+  /** Maps reference terrain elevation. Runtime spawn uses sampled terrain + aglM. */
   mapsTerrainElevationM: number;
   source: string;
 }
@@ -41,6 +41,27 @@ export interface ReleaseProfile {
   realTime: false;
   densityKgM3: number;
   spawns: ReleaseSpawn[];
+  bounds: {
+    playable: {
+      south: number;
+      west: number;
+      north: number;
+      east: number;
+      minNorth: number;
+      maxNorth: number;
+      minEast: number;
+      maxEast: number;
+      ceilingM: number;
+      softMarginM: number;
+      softCeilingMarginM: number;
+    };
+    backdrop: {
+      minNorth: number;
+      maxNorth: number;
+      minEast: number;
+      maxEast: number;
+    };
+  };
 }
 
 export const RELEASE_PROFILE: ReleaseProfile = {
@@ -50,7 +71,7 @@ export const RELEASE_PROFILE: ReleaseProfile = {
   aircraftLabel: "DJI FPV",
   locationId: "puerto-plata",
   locationLabel: "Puerto Plata Malecón",
-  defaultSpawnId: "pp-malecon",
+  defaultSpawnId: "pp-malecon-promenade",
   weatherPresetId: "puerto-plata-calm-sunny",
   weatherLabel: "Calm & sunny",
   cameraFovHorizontalDeg: 150,
@@ -62,14 +83,34 @@ export const RELEASE_PROFILE: ReleaseProfile = {
   densityKgM3: PUERTO_PLATA_CALM_SUNNY.atmosphere.densityKgM3,
   spawns: [
     {
-      id: "pp-malecon",
-      name: "Malecón de Puerto Plata",
-      lat: 19.79828,
-      lon: -70.6868,
+      id: "pp-malecon-promenade",
+      name: "Malecón promenade",
+      lat: 19.798133,
+      lon: -70.686823,
       headingDeg: 305,
-      aglM: 10,
-      mapsTerrainElevationM: 10.8,
-      source: "https://www.openstreetmap.org/way/543015485",
+      aglM: 2.5,
+      mapsTerrainElevationM: 12.5,
+      source: "FPV Maps hero spec, GLO-30 sample",
+    },
+    {
+      id: "pp-malecon-east",
+      name: "Malecón east curve",
+      lat: 19.796862,
+      lon: -70.684991,
+      headingDeg: 310,
+      aglM: 3,
+      mapsTerrainElevationM: 6.1,
+      source: "FPV Maps hero spec, GLO-30 sample",
+    },
+    {
+      id: "pp-malecon-west",
+      name: "Malecón west, toward the fort",
+      lat: 19.798653,
+      lon: -70.688834,
+      headingDeg: 300,
+      aglM: 3,
+      mapsTerrainElevationM: 9.1,
+      source: "FPV Maps hero spec, GLO-30 sample",
     },
     {
       id: "pp-fortaleza-san-felipe",
@@ -82,6 +123,27 @@ export const RELEASE_PROFILE: ReleaseProfile = {
       source: "https://www.openstreetmap.org/way/254282388",
     },
   ],
+  bounds: {
+    playable: {
+      south: 19.783,
+      west: -70.708,
+      north: 19.812,
+      east: -70.678,
+      minNorth: -2341,
+      maxNorth: 869,
+      minEast: -1270,
+      maxEast: 1874,
+      ceilingM: 300,
+      softMarginM: 150,
+      softCeilingMarginM: 30,
+    },
+    backdrop: {
+      minNorth: -5600,
+      maxNorth: 3000,
+      minEast: -3600,
+      maxEast: 3600,
+    },
+  },
 };
 
 export function isDevCatalogEnabled(
@@ -128,11 +190,7 @@ export function visibleLocations(catalog: LocationsCatalog, dev: boolean): Locat
   return locations.map((item) => {
     if (item.id !== RELEASE_PROFILE.locationId) return item;
     const sliced = applyReleaseSpawns(item);
-    if (dev) return sliced;
-    return {
-      ...sliced,
-      spawns: sliced.spawns.filter((spawn) => spawn.id === RELEASE_PROFILE.defaultSpawnId),
-    };
+    return sliced;
   });
 }
 

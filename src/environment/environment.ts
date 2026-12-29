@@ -12,6 +12,7 @@ import {
   type ReadonlyVec3, type Vec3,
 } from "./types";
 import { windDirection, windSpeedAtHeight } from "./windProfile";
+import { PUERTO_PLATA_CALM_SUNNY } from "./releasePreset";
 
 export const FLAT_ENVIRONMENT_WORLD: EnvironmentWorld = {
   origin: { lat: null, lon: null, elevationM: 0 },
@@ -388,7 +389,10 @@ export class EnvironmentModel implements EnvironmentProvider {
       this.airCacheAlt = alt;
       this.airCacheConfig = this.state.config.atmosphere;
     }
-    out.density = this.state.config.id === "puerto-plata-calm-sunny" ? 1.182634 : this.air.densityKgM3;
+    out.density =
+      this.state.config.id === PUERTO_PLATA_CALM_SUNNY.id
+        ? PUERTO_PLATA_CALM_SUNNY.atmosphere.densityKgM3
+        : this.air.densityKgM3;
     out.densityRatio = out.density / RHO0;
     out.temperatureK = this.air.temperatureK;
     out.pressurePa = this.air.pressurePa;

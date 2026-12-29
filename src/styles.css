@@ -342,10 +342,14 @@ fieldset {
   margin-right: 6px;
 }
 
+body:not(.flying) .attribution {
+  display: none;
+}
+
 .attribution {
   position: absolute;
   right: 12px;
-  bottom: 12px;
+  bottom: 72px;
   left: auto;
   top: auto;
   max-width: min(360px, calc(100% - 24px));
@@ -412,6 +416,14 @@ body.weather-open:not(.flying) .weather {
 .failsafe { color: var(--warn); }
 
 @media (max-width: 720px) {
+  body.flying .attribution {
+    top: calc(var(--osd-safe-top, 96px) + 64px);
+    bottom: auto;
+    left: 12px;
+    right: 12px;
+    max-width: none;
+    text-align: left;
+  }
   .osd-top, .osd-bottom { font-size: 14px; left: 12px; right: 12px; }
   .topbar { align-items: stretch; }
   .menu-card h1 { font-size: 34px; }

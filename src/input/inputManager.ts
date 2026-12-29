@@ -53,7 +53,7 @@ export class InputManager {
   private prevButtons: boolean[] = [];
   private lastProcessed: ProcessedInput | null = null;
   private lastCommand: PilotCommand | null = null;
-  private latchedEvents = { reset: false, cameraToggle: false, debugToggle: false, modeToggle: false };
+  private latchedEvents = { reset: false, cameraToggle: false, debugToggle: false, modeToggle: false, tiltDeltaDeg: 0 };
   private readonly store: KeyValueStore | null;
   private readonly readPad: () => RawGamepadSnapshot;
   private readonly now: () => number;
@@ -70,6 +70,7 @@ export class InputManager {
   private timestampWarning = false;
   private paused = false;
   private menuCaptured = false;
+  private menuSticks = true;
   private waitRelease = false;
   private prevOptions = false;
   private menuRepeatAt = 0;
@@ -199,8 +200,14 @@ export class InputManager {
 
   setMenuCaptured(captured: boolean): void {
     this.menuCaptured = captured;
+    if (!captured) this.menuSticks = true;
     this.keyboard.releaseMenuHolds();
     if (!captured) this.waitRelease = true;
+  }
+
+  /** Weather menus use the D-pad so a held flight stick cannot walk the focus. */
+  setMenuSticks(enabled: boolean): void {
+    this.menuSticks = enabled;
   }
 
   isPaused(): boolean {
@@ -247,8 +254,8 @@ export class InputManager {
     this.prevMenuButtons = pad.buttons.slice();
     let moveX = keys.right ? 1 : keys.left ? -1 : 0;
     let moveY = keys.down ? 1 : keys.up ? -1 : 0;
-    const stickX = pad.axes[resolved.axes.yaw] ?? 0;
-    const stickY = pad.axes[resolved.axes.throttle] ?? 0;
+    const stickX = this.menuSticks ? (pad.axes[resolved.axes.yaw] ?? 0) : 0;
+    const stickY = this.menuSticks ? (pad.axes[resolved.axes.throttle] ?? 0) : 0;
     const dpadX = (pad.buttons[15] ? 1 : 0) + (pad.buttons[14] ? -1 : 0);
     const dpadY = (pad.buttons[13] ? 1 : 0) + (pad.buttons[12] ? -1 : 0);
     const axisX = Math.abs(stickX) > 0.5 ? Math.sign(stickX) : dpadX;
@@ -493,6 +500,9 @@ export class InputManager {
     const debugToggle = this.buttonEdge(pad, resolved.buttons.debug) || keys.debugPressed;
     // DualShock 4 L1 cycles flight mode. Keyboard M does the same.
     const modeToggle = this.buttonEdge(pad, 4) || keys.modePressed;
+    // DualShock 4 D-pad up/down and keyboard [ ] adjust camera tilt while flying.
+    const tiltDeltaDeg =
+      keys.tiltDeltaDeg + (this.buttonEdge(pad, 12) ? 1 : 0) + (this.buttonEdge(pad, 13) ? -1 : 0);
     this.prevButtons = pad.buttons;
 
     const stickThrottle = throttle;
@@ -515,6 +525,7 @@ export class InputManager {
     if (cameraToggle) this.latchedEvents.cameraToggle = true;
     if (debugToggle) this.latchedEvents.debugToggle = true;
     if (modeToggle) this.latchedEvents.modeToggle = true;
+    if (tiltDeltaDeg) this.latchedEvents.tiltDeltaDeg += tiltDeltaDeg;
 
     this.lastProcessed = {
       throttle,
@@ -547,9 +558,9 @@ export class InputManager {
     return this.readPad();
   }
 
-  consumeLatchedEvents(): { reset: boolean; cameraToggle: boolean; debugToggle: boolean; modeToggle: boolean } {
+  consumeLatchedEvents(): { reset: boolean; cameraToggle: boolean; debugToggle: boolean; modeToggle: boolean; tiltDeltaDeg: number } {
     const events = { ...this.latchedEvents };
-    this.latchedEvents = { reset: false, cameraToggle: false, debugToggle: false, modeToggle: false };
+    this.latchedEvents = { reset: false, cameraToggle: false, debugToggle: false, modeToggle: false, tiltDeltaDeg: 0 };
     return events;
   }
 

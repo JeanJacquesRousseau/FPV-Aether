@@ -198,8 +198,9 @@ export class SettingsPanel {
     requireElement<HTMLInputElement>("btn-reset").value = String(this.settings.buttons.reset);
     requireElement<HTMLInputElement>("btn-camera").value = String(this.settings.buttons.camera);
     requireElement<HTMLInputElement>("btn-debug").value = String(this.settings.buttons.debug);
-    requireElement<HTMLInputElement>("cam-uptilt").value =
-      this.settings.cameraUptiltDeg === null ? "" : String(this.settings.cameraUptiltDeg);
+    if (this.settings.cameraUptiltDeg !== null) {
+      requireElement<HTMLInputElement>("cam-uptilt").value = String(this.settings.cameraUptiltDeg);
+    }
     requireElement<HTMLInputElement>("cam-fov").value =
       this.settings.cameraFovHorizontalDeg === null ? "" : String(this.settings.cameraFovHorizontalDeg);
     requireElement<HTMLInputElement>("google-key").value = this.settings.googleMapsApiKey;

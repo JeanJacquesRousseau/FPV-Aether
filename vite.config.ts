@@ -1,5 +1,5 @@
 import { defineConfig, type Plugin } from "vite";
-import { chunkBudgetKb, chunkSizeKb } from "./scripts/chunkBudgets.ts";
+import { THREE_CHUNK_BUDGET_KB, chunkBudgetKb, chunkSizeKb } from "./scripts/chunkBudgets.ts";
 
 function emitDecodersOnce(): Plugin {
   return {
@@ -52,7 +52,7 @@ export default defineConfig({
     sourcemap: false,
     // The three vendor chunk is accepted up to 800 kB. Other chunks still fail
     // the build above their own budgets in enforceChunkBudgets.
-    chunkSizeWarningLimit: 800,
+    chunkSizeWarningLimit: THREE_CHUNK_BUDGET_KB,
     rollupOptions: {
       output: {
         manualChunks(id) {

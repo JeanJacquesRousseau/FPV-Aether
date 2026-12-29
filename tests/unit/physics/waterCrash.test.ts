@@ -116,13 +116,13 @@ describe("QA F3-10 water crash", () => {
     if (!craft) throw new Error("missing dji-fpv");
     const locations = parseLocationsCatalog(JSON.parse(readFileSync(join(root, "public/data/locations.json"), "utf8")));
     const location = applyReleaseSpawns(locations.locations.find((item) => item.id === "puerto-plata")!);
-    const world = new GeodataWorld(location, "pp-malecon");
+    const world = new GeodataWorld(location, "pp-malecon-promenade");
     await world.load({
       scene: new THREE.Scene(),
       camera: new THREE.PerspectiveCamera(),
       renderer: {} as THREE.WebGLRenderer,
     });
-    const spawn = world.respawn("pp-malecon");
+    const spawn = world.respawn("pp-malecon-promenade");
     let water: { x: number; y: number } | null = null;
     for (let radius = 20; radius <= 500 && !water; radius += 20) {
       for (let north = spawn.position.x - radius; north <= spawn.position.x + radius && !water; north += 20) {

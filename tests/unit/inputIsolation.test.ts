@@ -33,7 +33,7 @@ function confirmFromRest(rest: number[], l2: number[]): { input: InputManager; s
 
 describe("F3-20 input isolation", () => {
   it("fingerprints an RX-then-L2 pad after its own L2 press", () => {
-    const { input, sample } = confirmFromRest([0, 0, 0, -1, 0, -1], [0, 0, 0, 0, 0, -1]);
+    const { input, sample } = confirmFromRest([0, 0, 0, -1, 0, -1], [0, 0, 0, 0.5, 0, -1]);
     expect(input.needsBind()).toBe(false);
     expect(input.getBindings().axes.roll).toBe(2);
     expect(sample.roll).toBeCloseTo(0, 5);
@@ -41,7 +41,7 @@ describe("F3-20 input isolation", () => {
   });
 
   it("fingerprints the following L2-then-RX pad from its own rest pose", () => {
-    const { input, sample } = confirmFromRest([0, 0, -1, 0, 0, -1], [0, 0, 0, 0, 0, -1]);
+    const { input, sample } = confirmFromRest([0, 0, -1, 0, 0, -1], [0, 0, 0.5, 0, 0, -1]);
     expect(input.needsBind()).toBe(false);
     expect(input.getBindings().axes.roll).toBe(3);
     expect(sample.roll).toBeCloseTo(0, 5);

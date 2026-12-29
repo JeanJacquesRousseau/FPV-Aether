@@ -15,6 +15,7 @@
           <p class="eyebrow">Browser FPV simulator</p>
           <h1>Aether FPV</h1>
           <p class="lede">Pick an aircraft and a location, then fly. DualShock 4 mode 2, or keyboard.</p>
+          <p id="menu-input-status" class="menu-input-status" data-testid="menu-input-status" role="status"></p>
           <p id="release-summary" class="hint" data-testid="release-summary">DJI FPV · Puerto Plata Malecón · Calm & sunny</p>
           <label id="slice-time-row">
             Local time
@@ -42,7 +43,6 @@
             <select id="flight-mode-selector" data-testid="flight-mode-selector"></select>
           </label>
           <p id="menu-aircraft-note" class="hint" data-testid="aircraft-name"></p>
-          <p id="menu-input-status" class="menu-input-status" data-testid="menu-input-status" role="status"></p>
           <div class="row">
             <button type="button" id="fly-button" data-testid="fly-button">Fly</button>
             <button type="button" id="weather-toggle" data-testid="weather-toggle">Weather</button>
@@ -94,7 +94,7 @@
       <div id="osd" class="osd hidden" data-testid="osd" aria-hidden="true">
         <div class="osd-top">
           <span id="osd-armed" data-testid="osd-armed">DISARMED</span>
-          <span id="osd-mode">ACRO</span>
+          <span id="osd-mode">NORMAL</span>
           <span id="osd-timer">00:00.0</span>
         </div>
         <div class="crosshair" data-testid="crosshair"></div>

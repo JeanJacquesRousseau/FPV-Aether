@@ -136,7 +136,7 @@ export const PUERTO_PLATA_CALM_SUNNY: ReleasePreset = Object.freeze({
     relativeHumidity: 0.899,
     qnhPa: 101725.8,
     pressurePa: 101614.5,
-    densityKgM3: 1.182634,
+    densityKgM3: 1.182615,
   }),
 });
 

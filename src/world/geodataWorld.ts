@@ -329,11 +329,14 @@ export class GeodataWorld implements World {
     const originElev = this.grid?.originElev ?? this.location.origin.elevationM;
     const ground = originElev - terrainM;
     const yawRad = headingDegToYawRad(spawn.headingDeg);
-    if (spawn.id === "pp-malecon" || spawn.id === "pp-fortaleza-san-felipe") {
+    if (spawn.id.startsWith("pp-malecon") || spawn.id === "pp-fortaleza-san-felipe") {
+      const sampled = Number.isFinite(sampledTerrainM) ? sampledTerrainM.toFixed(2) : "unavailable";
+      const mismatch =
+        Number.isFinite(sampledTerrainM) && Math.abs(sampledTerrainM - mapsTerrainM) > 0.05
+          ? ` terrainMismatchM=${(sampledTerrainM - mapsTerrainM).toFixed(2)}`
+          : "";
       console.info(
-        `[spawn] ${spawn.id} mapsTerrainM=${mapsTerrainM.toFixed(2)} sampledTerrainM=${
-          Number.isFinite(sampledTerrainM) ? sampledTerrainM.toFixed(2) : "unavailable"
-        } aglM=${spawn.aglM} spawnElevationM=${(terrainM + spawn.aglM).toFixed(2)}`,
+        `[spawn] ${spawn.id} mapsTerrainM=${mapsTerrainM.toFixed(2)} sampledTerrainM=${sampled} aglM=${spawn.aglM} spawnElevationM=${(terrainM + spawn.aglM).toFixed(2)}${mismatch}`,
       );
     }
     return {

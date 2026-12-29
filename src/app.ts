@@ -15,7 +15,7 @@ import { createSettingsStore } from "./input/storage";
 import type { InputSettings } from "./input/types";
 import { createFlightModel } from "./physics/registry";
 import type { FlightModel } from "./physics/types";
-import { CameraRig, cameraConfigFromAircraft } from "./render/cameras";
+import { CameraRig, cameraConfigFromAircraft, clampCameraTilt } from "./render/cameras";
 import { disposeObject, loadAircraftVisual, updateAircraftVisual } from "./render/aircraftVisual";
 import { createRenderer, resizeRenderer } from "./render/renderer";
 import { EnvironmentModel } from "./environment/environment";
@@ -41,13 +41,13 @@ import { flightModeLabel, nextFlightMode, selectableFlightModes } from "./ui/fli
 import { Osd } from "./ui/osd";
 import { SettingsPanel } from "./ui/settingsPanel";
 import type { WeatherPanel } from "./ui/weatherPanel";
-import { GeodataWorld } from "./world/geodataWorld";
 import { GOOGLE_MESSAGES, googleSupported } from "./world/googleMessages";
 import type { GoogleSessionGuard } from "./world/googleGuard";
 import type { GoogleVisualLayer } from "./world/googleVisualLayer";
 import { hasGoogleMapsKey, resolveMapKeys } from "./world/mapKeys";
 import type { Attribution, World } from "./world/types";
-import { loadLocationWorld } from "./world/worldManager";
+import type { GeodataWorld } from "./world/geodataWorld";
+import { applyFlightBounds } from "./release/bounds";
 import {
   RELEASE_PROFILE,
   isDevCatalogEnabled,
@@ -116,6 +116,7 @@ export async function startApp(): Promise<void> {
   const osdRoot = requireElement("osd");
   let flying = false;
   let paused = false;
+  let boundaryHint: string | null = null;
   let weatherSettings = loadWeatherSettings(store);
   if (!weatherSettings.quality) weatherSettings = defaultWeatherSettings();
   const envSample = createEnvironmentSample();
@@ -144,7 +145,7 @@ export async function startApp(): Promise<void> {
   fillLensSelector(aircraft, 0);
   fillFlightModeSelectors(aircraft, aircraft.physics.control.defaultMode);
   rig.setFlightMode(aircraft.physics.control.defaultMode);
-  syncCameraTiltLimits(aircraft);
+  syncCameraTiltLimits(aircraft, settings);
   showAircraftNote(aircraft);
 
   const settingsPanel = new SettingsPanel(
@@ -152,8 +153,16 @@ export async function startApp(): Promise<void> {
     store,
     (next) => {
       settings = next;
+      if (settings.cameraUptiltDeg !== null) {
+        settings.cameraUptiltDeg = clampCameraTilt(
+          settings.cameraUptiltDeg,
+          aircraft.camera.minTiltDeg,
+          aircraft.camera.maxTiltDeg,
+        );
+      }
       input.setSettings(settings);
       rig.setConfig(cameraConfig(aircraft, settings));
+      syncCameraTiltLimits(aircraft, settings);
       settings.selectedAircraftId = resolveAircraftId(settings.selectedAircraftId);
     },
     input.calibration,
@@ -170,8 +179,12 @@ export async function startApp(): Promise<void> {
     () => input.getBindings(),
   );
 
-  requireElement("settings-toggle").addEventListener("click", () => settingsPanel.toggle());
-  requireElement("settings-toggle-flight").addEventListener("click", () => settingsPanel.toggle());
+  const openSettings = () => {
+    settingsPanel.toggle();
+    syncCameraTiltLimits(aircraft, settings);
+  };
+  requireElement("settings-toggle").addEventListener("click", openSettings);
+  requireElement("settings-toggle-flight").addEventListener("click", openSettings);
   requireElement("debug-toggle").addEventListener("click", () => debug.toggle());
   requireElement("camera-toggle").addEventListener("click", () => {
     rig.toggle();
@@ -272,7 +285,7 @@ export async function startApp(): Promise<void> {
   });
   requireElement<HTMLSelectElement>("spawn-selector").addEventListener("change", (event) => {
     spawnId = (event.target as HTMLSelectElement).value;
-    if (world instanceof GeodataWorld) {
+    if (isGeodataWorld(world)) {
       world.respawn(spawnId);
       respawn();
     } else {
@@ -348,6 +361,17 @@ export async function startApp(): Promise<void> {
         const current = model.getFlightMode?.() ?? aircraft.physics.control.defaultMode;
         applyFlightMode(nextFlightMode(current, modes));
       }
+      if (events.tiltDeltaDeg) {
+        const current = settings.cameraUptiltDeg ?? aircraft.camera.uptiltDeg;
+        settings.cameraUptiltDeg = clampCameraTilt(
+          current + events.tiltDeltaDeg,
+          aircraft.camera.minTiltDeg,
+          aircraft.camera.maxTiltDeg,
+        );
+        saveSettings(store, settings);
+        rig.setConfig(cameraConfig(aircraft, settings));
+        syncCameraTiltLimits(aircraft, settings);
+      }
       if (model.getCrashHint?.()) {
         input.setArmed(false);
       }
@@ -367,7 +391,7 @@ export async function startApp(): Promise<void> {
       world.update(rig.active(), renderer);
       environmentRenderer.registerMaterials(world.getRoot());
       googleLayer?.update(rig.active(), renderer);
-      if (googleLayer?.isVisible() && world instanceof GeodataWorld) {
+      if (googleLayer?.isVisible() && isGeodataWorld(world)) {
         world.setOpenDataVisible(false);
       }
       const ground = world.getGroundDown?.(state.position.x, state.position.y) ?? 0;
@@ -378,9 +402,9 @@ export async function startApp(): Promise<void> {
           ground,
           aircraft.cellCount,
           frameDt,
-          osdHint(model.getCrashHint?.() ?? input.getOsdHint()),
+          osdHint(model.getCrashHint?.() ?? boundaryHint ?? input.getOsdHint()),
           telemetry,
-          flightModeLabel(telemetry?.mode ?? model.getFlightMode?.() ?? "acro", aircraft.physics.control.firmware),
+          flightModeLabel(telemetry?.mode ?? model.getFlightMode?.() ?? aircraft.physics.control.defaultMode, aircraft.physics.control.firmware),
         );
       }
       settingsPanel.refreshCalibrationStatus();
@@ -465,9 +489,10 @@ export async function startApp(): Promise<void> {
     settings.cameraFovHorizontalDeg = null;
     fillLensSelector(aircraft, 0);
     fillFlightModeSelectors(aircraft, aircraft.physics.control.defaultMode);
+    rig.setFlightMode(aircraft.physics.control.defaultMode);
     rig.setConfig(cameraConfig(aircraft, settings));
     rig.setChaseFrame(aircraft.physics.geometry.wheelbaseM);
-    syncCameraTiltLimits(aircraft);
+    syncCameraTiltLimits(aircraft, settings);
     model = createFlightModel(aircraft, flightModelOverride);
     respawn();
   }
@@ -475,12 +500,13 @@ export async function startApp(): Promise<void> {
   async function reloadWorld(): Promise<void> {
     worldLoading = true;
     googleLayer?.hide();
-    if (world instanceof GeodataWorld) world.setOpenDataVisible(true);
+    if (isGeodataWorld(world)) world.setOpenDataVisible(true);
     const keys = resolveMapKeys({
       googleMapsApiKey: settings.googleMapsApiKey,
       cesiumIonToken: settings.cesiumIonToken,
     });
     try {
+      const { loadLocationWorld } = await import("./world/worldManager");
       const loaded = await loadLocationWorld(location, keys, { scene, camera: rig.active(), renderer }, world, spawnId);
       world = loaded.world;
       usedFallback = loaded.usedFallback;
@@ -526,8 +552,14 @@ export async function startApp(): Promise<void> {
           velocity: state.velocity,
           radiusM: radius,
         });
-        if (!clamped.clamped) return state;
-        return { ...state, position: clamped.position, velocity: clamped.velocity };
+        const next = clamped.clamped
+          ? { ...state, position: clamped.position, velocity: clamped.velocity }
+          : state;
+        if (location.id !== RELEASE_PROFILE.locationId || usedFallback) return next;
+        const bounded = applyFlightBounds(next.position, next.velocity);
+        boundaryHint = bounded.warning;
+        if (!bounded.clamped) return next;
+        return { ...next, position: bounded.position, velocity: bounded.velocity };
       },
     });
     loop.syncFromModel();
@@ -543,7 +575,7 @@ export async function startApp(): Promise<void> {
     if (!next) {
       googleEnabled = false;
       googleLayer?.hide();
-      if (world instanceof GeodataWorld) world.setOpenDataVisible(true);
+      if (isGeodataWorld(world)) world.setOpenDataVisible(true);
       syncGoogleToggle();
       return;
     }
@@ -563,7 +595,7 @@ export async function startApp(): Promise<void> {
     if (!result.ok) {
       googleEnabled = false;
       layer.hide();
-      if (world instanceof GeodataWorld) world.setOpenDataVisible(true);
+      if (isGeodataWorld(world)) world.setOpenDataVisible(true);
       showMapBanner(result.message ?? GOOGLE_MESSAGES.load);
     }
     syncGoogleToggle();
@@ -684,6 +716,7 @@ export async function startApp(): Promise<void> {
     paused = true;
     input.setPaused(true);
     input.setMenuCaptured(true);
+    input.setMenuSticks(false);
     const panel = await loadWeatherPanel();
     if (!paused) return;
     document.body.classList.add("weather-open");
@@ -722,6 +755,7 @@ export async function startApp(): Promise<void> {
     paused = false;
     input.setPaused(false);
     input.setMenuCaptured(false);
+    input.setMenuSticks(true);
   }
 
   function publishDebug(): void {
@@ -899,10 +933,16 @@ function ensureSelections(
   return next;
 }
 
-function syncCameraTiltLimits(aircraft: AircraftDefinition): void {
+function isGeodataWorld(world: World | null): world is GeodataWorld {
+  return world?.kind === "geodata";
+}
+
+function syncCameraTiltLimits(aircraft: AircraftDefinition, settings?: InputSettings): void {
   const input = requireElement<HTMLInputElement>("cam-uptilt");
   input.min = String(aircraft.camera.minTiltDeg);
   input.max = String(aircraft.camera.maxTiltDeg);
+  const tilt = settings?.cameraUptiltDeg ?? aircraft.camera.uptiltDeg;
+  input.value = String(tilt);
 }
 
 function cameraConfig(aircraft: AircraftDefinition, settings: InputSettings) {
