@@ -7,8 +7,7 @@ const threeRoot = join(root, "node_modules", "three", "examples", "jsm", "libs")
 
 function copyDir(from, to) {
   if (!existsSync(from)) {
-    console.warn(`Decoder source missing: ${from}`);
-    return;
+    throw new Error(`Decoder source missing: ${from}`);
   }
   mkdirSync(to, { recursive: true });
   cpSync(from, to, { recursive: true });

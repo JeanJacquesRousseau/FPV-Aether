@@ -9,7 +9,7 @@ npm install
 npm run dev
 ```
 
-Open the local URL Vite prints. `npm install` copies Draco and Basis decoders into `public/` for 3D Tiles.
+Open the local URL Vite prints. `npm install` and `npm run build` copy Draco and Basis decoders into `public/` for 3D Tiles, so a production static build includes them.
 
 | Script | Purpose |
 | --- | --- |

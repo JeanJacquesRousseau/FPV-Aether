@@ -6,6 +6,7 @@
   "description": "Aether FPV: browser drone simulator foundation with deterministic physics, DualShock 4 input, and swappable worlds.",
   "scripts": {
     "dev": "vite",
+    "prebuild": "node scripts/copy-decoders.mjs",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
