@@ -90,7 +90,10 @@ Open-data credits stay visible during flight. When Google tiles are visible, the
 ## Coordinates
 
 - Physics state is NED. Heading 0 faces north; yaw is positive clockwise from north.
-- Render uses the canonical glTF basis: +X east, +Y up, -Z north.
+- Each world declares `renderBasis`: geographic east, up, and north in that world's render frame.
+- Test field and geodata worlds use the canonical glTF basis: +X east, +Y up, -Z north.
+- Tiles worlds keep the `ReorientationPlugin` frame: +Y up, +X west, +Z north. `TILES_RENDER_BASIS` declares that frame.
+- Google Photorealistic 3D Tiles stay a visual layer on the geodata glTF basis so published NED still matches the open-data map.
 - `getGroundDown` returns the NED Down coordinate of the highest loaded surface, or `null` if collision is not loaded.
 
 ## Water depth

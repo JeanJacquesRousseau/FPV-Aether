@@ -135,6 +135,9 @@ test("weather menu opens from a mocked DualShock 4 and switches presets", async 
   await expect(page.getByTestId("weather-summary")).toContainText("Rain");
   await page.getByTestId("weather-apply").click();
   await expect(page.getByTestId("weather-panel")).toBeHidden();
+  await page.evaluate(() => {
+    (window as unknown as { __AETHER_TEST__?: { advance: (seconds: number) => number } }).__AETHER_TEST__?.advance(3.05);
+  });
   await expect.poll(async () => page.evaluate(() => {
     const debug = (window as unknown as { __AETHER_DEBUG__?: { presetId?: string; lightingOwner?: string; paused?: boolean } }).__AETHER_DEBUG__;
     return debug?.presetId;

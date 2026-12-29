@@ -9,7 +9,12 @@ test("default release menu offers only the DJI FPV Malecón slice", async ({ pag
   await expect(page.getByTestId("location-selector").locator("option")).toHaveCount(1);
   await expect(page.getByTestId("location-selector")).toHaveValue("puerto-plata");
   await expect(page.getByTestId("spawn-selector")).toHaveValue("pp-malecon-promenade");
-  await expect(page.getByTestId("spawn-selector").locator("option")).toHaveCount(4);
+  await expect(page.getByTestId("spawn-selector").locator("option")).toHaveCount(3);
+  await expect(page.getByTestId("spawn-selector").locator("option")).toHaveText([
+    "Malecón promenade",
+    "Malecón east curve",
+    "Malecón west, toward the fort",
+  ]);
   await expect(page.getByTestId("weather-toggle")).toBeHidden();
   await expect(page.getByTestId("slice-time")).toHaveValue(/9/);
 });
@@ -21,6 +26,20 @@ test("dev flag restores the full catalog, maps, and weather", async ({ page }) =
   expect(await page.getByTestId("aircraft-selector").locator("option").count()).toBeGreaterThan(1);
   expect(await page.getByTestId("location-selector").locator("option").count()).toBeGreaterThan(1);
   await expect(page.getByTestId("weather-toggle")).toBeVisible();
+});
+
+test("default release profile makes zero Google requests", async ({ page }) => {
+  const googleReqs: string[] = [];
+  page.on("request", (request) => {
+    if (/googleapis|google\.com|gstatic|cesium/i.test(request.url())) googleReqs.push(request.url());
+  });
+  await page.goto("/");
+  await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
+  await expect(page.getByTestId("google-toggle")).toHaveText("Photorealistic 3D (Google)");
+  await page.getByTestId("fly-button").click();
+  await expect(page.getByTestId("osd")).toBeVisible();
+  await page.waitForTimeout(1500);
+  expect(googleReqs).toEqual([]);
 });
 
 test("Fly at the Malecón shows the OSD and FPV view", async ({ page }) => {

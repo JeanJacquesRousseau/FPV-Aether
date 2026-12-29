@@ -76,6 +76,22 @@ select, input, button {
 button { cursor: pointer; }
 button:hover { border-color: var(--accent); }
 
+.wip-preview {
+  margin: 0;
+  color: var(--muted);
+  font-size: 11px;
+  letter-spacing: 0.02em;
+}
+
+.wip-preview-hud {
+  position: absolute;
+  left: 12px;
+  bottom: 8px;
+  z-index: 4;
+  pointer-events: none;
+  text-shadow: 0 1px 2px #000;
+}
+
 .toast-stack {
   position: absolute;
   left: 50%;
@@ -339,7 +355,7 @@ fieldset {
   height: 18px;
   width: auto;
   vertical-align: middle;
-  margin-right: 6px;
+  margin: 10px 10px 5px 10px;
 }
 
 body:not(.flying) .attribution {
@@ -430,6 +446,19 @@ body.weather-open:not(.flying) .weather {
 }
 
 @media (max-height: 420px) {
+  body.flying .attribution {
+    top: calc(var(--osd-safe-top, 72px) + 8px);
+    bottom: auto;
+    left: 12px;
+    right: 12px;
+    max-width: none;
+    max-height: 36px;
+    overflow: hidden;
+    text-align: left;
+  }
+  body.flying .toast-stack {
+    bottom: 12px;
+  }
   .menu { place-items: start center; padding: 8px 0; }
   .menu-card {
     margin: 0 auto;

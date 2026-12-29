@@ -48,13 +48,18 @@ export const QUALITY_BUDGETS: Record<QualityTier, QualityBudget> = {
   },
 };
 
+/** Highest rain rate among the shipped presets, mm/h. Particle count reaches the tier budget here. */
+export const PRESET_MAX_RAIN_MM_H = 15;
+/** Highest snow-water rate among the shipped presets, mm/h. */
+export const PRESET_MAX_SNOW_MM_H = 2.5;
+
 export function particleCount(tier: QualityTier, rainMmH: number, snowWaterMmH: number): number {
   const budget = QUALITY_BUDGETS[tier];
   if (rainMmH > 0.05) {
-    return Math.min(budget.rainParticles, Math.round(budget.rainParticles * Math.min(1, rainMmH / 8)));
+    return Math.min(budget.rainParticles, Math.round(budget.rainParticles * Math.min(1, rainMmH / PRESET_MAX_RAIN_MM_H)));
   }
   if (snowWaterMmH > 0.05) {
-    return Math.min(budget.snowParticles, Math.round(budget.snowParticles * Math.min(1, snowWaterMmH / 2)));
+    return Math.min(budget.snowParticles, Math.round(budget.snowParticles * Math.min(1, snowWaterMmH / PRESET_MAX_SNOW_MM_H)));
   }
   return 0;
 }

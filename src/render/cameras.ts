@@ -6,8 +6,14 @@ import type { RigidBodyState } from "../physics/types";
 
 export type CameraMode = "fpv" | "chase";
 
+export type FovAxis = "horizontal" | "vertical" | "diagonal";
+
 export interface CameraRigConfig {
   uptiltDeg: number;
+  fovDeg: number;
+  fovAxis: FovAxis;
+  /** Aspect the catalog FOV was measured at, when the mount records one. */
+  fovAspect: number | null;
   fovHorizontalDeg: number;
   positionM: [number, number, number];
   minTiltDeg: number;
@@ -15,6 +21,53 @@ export interface CameraRigConfig {
   stabilized: boolean;
   mountType: AircraftCamera["mountType"];
   nearM: number;
+}
+
+interface CameraMountFields {
+  positionM?: [number, number, number];
+  defaultUpTiltDeg?: number;
+  uptiltDeg?: number;
+  minTiltDeg?: number;
+  maxTiltDeg?: number;
+  stabilized?: boolean;
+  mountType?: AircraftCamera["mountType"];
+  type?: string;
+  renderFovHorizontalDeg?: number;
+  fovHorizontalDeg?: number;
+  publishedFovDeg?: number;
+  fovAxis?: string;
+  fovAspect?: number;
+  referenceAspect?: number;
+}
+
+/** Prefer catalog.rendering.cameraMount. The shipped aircraft record keeps that object. */
+export function cameraMountOf(aircraft: {
+  camera: AircraftCamera;
+  rendering?: { cameraMount?: CameraMountFields };
+}): CameraMountFields {
+  return aircraft.rendering?.cameraMount ?? aircraft.camera;
+}
+
+function mountFovAxis(mount: CameraMountFields): FovAxis {
+  if (mount.fovAxis === "vertical" || mount.fovAxis === "diagonal" || mount.fovAxis === "horizontal") {
+    return mount.fovAxis;
+  }
+  // renderFovHorizontalDeg is the catalog's horizontal render FOV.
+  return "horizontal";
+}
+
+function mountFovDeg(mount: CameraMountFields, axis: FovAxis): number {
+  if (axis === "horizontal" && typeof mount.renderFovHorizontalDeg === "number") return mount.renderFovHorizontalDeg;
+  if (typeof mount.publishedFovDeg === "number") return mount.publishedFovDeg;
+  if (typeof mount.fovHorizontalDeg === "number") return mount.fovHorizontalDeg;
+  if (typeof mount.renderFovHorizontalDeg === "number") return mount.renderFovHorizontalDeg;
+  throw new Error("Camera mount is missing a field of view");
+}
+
+function mountAspect(mount: CameraMountFields): number | null {
+  if (typeof mount.fovAspect === "number" && mount.fovAspect > 0) return mount.fovAspect;
+  if (typeof mount.referenceAspect === "number" && mount.referenceAspect > 0) return mount.referenceAspect;
+  return null;
 }
 
 export function clampCameraTilt(uptiltDeg: number, minTiltDeg: number, maxTiltDeg: number): number {
@@ -27,27 +80,71 @@ export function horizontalToVerticalFov(fovHorizontalDeg: number, aspect: number
   return (vertical * 180) / Math.PI;
 }
 
+/** Convert a catalog FOV on the named axis into Three.js vertical FOV at the live aspect. */
+export function catalogFovToVerticalDeg(
+  fovDeg: number,
+  axis: FovAxis,
+  aspect: number,
+  referenceAspect: number | null,
+): number {
+  const liveAspect = Math.max(aspect, 0.1);
+  if (axis === "vertical") return fovDeg;
+  if (axis === "diagonal") {
+    const diag = (fovDeg * Math.PI) / 180;
+    const ref = Math.max(referenceAspect ?? liveAspect, 0.1);
+    const horizontal = 2 * Math.atan(Math.tan(diag / 2) * (ref / Math.hypot(ref, 1)));
+    return horizontalToVerticalFov((horizontal * 180) / Math.PI, liveAspect);
+  }
+  const horizontalDeg =
+    referenceAspect && Math.abs(referenceAspect - liveAspect) > 1e-6
+      ? (2 * Math.atan(Math.tan((fovDeg * Math.PI) / 180 / 2) * (liveAspect / referenceAspect)) * 180) / Math.PI
+      : fovDeg;
+  return horizontalToVerticalFov(horizontalDeg, liveAspect);
+}
+
 export function cameraConfigFromAircraft(
   camera: AircraftCamera,
   overrideTiltDeg: number | null,
   overrideFovDeg: number | null,
   wheelbaseM: number,
+  mount: CameraMountFields = camera,
 ): CameraRigConfig {
-  const uptiltDeg = clampCameraTilt(
-    overrideTiltDeg ?? camera.uptiltDeg,
-    camera.minTiltDeg,
-    camera.maxTiltDeg,
-  );
+  const minTiltDeg = mount.minTiltDeg ?? camera.minTiltDeg;
+  const maxTiltDeg = mount.maxTiltDeg ?? camera.maxTiltDeg;
+  const defaultTilt = mount.defaultUpTiltDeg ?? mount.uptiltDeg ?? camera.uptiltDeg;
+  const uptiltDeg = clampCameraTilt(overrideTiltDeg ?? defaultTilt, minTiltDeg, maxTiltDeg);
+  const fovAxis = overrideFovDeg === null ? mountFovAxis(mount) : "horizontal";
+  const fovDeg = overrideFovDeg ?? mountFovDeg(mount, fovAxis);
+  const fovAspect = overrideFovDeg === null ? mountAspect(mount) : null;
+  const position = mount.positionM ?? camera.positionM;
   return {
     uptiltDeg,
-    fovHorizontalDeg: overrideFovDeg ?? camera.fovHorizontalDeg,
-    positionM: camera.positionM,
-    minTiltDeg: camera.minTiltDeg,
-    maxTiltDeg: camera.maxTiltDeg,
-    stabilized: camera.stabilized,
-    mountType: camera.mountType,
+    fovDeg,
+    fovAxis,
+    fovAspect,
+    fovHorizontalDeg: fovAxis === "horizontal" ? fovDeg : camera.fovHorizontalDeg,
+    positionM: [position[0], position[1], position[2]],
+    minTiltDeg,
+    maxTiltDeg,
+    stabilized: mount.stabilized ?? camera.stabilized,
+    mountType: mount.mountType ?? camera.mountType,
     nearM: Math.min(0.02, Math.max(0.005, wheelbaseM * 0.04)),
   };
+}
+
+export function cameraConfigFromMount(
+  aircraft: { camera: AircraftCamera; rendering?: { cameraMount?: CameraMountFields } },
+  overrideTiltDeg: number | null,
+  overrideFovDeg: number | null,
+  wheelbaseM: number,
+): CameraRigConfig {
+  return cameraConfigFromAircraft(
+    aircraft.camera,
+    overrideTiltDeg,
+    overrideFovDeg,
+    wheelbaseM,
+    cameraMountOf(aircraft),
+  );
 }
 
 /**
@@ -162,7 +259,12 @@ export class CameraRig {
 
   private applyProjection(aspect: number): void {
     this.fpv.aspect = aspect;
-    this.fpv.fov = horizontalToVerticalFov(this.config.fovHorizontalDeg, aspect);
+    this.fpv.fov = catalogFovToVerticalDeg(
+      this.config.fovDeg,
+      this.config.fovAxis,
+      aspect,
+      this.config.fovAspect,
+    );
     this.fpv.updateProjectionMatrix();
     // Chase stays readable. Matching a 155° FPV lens makes a 5-inch quad a few pixels wide.
     this.chase.aspect = aspect;

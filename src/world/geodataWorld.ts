@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { geoToNed, headingDegToYawRad } from "../coords/geo";
 import { createNedRenderRoot } from "../coords/nedRender";
+import { GLTF_RENDER_BASIS } from "../physics/frames";
 import { quatFromYaw } from "../physics/math";
 import type { CollisionHit, GroundSample, SurfaceMaterial, SweepCollisionHit, Vec3 } from "../physics/types";
 import type { LocationDefinition, LocationSpawn } from "../data/locationsCatalog";
@@ -57,6 +58,7 @@ interface MapManifest {
 
 export class GeodataWorld implements World {
   readonly kind = "geodata" as const;
+  readonly renderBasis = GLTF_RENDER_BASIS;
   readonly id: string;
   private readonly location: LocationDefinition;
   private spawnId: string;
@@ -256,6 +258,35 @@ export class GeodataWorld implements World {
     if (this.landmark) this.landmark.lod.visible = visible;
   }
 
+  openDataVisible(): boolean {
+    const landmarkVisible = !this.landmark || this.landmark.lod.visible;
+    return this.visualRoot.visible && landmarkVisible;
+  }
+
+  openDataMeshCounts(): { visible: number; total: number } {
+    let visible = 0;
+    let total = 0;
+    const count = (root: THREE.Object3D) => {
+      root.traverse((obj) => {
+        if (!(obj instanceof THREE.Mesh)) return;
+        total += 1;
+        let current: THREE.Object3D | null = obj;
+        let shown = true;
+        while (current) {
+          if (!current.visible) {
+            shown = false;
+            break;
+          }
+          current = current.parent;
+        }
+        if (shown) visible += 1;
+      });
+    };
+    count(this.visualRoot);
+    if (this.landmark) count(this.landmark.lod);
+    return { visible, total };
+  }
+
   isLandmarkCollisionReady(): boolean {
     return this.location.id !== "mtl-olympic-stadium" || this.landmarkCollisionReady;
   }
@@ -291,6 +322,17 @@ export class GeodataWorld implements World {
   getWaterSurfaceElevationM(north: number, east: number): number | null {
     const sample = this.sampleGround(north, east);
     return sample.loaded && sample.water ? 0 : null;
+  }
+
+  /**
+   * Water surface altitude in the same frame as -position.z.
+   * Null when this north/east is not water, so a horizontal mask alone cannot crash the craft.
+   */
+  waterLevelAt(north: number, east: number): number | null {
+    const surface = this.getWaterSurfaceElevationM(north, east);
+    if (surface === null) return null;
+    const originElev = this.grid?.originElev ?? this.location.origin.elevationM;
+    return surface - originElev;
   }
 
   /** Changes whenever the world or its collision chunks change. */

@@ -69,6 +69,9 @@ export class InputManager {
   private armBlockReason: string | null = null;
   private timestampWarning = false;
   private paused = false;
+  private flightMode = "normal";
+  private centredHover = false;
+  private manualHoverThrottle = 0.58;
   private menuCaptured = false;
   private menuSticks = true;
   private waitRelease = false;
@@ -119,6 +122,16 @@ export class InputManager {
 
   setSettings(settings: InputSettings): void {
     this.settings = settings;
+  }
+
+  /** Manual mode uses a centred hover stick. Normal and Sport keep altitude-hold at centre. */
+  setFlightMode(mode: string): void {
+    this.flightMode = mode;
+  }
+
+  setCentredHover(enabled: boolean, manualHoverThrottle = 0.58): void {
+    this.centredHover = enabled;
+    this.manualHoverThrottle = manualHoverThrottle;
   }
 
   getSettings(): InputSettings {
@@ -490,7 +503,10 @@ export class InputManager {
       }
       throttle = this.incrementalThrottle;
     } else {
-      throttle = throttleFromAxis(throttleAxis, this.settings.throttleMode);
+      const manual = this.flightMode === "acro" || this.flightMode === "manual";
+      const mode = this.centredHover ? "center-hover" : this.settings.throttleMode;
+      const hover = manual ? this.manualHoverThrottle : 0.5;
+      throttle = throttleFromAxis(throttleAxis, mode, hover);
       this.incrementalThrottle = throttle;
     }
 

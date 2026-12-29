@@ -8,6 +8,7 @@ import {
   RELEASE_PROFILE,
   applyReleaseSpawns,
   isDevCatalogEnabled,
+  releaseFlightModelOverride,
   sliceEnvironmentConfig,
   visibleAircraft,
   visibleLocations,
@@ -41,6 +42,11 @@ describe("release profile", () => {
       "pp-long-beach",
     ]);
     expect(slice.spawns.some((item) => item.id === "pp-fortaleza-san-felipe")).toBe(false);
+    expect(visibleLocations(locations, true).find((item) => item.id === "puerto-plata")!.spawns.map((item) => item.id)).toContain(
+      "pp-fortaleza-san-felipe",
+    );
+    expect(releaseFlightModelOverride("?flightModel=placeholder-quad", false)).toBeNull();
+    expect(releaseFlightModelOverride("?dev=1&flightModel=placeholder-quad", true)).toBe("placeholder-quad");
     expect(RELEASE_PROFILE.summary).toBe("DJI FPV · Puerto Plata Malecón · Calm & sunny");
     expect(RELEASE_PROFILE.weatherPresetId).toBe("puerto-plata-calm-sunny");
     expect(defaultPresetForLocation("puerto-plata")).toBe(PUERTO_PLATA_CALM_SUNNY.id);
@@ -54,7 +60,6 @@ describe("release profile", () => {
     expect(RELEASE_PROFILE.realTime).toBe(false);
     expect(RELEASE_PROFILE.densityKgM3).toBe(1.182615);
     expect(RELEASE_PROFILE.weatherPresetId).toBe(PUERTO_PLATA_CALM_SUNNY.id);
-    expect(RELEASE_PROFILE.cameraFovHorizontalDeg).toBe(150);
   });
 
   it("keeps the Maps hero Malecón and Fortaleza coordinates", () => {

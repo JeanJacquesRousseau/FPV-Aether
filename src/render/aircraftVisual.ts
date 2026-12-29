@@ -3,16 +3,25 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import type { AircraftDefinition, Vec3Tuple } from "../data/aircraftCatalog";
 import { createDuctMeshes, ductGeometryOf, rayOuterDistance } from "./ductShroud";
 
+export interface DjiFpvVisualHandle {
+  updateMotors(omegaRadS: readonly [number, number, number, number], dt: number): void;
+  setCameraTilt(deg: number): void;
+  dispose(): void;
+}
+
 export interface AircraftVisual {
   root: THREE.Group;
   source: "gltf" | "procedural";
   propPivots: THREE.Object3D[];
+  djiFpv?: DjiFpvVisualHandle;
 }
 
 export interface VisualSpinState {
   armed: boolean;
   throttle: number;
   dt: number;
+  motorOmega?: readonly number[];
+  cameraTiltDeg?: number;
 }
 
 /**
@@ -23,6 +32,16 @@ export interface VisualSpinState {
  * Physics stays world NED / body FRD; convert at this rendering boundary.
  */
 export async function loadAircraftVisual(aircraft: AircraftDefinition): Promise<AircraftVisual> {
+  if (aircraft.id === "dji-fpv") {
+    const { buildDjiFpv } = await import("@dji-fpv-builder");
+    const handle = buildDjiFpv({ includePointLights: false });
+    return {
+      root: handle.root,
+      source: "procedural",
+      propPivots: handle.propPivots,
+      djiFpv: handle,
+    };
+  }
   const lod0 = aircraft.visual.lods.find((lod) => lod.level === 0);
   const assetPath = lod0?.assetPath ?? aircraft.modelAsset;
   if (assetPath && aircraft.visual.license?.approved) {
@@ -68,6 +87,18 @@ export function collectPropPivots(root: THREE.Object3D, aircraft: AircraftDefini
 export function updateAircraftVisual(visual: AircraftVisual, state: VisualSpinState, aircraft: AircraftDefinition): void {
   const pivots = collectPropPivots(visual.root, aircraft);
   visual.propPivots = pivots;
+  if (visual.djiFpv) {
+    const omega = state.motorOmega;
+    const motors: [number, number, number, number] = [
+      omega?.[0] ?? 0,
+      omega?.[1] ?? 0,
+      omega?.[2] ?? 0,
+      omega?.[3] ?? 0,
+    ];
+    visual.djiFpv.updateMotors(motors, state.dt);
+    if (state.cameraTiltDeg !== undefined) visual.djiFpv.setCameraTilt(state.cameraTiltDeg);
+    return;
+  }
   const byNode = new Map(aircraft.visual.propellers.map((prop) => [prop.node, prop]));
   const fraction = state.armed ? state.throttle : 0;
   const speed = fraction * 260;
@@ -393,6 +424,11 @@ function bodySurfaceDistance(body: THREE.Object3D | undefined, dirX: number, dir
 /** Convert a physics body-FRD vector into the render frame: [y, -z, -x]. */
 export function bodyFrdToRender(body: Vec3Tuple): Vec3Tuple {
   return [body[1], -body[2], -body[0]];
+}
+
+export function disposeAircraftVisual(visual: AircraftVisual): void {
+  visual.djiFpv?.dispose();
+  disposeObject(visual.root);
 }
 
 export function disposeObject(root: THREE.Object3D): void {

@@ -138,10 +138,42 @@ describe("QA F3-10 water crash", () => {
     const sample = world.sampleGround(water!.x, water!.y);
     expect(sample.loaded && sample.water).toBe(true);
 
+    const waterAlt = world.waterLevelAt(water!.x, water!.y);
+    expect(waterAlt).not.toBeNull();
+    const surfaceDown = -waterAlt!;
+    const radius = Math.max(0.04, craft.physics.geometry.wheelbaseM / 2);
+
+    for (const heightM of [10, 50, 100]) {
+      const hover = new AetherPhysicsV1Model();
+      hover.init(craft, { position: { x: water!.x, y: water!.y, z: surfaceDown - heightM }, yawRad: 0 });
+      for (let i = 0; i < 20; i++) hover.step(inputs(false), PHYSICS_DT, world);
+      expect(hover.getCrashHint(), `hover ${heightM} m`).toBeNull();
+    }
+
+    const crossing = new AetherPhysicsV1Model();
+    crossing.init(craft, { position: { x: spawn.position.x, y: spawn.position.y, z: surfaceDown - 44 }, yawRad: 0 });
+    crossing.overrideState({
+      ...crossing.getState(),
+      position: { x: water!.x, y: water!.y, z: surfaceDown - 44 },
+      velocity: { x: 8, y: 0, z: 0 },
+    });
+    crossing.step(inputs(true), PHYSICS_DT, world);
+    expect(crossing.getCrashHint()).toBeNull();
+
     const model = new AetherPhysicsV1Model();
-    model.init(craft, { position: { x: water!.x, y: water!.y, z: (sample.loaded ? sample.down : 0) - 0.4 }, yawRad: 0 });
-    model.step(inputs(true), PHYSICS_DT, world);
-    expect(model.getCrashHint()).toBe("CRASH: WATER");
+    model.init(craft, { position: { x: water!.x, y: water!.y, z: surfaceDown - radius - 0.5 }, yawRad: 0 });
+    model.overrideState({
+      ...model.getState(),
+      position: { x: water!.x, y: water!.y, z: surfaceDown - radius - 0.5 },
+      velocity: { x: 0, y: 0, z: 6 },
+      armed: true,
+    });
+    let crashed = false;
+    for (let i = 0; i < 400 && !crashed; i++) {
+      model.step(inputs(true), PHYSICS_DT, world);
+      crashed = model.getCrashHint() === "CRASH: WATER";
+    }
+    expect(crashed).toBe(true);
     expect(model.getState().armed).toBe(false);
     expect(model.getState().velocity).toEqual({ x: 0, y: 0, z: 0 });
     expect(model.getTelemetry().motorOmega.every((omega) => omega === 0)).toBe(true);

@@ -131,15 +131,19 @@ export function waterSurfaceAltitudeM(world: CollisionWorld, north: number, east
   return null;
 }
 
-export function hitIsWater(hit: CollisionHit | null, world: CollisionWorld, position: Vec3): boolean {
-  if (hit?.surface === "water") return true;
-  const query = world as WaterQueryWorld;
-  if (typeof query.sampleGround === "function") {
-    const sample = query.sampleGround(position.x, position.y);
-    if (sample?.water || sample?.surface === "water") return true;
+export function hitIsWater(
+  hit: CollisionHit | null,
+  world: CollisionWorld,
+  position: Vec3,
+  radiusM = 0,
+): boolean {
+  // A tagged water hit is contact only when the contact sphere has reached that surface.
+  if (hit?.surface === "water") {
+    const sphereBottomAlt = -position.z - radiusM;
+    return sphereBottomAlt <= -hit.point.z + 1e-3;
   }
   const waterAlt = waterSurfaceAltitudeM(world, position.x, position.y);
   if (waterAlt === null) return false;
-  const altitude = -position.z;
-  return altitude <= waterAlt;
+  const sphereBottomAlt = -position.z - radiusM;
+  return sphereBottomAlt <= waterAlt;
 }

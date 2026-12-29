@@ -6,6 +6,7 @@ import { NEUTRAL_ENVIRONMENT } from "../environment/neutral";
 import { qFromEuler, qnormalize } from "./ref/math";
 import { Simulator, type PilotInput, type Telemetry } from "./ref/simulator";
 import {
+  type CollisionHit,
   type CollisionWorld,
   type FlightInputs,
   type FlightModel,
@@ -32,7 +33,7 @@ export class AetherPhysicsV1Model implements FlightModel {
   private frozen: { position: { x: number; y: number; z: number }; orientation: { w: number; x: number; y: number; z: number } } | null =
     null;
   private selectedMode: FlightModeId | null = null;
-  private lastHitSurface: string | undefined;
+  private lastHit: CollisionHit | null = null;
 
   constructor(contact: ContactModel = new InterimContactModel()) {
     this.contact = contact;
@@ -123,6 +124,24 @@ export class AetherPhysicsV1Model implements FlightModel {
     return this.crashHint;
   }
 
+  /** Write a clamped physics pose back into the simulator so the next step starts inside the bounds. */
+  overrideState(state: RigidBodyState): void {
+    const sim = this.requireSim();
+    sim.body.s.p = { ...state.position };
+    sim.body.s.v = { ...state.velocity };
+    sim.body.s.q = { ...state.orientation };
+    sim.body.s.w = { ...state.angularVelocity };
+    this.lastArmed = state.armed;
+    this.lastThrottle = state.throttle;
+    this.onGround = state.onGround;
+    if (this.frozen) {
+      this.frozen = {
+        position: { ...state.position },
+        orientation: { ...state.orientation },
+      };
+    }
+  }
+
   getContactModel(): ContactModel {
     return this.contact;
   }
@@ -155,7 +174,7 @@ export class AetherPhysicsV1Model implements FlightModel {
     this.onGround = true;
     this.crashHint = null;
     this.frozen = null;
-    this.lastHitSurface = undefined;
+    this.lastHit = null;
   }
 
   private applyContact(
@@ -174,17 +193,15 @@ export class AetherPhysicsV1Model implements FlightModel {
     );
     sim.body.s.p = { ...resolved.position };
     sim.body.s.v = { ...resolved.velocity };
-    this.lastHitSurface = resolved.hit?.surface;
+    this.lastHit = resolved.hit;
     if (resolved.resting) this.onGround = true;
   }
 
   private applyWaterCrash(world: CollisionWorld): void {
     if (this.crashHint) return;
     const sim = this.requireSim();
-    const hit = this.lastHitSurface
-      ? { point: sim.body.s.p, normal: { x: 0, y: 0, z: -1 }, distance: 0, surface: this.lastHitSurface as "water" }
-      : null;
-    if (this.lastHitSurface === "water" || hitIsWater(hit, world, sim.body.s.p)) {
+    const radius = this.collisionRadius();
+    if (hitIsWater(this.lastHit, world, sim.body.s.p, radius)) {
       this.beginWaterCrash(world);
     }
   }
@@ -231,19 +248,23 @@ export class AetherPhysicsV1Model implements FlightModel {
     const groundDown = groundDownAt(world, sim.body.s.p.x, sim.body.s.p.y);
     if (groundDown === null) return;
     const restDown = groundDown - radius;
-    if (sim.body.s.p.z >= restDown - 0.002) {
+    const climbing = sim.body.s.v.z < -1e-4;
+    // Only push the craft back out when it has gone through the surface.
+    // A 2 mm settle band used to snap a climbing craft back every 1 ms step,
+    // so hover-plus throttle could not leave the ground.
+    if (sim.body.s.p.z > restDown) {
       sim.body.s.p = { ...sim.body.s.p, z: restDown };
-      if (Math.abs(sim.body.s.v.z) < 0.05) {
-        sim.body.s.v = { ...sim.body.s.v, z: 0 };
-      } else if (sim.body.s.v.z > 0) {
-        sim.body.s.v = { ...sim.body.s.v, z: 0 };
-      }
-      this.onGround = true;
-    } else if (!this.onGround) {
-      this.onGround = false;
-    } else {
-      this.onGround = false;
+      if (sim.body.s.v.z > 0) sim.body.s.v = { ...sim.body.s.v, z: 0 };
+      this.onGround = !climbing;
+      return;
     }
+    if (!climbing && sim.body.s.p.z >= restDown - 0.002 && Math.abs(sim.body.s.v.z) < 0.05) {
+      sim.body.s.p = { ...sim.body.s.p, z: restDown };
+      sim.body.s.v = { ...sim.body.s.v, z: 0 };
+      this.onGround = true;
+      return;
+    }
+    this.onGround = false;
   }
 
   private collisionRadius(): number {
