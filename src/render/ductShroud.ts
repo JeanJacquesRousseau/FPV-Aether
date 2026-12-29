@@ -21,9 +21,41 @@ interface Point2 {
 const WELD_M = 1e-5;
 
 export function ductGeometryOf(aircraft: AircraftDefinition): DuctGeometrySpec | null {
-  const geometry = aircraft.visual.ductGeometry;
-  if (!aircraft.visual.ducts || !geometry) return null;
-  return geometry;
+  if (!aircraft.visual.ducts) return null;
+  if (aircraft.visual.ductGeometry) return aircraft.visual.ductGeometry;
+  return defaultDuctGeometry(aircraft);
+}
+
+/** Spec fallback when a ducted catalog entry has no ductGeometry. */
+export function defaultDuctGeometry(aircraft: AircraftDefinition): DuctGeometrySpec {
+  const diameter = aircraft.physics.geometry.propDiameterM;
+  const clearance = Math.max(0.001, 0.015 * diameter);
+  const innerRadiusM = diameter / 2 + clearance;
+  const motors = aircraft.visual.propellers;
+  let spacing = Number.POSITIVE_INFINITY;
+  for (let i = 0; i < motors.length; i++) {
+    for (let j = i + 1; j < motors.length; j++) {
+      const dx = motors[i]!.positionM[0] - motors[j]!.positionM[0];
+      const dz = motors[i]!.positionM[2] - motors[j]!.positionM[2];
+      if (Math.abs(dx) < 1e-6 || Math.abs(dz) < 1e-6) spacing = Math.min(spacing, Math.hypot(dx, dz));
+    }
+  }
+  const envelope = aircraft.visual.envelopeM;
+  const fillWall = (Math.min(envelope.length, envelope.width) - spacing) / 2 - innerRadiusM;
+  const wallThicknessM = Math.max(0.0008, fillWall);
+  const outerRadiusM = innerRadiusM + wallThicknessM;
+  const adjacentGapM = spacing - 2 * outerRadiusM;
+  return {
+    segmentsByLod: [20, 12, 8],
+    tipClearanceM: clearance,
+    innerRadiusM,
+    wallThicknessM,
+    outerRadiusM,
+    outerSupportLengthM: Math.max(outerRadiusM, (envelope.length - spacing) / 2),
+    outerSupportWidthM: Math.max(outerRadiusM, (envelope.width - spacing) / 2),
+    adjacentGapM,
+    mergedShroud: adjacentGapM <= 0,
+  };
 }
 
 export function ductSegmentsForLod(aircraft: AircraftDefinition, level: 0 | 1 | 2): number {
@@ -143,16 +175,25 @@ function unionPolygons(polygons: Point2[][]): Point2[] {
         if (t1 - t0 < 1e-8) continue;
         const mid = lerp(a, b, (t0 + t1) / 2);
         const insideOther = polygons.some((candidate, index) => index !== i && pointInPolygon(mid, candidate));
-        if (!insideOther) pieces.push({ a: lerp(a, b, t0), b: lerp(a, b, t1) });
+        if (!insideOther) pieces.push(orientBoundaryPiece(lerp(a, b, t0), lerp(a, b, t1), polygons));
       }
     }
   }
   return chainLoop(pieces);
 }
 
+function orientBoundaryPiece(a: Point2, b: Point2, polygons: Point2[][]): { a: Point2; b: Point2 } {
+  const dx = b.x - a.x;
+  const dz = b.z - a.z;
+  const length = Math.hypot(dx, dz) || 1;
+  const left = { x: (a.x + b.x) / 2 - (dz / length) * 1e-5, z: (a.z + b.z) / 2 + (dx / length) * 1e-5 };
+  const insideLeft = polygons.some((polygon) => pointInPolygon(left, polygon));
+  return insideLeft ? { a, b } : { a: b, b: a };
+}
+
 function chainLoop(pieces: Array<{ a: Point2; b: Point2 }>): Point2[] {
   if (pieces.length === 0) throw new Error("duct union produced no boundary");
-  const unused = pieces.map((piece) => ({ ...piece }));
+  const unused = pieces.map((piece) => ({ a: piece.a, b: piece.b }));
   const loop = [unused[0]!.a, unused[0]!.b];
   unused.splice(0, 1);
   while (unused.length > 0) {
@@ -166,7 +207,9 @@ function chainLoop(pieces: Array<{ a: Point2; b: Point2 }>): Point2[] {
   return loop;
 }
 
-function extrudeWithHoles(outer: Point2[], holes: Point2[][], yMin: number, yMax: number): THREE.BufferGeometry {
+function extrudeWithHoles(outerInput: Point2[], holeInputs: Point2[][], yMin: number, yMax: number): THREE.BufferGeometry {
+  const outer = orientLoop(dedupeLoop(outerInput), true);
+  const holes = holeInputs.map((hole) => orientLoop(dedupeLoop(hole), false));
   const contour = outer.map((point) => new THREE.Vector2(point.x, point.z));
   const holePaths = holes.map((hole) => hole.map((point) => new THREE.Vector2(point.x, point.z)));
   const faces = THREE.ShapeUtils.triangulateShape(contour, holePaths);
@@ -180,23 +223,42 @@ function extrudeWithHoles(outer: Point2[], holes: Point2[][], yMin: number, yMax
   const bottom = ring.map((point) => pushVertex(point, yMin));
   const top = ring.map((point) => pushVertex(point, yMax));
   for (const face of faces) {
-    indices.push(bottom[face[0]!]!, bottom[face[2]!]!, bottom[face[1]!]!);
-    indices.push(top[face[0]!]!, top[face[1]!]!, top[face[2]!]!);
+    const a = contourOrHole(outer, holes, face[0]!);
+    const b = contourOrHole(outer, holes, face[1]!);
+    const c = contourOrHole(outer, holes, face[2]!);
+    const area = Math.abs((b.x - a.x) * (c.z - a.z) - (b.z - a.z) * (c.x - a.x));
+    if (area <= 1e-12) {
+      const repair = repairPoint(a, b, c, outer, holes);
+      const bottomRepair = pushVertex(repair, yMin);
+      const topRepair = pushVertex(repair, yMax);
+      pushOriented(indices, positions, bottom[face[0]!]!, bottom[face[1]!]!, bottomRepair, -1);
+      pushOriented(indices, positions, bottom[face[1]!]!, bottom[face[2]!]!, bottomRepair, -1);
+      pushOriented(indices, positions, bottom[face[2]!]!, bottom[face[0]!]!, bottomRepair, -1);
+      pushOriented(indices, positions, top[face[0]!]!, top[face[1]!]!, topRepair, 1);
+      pushOriented(indices, positions, top[face[1]!]!, top[face[2]!]!, topRepair, 1);
+      pushOriented(indices, positions, top[face[2]!]!, top[face[0]!]!, topRepair, 1);
+      continue;
+    }
+    // (x, z) CCW gives a -Y normal, so reverse the top and keep the bottom facing down.
+    indices.push(bottom[face[0]!]!, bottom[face[1]!]!, bottom[face[2]!]!);
+    indices.push(top[face[0]!]!, top[face[2]!]!, top[face[1]!]!);
   }
-  const addWall = (loop: Point2[], offset: number) => {
+  const addWall = (loop: Point2[], offset: number, outward: boolean) => {
     for (let i = 0; i < loop.length; i++) {
       const next = (i + 1) % loop.length;
       const b0 = bottom[offset + i]!;
       const b1 = bottom[offset + next]!;
       const t0 = top[offset + i]!;
       const t1 = top[offset + next]!;
-      indices.push(b0, b1, t1, b0, t1, t0);
+      if (outward) indices.push(b0, t1, b1, b0, t0, t1);
+      else indices.push(b0, b1, t1, b0, t1, t0);
     }
   };
-  addWall(outer, 0);
+  addWall(outer, 0, true);
   let offset = outer.length;
   for (const hole of holes) {
-    addWall(hole, offset);
+    // Holes are already clockwise, so the outer-wall winding points the inner face at the prop axis.
+    addWall(hole, offset, true);
     offset += hole.length;
   }
   const geometry = new THREE.BufferGeometry();
@@ -204,6 +266,72 @@ function extrudeWithHoles(outer: Point2[], holes: Point2[][], yMin: number, yMax
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
   return geometry;
+}
+
+function pushOriented(indices: number[], positions: number[], i0: number, i1: number, i2: number, ySign: number): void {
+  const ax = positions[i0 * 3]!;
+  const az = positions[i0 * 3 + 2]!;
+  const bx = positions[i1 * 3]! - ax;
+  const bz = positions[i1 * 3 + 2]! - az;
+  const cx = positions[i2 * 3]! - ax;
+  const cz = positions[i2 * 3 + 2]! - az;
+  const ny = bz * cx - bx * cz;
+  if (ny * ySign >= 0) indices.push(i0, i1, i2);
+  else indices.push(i0, i2, i1);
+}
+
+function repairPoint(a: Point2, b: Point2, c: Point2, outer: Point2[], holes: Point2[][]): Point2 {
+  const mid = { x: (a.x + b.x + c.x) / 3, z: (a.z + b.z + c.z) / 3 };
+  const dx = c.x - a.x;
+  const dz = c.z - a.z;
+  const length = Math.hypot(dx, dz) || 1;
+  for (const sign of [1, -1]) {
+    const candidate = { x: mid.x + (-dz / length) * sign * 4e-4, z: mid.z + (dx / length) * sign * 4e-4 };
+    const inHole = holes.some((hole) => pointInPolygon(candidate, hole));
+    if (!inHole && pointInPolygon(candidate, outer)) return candidate;
+  }
+  return { x: mid.x, z: mid.z + 4e-4 };
+}
+
+function contourOrHole(outer: Point2[], holes: Point2[][], index: number): Point2 {
+  if (index < outer.length) return outer[index]!;
+  let cursor = index - outer.length;
+  for (const hole of holes) {
+    if (cursor < hole.length) return hole[cursor]!;
+    cursor -= hole.length;
+  }
+  return outer[0]!;
+}
+
+function dedupeLoop(loop: Point2[]): Point2[] {
+  const cleaned: Point2[] = [];
+  for (const point of loop) {
+    const prev = cleaned[cleaned.length - 1];
+    if (prev && samePoint(prev, point)) continue;
+    cleaned.push(point);
+  }
+  if (cleaned.length > 1 && samePoint(cleaned[0]!, cleaned[cleaned.length - 1]!)) cleaned.pop();
+  const reduced: Point2[] = [];
+  for (let i = 0; i < cleaned.length; i++) {
+    const prev = cleaned[(i + cleaned.length - 1) % cleaned.length]!;
+    const point = cleaned[i]!;
+    const next = cleaned[(i + 1) % cleaned.length]!;
+    const cross = (point.x - prev.x) * (next.z - point.z) - (point.z - prev.z) * (next.x - point.x);
+    if (Math.abs(cross) <= 1e-12) continue;
+    reduced.push(point);
+  }
+  return reduced.length >= 3 ? reduced : cleaned;
+}
+
+function orientLoop(loop: Point2[], counterClockwise: boolean): Point2[] {
+  let area = 0;
+  for (let i = 0; i < loop.length; i++) {
+    const a = loop[i]!;
+    const b = loop[(i + 1) % loop.length]!;
+    area += a.x * b.z - b.x * a.z;
+  }
+  const isCcw = area > 0;
+  return isCcw === counterClockwise ? loop : [...loop].reverse();
 }
 
 function segmentIntersection(a: Point2, b: Point2, c: Point2, d: Point2): { t: number } | null {
