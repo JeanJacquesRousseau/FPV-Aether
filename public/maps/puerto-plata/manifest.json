@@ -2784,5 +2784,6 @@
     }
   ],
   "googleHeightOffsetM": 0,
-  "osmBuildingCount": 1517
+  "osmBuildingCount": 1517,
+  "waterUrl": "/maps/puerto-plata/water.json"
 }

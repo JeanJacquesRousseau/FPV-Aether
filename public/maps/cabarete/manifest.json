@@ -1546,5 +1546,6 @@
     }
   ],
   "googleHeightOffsetM": 0,
-  "osmBuildingCount": 1009
+  "osmBuildingCount": 1009,
+  "waterUrl": "/maps/cabarete/water.json"
 }
