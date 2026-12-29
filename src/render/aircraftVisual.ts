@@ -56,27 +56,27 @@ export function createProceduralAircraft(aircraft: AircraftDefinition): THREE.Gr
 }
 
 export function collectPropPivots(root: THREE.Object3D, aircraft: AircraftDefinition): THREE.Object3D[] {
-  return aircraft.visual.propellers.map((prop) => {
-    const found = root.getObjectByName(prop.node);
-    return found ?? root;
+  const names = new Set(aircraft.visual.propellers.map((prop) => prop.node));
+  const pivots: THREE.Object3D[] = [];
+  root.traverse((obj) => {
+    if (names.has(obj.name)) pivots.push(obj);
   });
+  return pivots;
 }
 
 export function updateAircraftVisual(visual: AircraftVisual, state: VisualSpinState, aircraft: AircraftDefinition): void {
-  const pivots =
-    visual.propPivots.length === aircraft.visual.propellers.length
-      ? visual.propPivots
-      : collectPropPivots(visual.root, aircraft);
+  const pivots = collectPropPivots(visual.root, aircraft);
   visual.propPivots = pivots;
+  const byNode = new Map(aircraft.visual.propellers.map((prop) => [prop.node, prop]));
   const speed = state.armed ? 40 + state.throttle * 220 : 0;
-  for (const [index, prop] of aircraft.visual.propellers.entries()) {
-    const pivot = pivots[index];
-    if (!pivot) continue;
+  const spinning = state.armed && state.throttle > 0.08;
+  for (const pivot of pivots) {
+    const prop = byNode.get(pivot.name);
+    if (!prop) continue;
     const axis = new THREE.Vector3(prop.spinAxis[0], prop.spinAxis[1], prop.spinAxis[2]).normalize();
     pivot.rotateOnAxis(axis, prop.rotationSign * speed * state.dt);
     const blur = pivot.getObjectByName(`${prop.node}-blur`);
     const blades = pivot.getObjectByName(`${prop.node}-blades`);
-    const spinning = state.armed && state.throttle > 0.08;
     if (blades) blades.visible = !spinning;
     if (blur) blur.visible = spinning;
   }
