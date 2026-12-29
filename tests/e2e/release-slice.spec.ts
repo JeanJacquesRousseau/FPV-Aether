@@ -23,6 +23,20 @@ test("dev flag restores the full catalog, maps, and weather", async ({ page }) =
   await expect(page.getByTestId("weather-toggle")).toBeVisible();
 });
 
+test("default release profile makes zero Google requests", async ({ page }) => {
+  const googleReqs: string[] = [];
+  page.on("request", (request) => {
+    if (/googleapis|google\.com|gstatic|cesium/i.test(request.url())) googleReqs.push(request.url());
+  });
+  await page.goto("/");
+  await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
+  await expect(page.getByTestId("google-toggle")).toHaveText("Photorealistic 3D (Google)");
+  await page.getByTestId("fly-button").click();
+  await expect(page.getByTestId("osd")).toBeVisible();
+  await page.waitForTimeout(1500);
+  expect(googleReqs).toEqual([]);
+});
+
 test("Fly at the Malecón shows the OSD and FPV view", async ({ page }) => {
   const logs: string[] = [];
   page.on("console", (message) => logs.push(message.text()));

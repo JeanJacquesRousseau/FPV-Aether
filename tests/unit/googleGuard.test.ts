@@ -7,6 +7,7 @@ import {
   GOOGLE_GUARD_CONFIG,
   GOOGLE_MESSAGES,
   GoogleSessionGuard,
+  googleSupported,
   type GoogleGuardStorage,
   type GoogleUsageRecord,
 } from "../../src/world/googleGuard";
@@ -16,6 +17,7 @@ const catalog = parseLocationsCatalog(JSON.parse(readFileSync(join(root, "public
 const montreal = catalog.locations.find((item) => item.id === "montreal")!;
 const cabarete = catalog.locations.find((item) => item.id === "cabarete")!;
 const testField = catalog.locations.find((item) => item.id === "test-field")!;
+const puertoPlata = catalog.locations.find((item) => item.id === "puerto-plata")!;
 
 class MemoryStorage implements GoogleGuardStorage {
   private readonly data = new Map<string, string>();
@@ -76,6 +78,21 @@ function makeGuard(options: {
 }
 
 describe("Google session guard", () => {
+  it("keeps the trial-credit caps and stays off by default", () => {
+    expect(GOOGLE_GUARD_CONFIG.enabledByDefault).toBe(false);
+    expect(GOOGLE_GUARD_CONFIG.maxRootRequestsPerDay).toBe(30);
+    expect(GOOGLE_GUARD_CONFIG.maxRootRequestsPerMonth).toBe(1000);
+    expect(GOOGLE_GUARD_CONFIG.maxRootRequestsPerMinute).toBe(5);
+  });
+
+  it("does not offer photorealistic 3D for the Puerto Plata release location", async () => {
+    expect(googleSupported(puertoPlata)).toBe(false);
+    const { guard, calls } = makeGuard({});
+    const result = await guard.acquireSession({ apiKey: "k", location: puertoPlata, userInitiated: true });
+    expect(result.ok).toBe(false);
+    expect(calls).toHaveLength(0);
+  });
+
   it("does not request a root session unless the user turns the layer on", async () => {
     const { guard, calls } = makeGuard({});
     const result = await guard.acquireSession({ apiKey: "test-key", location: montreal, userInitiated: false });

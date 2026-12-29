@@ -29,10 +29,6 @@ export class NedCollisionWorld implements CollisionWorld {
     };
   }
 
-  getGroundDown(north: number, east: number): number | null {
-    return this.getGroundHeight(north, east);
-  }
-
   queryCollision(origin: Vec3, direction: Vec3, maxDistance: number): CollisionHit | null {
     return this.inner.queryCollision(origin, direction, maxDistance);
   }

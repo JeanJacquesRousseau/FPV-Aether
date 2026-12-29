@@ -15,7 +15,7 @@ import { createSettingsStore } from "./input/storage";
 import type { InputSettings } from "./input/types";
 import { createFlightModel } from "./physics/registry";
 import type { FlightModel } from "./physics/types";
-import { CameraRig, cameraConfigFromAircraft, clampCameraTilt } from "./render/cameras";
+import { CameraRig, cameraConfigFromMount, cameraMountOf, clampCameraTilt } from "./render/cameras";
 import { disposeObject, loadAircraftVisual, updateAircraftVisual } from "./render/aircraftVisual";
 import { createRenderer, resizeRenderer } from "./render/renderer";
 import { EnvironmentModel } from "./environment/environment";
@@ -159,10 +159,11 @@ export async function startApp(): Promise<void> {
     (next) => {
       settings = next;
       if (settings.cameraUptiltDeg !== null) {
+        const mount = cameraMountOf(aircraft);
         settings.cameraUptiltDeg = clampCameraTilt(
           settings.cameraUptiltDeg,
-          aircraft.camera.minTiltDeg,
-          aircraft.camera.maxTiltDeg,
+          mount.minTiltDeg ?? aircraft.camera.minTiltDeg,
+          mount.maxTiltDeg ?? aircraft.camera.maxTiltDeg,
         );
       }
       input.setSettings(settings);
@@ -367,11 +368,12 @@ export async function startApp(): Promise<void> {
         applyFlightMode(nextFlightMode(current, modes));
       }
       if (events.tiltDeltaDeg) {
-        const current = settings.cameraUptiltDeg ?? aircraft.camera.uptiltDeg;
+        const mount = cameraMountOf(aircraft);
+        const current = settings.cameraUptiltDeg ?? mount.defaultUpTiltDeg ?? aircraft.camera.uptiltDeg;
         settings.cameraUptiltDeg = clampCameraTilt(
           current + events.tiltDeltaDeg,
-          aircraft.camera.minTiltDeg,
-          aircraft.camera.maxTiltDeg,
+          mount.minTiltDeg ?? aircraft.camera.minTiltDeg,
+          mount.maxTiltDeg ?? aircraft.camera.maxTiltDeg,
         );
         saveSettings(store, settings);
         rig.setConfig(cameraConfig(aircraft, settings));
@@ -626,7 +628,7 @@ export async function startApp(): Promise<void> {
         googleEnabled = false;
         googleLayer?.dispose();
         googleLayer = null;
-        if (world instanceof GeodataWorld) world.setOpenDataVisible(true);
+        if (isGeodataWorld(world)) world.setOpenDataVisible(true);
         showMapBanner(GOOGLE_MESSAGES.unsupported);
         syncGoogleToggle();
         return;
@@ -1021,22 +1023,19 @@ function isGeodataWorld(world: World | null): world is GeodataWorld {
 }
 
 function syncCameraTiltLimits(aircraft: AircraftDefinition, settings?: InputSettings): void {
+  const mount = cameraMountOf(aircraft);
   const input = requireElement<HTMLInputElement>("cam-uptilt");
-  input.min = String(aircraft.camera.minTiltDeg);
-  input.max = String(aircraft.camera.maxTiltDeg);
-  const tilt = settings?.cameraUptiltDeg ?? aircraft.camera.uptiltDeg;
+  input.min = String(mount.minTiltDeg ?? aircraft.camera.minTiltDeg);
+  input.max = String(mount.maxTiltDeg ?? aircraft.camera.maxTiltDeg);
+  const tilt = settings?.cameraUptiltDeg ?? mount.defaultUpTiltDeg ?? aircraft.camera.uptiltDeg;
   input.value = String(tilt);
 }
 
 function cameraConfig(aircraft: AircraftDefinition, settings: InputSettings) {
-  const sliceFov =
-    aircraft.id === RELEASE_PROFILE.aircraftId && settings.cameraFovHorizontalDeg === null
-      ? RELEASE_PROFILE.cameraFovHorizontalDeg
-      : settings.cameraFovHorizontalDeg;
-  return cameraConfigFromAircraft(
-    aircraft.camera,
+  return cameraConfigFromMount(
+    aircraft,
     settings.cameraUptiltDeg,
-    sliceFov,
+    settings.cameraFovHorizontalDeg,
     aircraft.physics.geometry.wheelbaseM,
   );
 }

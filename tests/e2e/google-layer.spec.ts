@@ -67,6 +67,7 @@ test("attribution DOM nodes stay stable across frames", async ({ page }) => {
   await page.goto("/?dev=1");
   await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
   await page.getByTestId("location-selector").selectOption("montreal");
+  await page.getByTestId("fly-button").click();
   await expect(page.getByTestId("attribution")).toBeVisible();
   await page.evaluate(() => {
     const node = document.querySelector("[data-testid=attribution]")!.firstElementChild as HTMLElement & { stable?: boolean };
@@ -191,7 +192,7 @@ test("Google stays off by default and makes no Google requests until the user en
   page.on("request", (request) => {
     if (/googleapis\.com|google\.com\/maps/.test(request.url())) googleRequests.push(request.url());
   });
-  await page.goto("/");
+  await page.goto("/?dev=1");
   await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
   await page.getByTestId("location-selector").selectOption("montreal");
   await enableMockKey(page);
@@ -206,7 +207,7 @@ test("Google stays off by default and makes no Google requests until the user en
 
 test("hiding and re-enabling the layer reuses one Google session", async ({ page }) => {
   const mocked = await mockGoogle(page);
-  await page.goto("/");
+  await page.goto("/?dev=1");
   await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
   await page.getByTestId("location-selector").selectOption("montreal");
   await enableMockKey(page);
@@ -224,7 +225,7 @@ test("hiding and re-enabling the layer reuses one Google session", async ({ page
 
 test("an unsupported world does not lock the Google layer", async ({ page }) => {
   const mocked = await mockGoogle(page);
-  await page.goto("/");
+  await page.goto("/?dev=1");
   await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
   await page.getByTestId("location-selector").selectOption("montreal");
   await enableMockKey(page);
@@ -244,7 +245,7 @@ test("an unsupported world does not lock the Google layer", async ({ page }) => 
 
 test("guard limits persist across reloads and refuse another root request", async ({ page }) => {
   const mocked = await mockGoogle(page);
-  await page.goto("/");
+  await page.goto("/?dev=1");
   await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
   await page.getByTestId("location-selector").selectOption("montreal");
   await enableMockKey(page);

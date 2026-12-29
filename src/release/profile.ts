@@ -33,7 +33,6 @@ export interface ReleaseProfile {
   defaultSpawnId: string;
   weatherPresetId: "puerto-plata-calm-sunny";
   weatherLabel: string;
-  cameraFovHorizontalDeg: number;
   localDate: string;
   localHour: number;
   timeZone: string;
@@ -74,7 +73,6 @@ export const RELEASE_PROFILE: ReleaseProfile = {
   defaultSpawnId: "pp-malecon-promenade",
   weatherPresetId: "puerto-plata-calm-sunny",
   weatherLabel: "Calm & sunny",
-  cameraFovHorizontalDeg: 150,
   localDate: PUERTO_PLATA_CALM_SUNNY.sun.localDate,
   localHour: releasePresetLocalHour(),
   timeZone: PUERTO_PLATA_CALM_SUNNY.timeZone,

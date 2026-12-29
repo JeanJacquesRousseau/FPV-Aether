@@ -51,7 +51,6 @@ describe("release profile", () => {
     expect(RELEASE_PROFILE.realTime).toBe(false);
     expect(RELEASE_PROFILE.densityKgM3).toBe(1.182615);
     expect(RELEASE_PROFILE.weatherPresetId).toBe(PUERTO_PLATA_CALM_SUNNY.id);
-    expect(RELEASE_PROFILE.cameraFovHorizontalDeg).toBe(150);
   });
 
   it("keeps the Maps hero Malecón and Fortaleza coordinates", () => {

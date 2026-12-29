@@ -3,7 +3,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { beforeEach, describe, expect, it } from "vitest";
 import { resetInputState } from "../../src/input/bindings";
-import { findAircraft, parseAircraftCatalog } from "../../src/data/aircraftCatalog";
+import { parseAircraftCatalog } from "../../src/data/aircraftCatalog";
 import { EnvironmentModel } from "../../src/environment/environment";
 import { configForPreset } from "../../src/environment/presetsUi";
 import { ENVIRONMENT_LOCATIONS } from "../../src/environment/maps";

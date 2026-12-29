@@ -92,36 +92,53 @@ describe("DJI FPV gimbal mode", () => {
 });
 
 describe("DJI FPV catalog camera", () => {
-  it("defaults to 0° tilt, 150° horizontal FOV, and the DJI tilt range", async () => {
+  async function loadDji() {
     const { readFileSync } = await import("node:fs");
     const { dirname, join } = await import("node:path");
     const { fileURLToPath } = await import("node:url");
     const { parseAircraftCatalog } = await import("../../src/data/aircraftCatalog");
     const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
     const catalog = parseAircraftCatalog(JSON.parse(readFileSync(join(root, "public/data/aircraft.json"), "utf8")));
+    const source = JSON.parse(readFileSync(join(root, "data/drone-catalog.json"), "utf8")) as {
+      aircraft: Array<{ id: string; catalog: { rendering: { cameraMount: {
+        positionM: [number, number, number];
+        defaultUpTiltDeg: number;
+        minTiltDeg: number;
+        maxTiltDeg: number;
+        renderFovHorizontalDeg: number;
+        fovAxis?: "horizontal" | "vertical" | "diagonal";
+        fovAspect?: number;
+      } } } }>;
+    };
     const craft = catalog.aircraft.find((item) => item.id === "dji-fpv")!;
-    expect(craft.camera.uptiltDeg).toBe(0);
-    expect(craft.camera.minTiltDeg).toBe(-50);
-    expect(craft.camera.maxTiltDeg).toBe(58);
-    expect(craft.camera.fovHorizontalDeg).toBe(150);
-    const config = cameraConfigFromAircraft(craft.camera, null, null, craft.physics.geometry.wheelbaseM);
-    expect(config.uptiltDeg).toBe(0);
-    expect(cameraConfigFromAircraft(craft.camera, -80, null, 0.245).uptiltDeg).toBe(-50);
-    expect(cameraConfigFromAircraft(craft.camera, 80, null, 0.245).uptiltDeg).toBe(58);
-    const rig = new CameraRig(16 / 9, cameraConfigFromAircraft(craft.camera, null, 150, 0.245));
-    const horizontal = 2 * Math.atan(Math.tan((rig.fpv.fov * Math.PI) / 180 / 2) * (16 / 9));
-    expect((horizontal * 180) / Math.PI).toBeCloseTo(150, 5);
+    const mount = source.aircraft.find((item) => item.id === "dji-fpv")!.catalog.rendering.cameraMount;
+    return { craft, mount };
+  }
+
+  it("builds the rig from catalog.rendering.cameraMount, including FOV axis and aspect", async () => {
+    const { cameraConfigFromMount } = await import("../../src/render/cameras");
+    const { craft, mount } = await loadDji();
+    const config = cameraConfigFromMount(craft, null, null, craft.physics.geometry.wheelbaseM);
+    expect(config.positionM).toEqual(mount.positionM);
+    expect(config.uptiltDeg).toBe(mount.defaultUpTiltDeg);
+    expect(config.minTiltDeg).toBe(mount.minTiltDeg);
+    expect(config.maxTiltDeg).toBe(mount.maxTiltDeg);
+    expect(config.fovDeg).toBe(mount.renderFovHorizontalDeg);
+    expect(config.fovAxis).toBe(mount.fovAxis ?? "horizontal");
+    expect(config.fovAspect).toBe(mount.fovAspect ?? null);
+    expect(cameraConfigFromMount(craft, mount.minTiltDeg - 30, null, 0.245).uptiltDeg).toBe(mount.minTiltDeg);
+    expect(cameraConfigFromMount(craft, mount.maxTiltDeg + 30, null, 0.245).uptiltDeg).toBe(mount.maxTiltDeg);
+
+    const aspect = 16 / 9;
+    const rig = new CameraRig(aspect, config);
+    const horizontal = 2 * Math.atan(Math.tan((rig.fpv.fov * Math.PI) / 180 / 2) * aspect);
+    expect((horizontal * 180) / Math.PI).toBeCloseTo(mount.renderFovHorizontalDeg, 5);
   });
 
   it("holds the horizon in Normal and Sport and rolls with the body in Manual at ±30°", async () => {
-    const { readFileSync } = await import("node:fs");
-    const { dirname, join } = await import("node:path");
-    const { fileURLToPath } = await import("node:url");
-    const { parseAircraftCatalog } = await import("../../src/data/aircraftCatalog");
-    const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
-    const catalog = parseAircraftCatalog(JSON.parse(readFileSync(join(root, "public/data/aircraft.json"), "utf8")));
-    const craft = catalog.aircraft.find((item) => item.id === "dji-fpv")!;
-    const rig = new CameraRig(16 / 9, cameraConfigFromAircraft(craft.camera, 0, 150, 0.245));
+    const { cameraConfigFromMount } = await import("../../src/render/cameras");
+    const { craft } = await loadDji();
+    const rig = new CameraRig(16 / 9, cameraConfigFromMount(craft, null, null, craft.physics.geometry.wheelbaseM));
     const body = new THREE.Object3D();
 
     const pose = (rollDeg: number) => {
