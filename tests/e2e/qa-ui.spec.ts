@@ -70,9 +70,10 @@ test("F29: map banner stays hidden while Settings or the menu is open", async ({
   await page.locator("#cal-save").click();
   await page.locator("#settings-close").click();
   await page.getByTestId("fly-button").click();
-  await expect(page.getByTestId("map-banner")).toBeVisible();
-  await expect(page.getByTestId("map-banner")).toContainText("Map key needed");
+  await expect(page.getByTestId("map-banner")).toBeHidden();
+  await expect(page.getByTestId("input-hint")).toBeVisible();
   await page.locator("#settings-toggle-flight").click();
+  await expect(page.getByTestId("input-hint")).toBeHidden();
   await expect(page.getByTestId("map-banner")).toBeHidden();
 });
 

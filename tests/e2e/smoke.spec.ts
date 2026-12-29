@@ -42,6 +42,7 @@ test("Aether FPV loads, renders, and selectors work without console errors", asy
   await expect(page.getByTestId("google-toggle")).toBeDisabled();
   await page.getByTestId("fly-button").click();
   await expect(page.getByTestId("osd")).toBeVisible();
+  await expect.poll(async () => page.locator("#osd-alt").innerText()).toMatch(/ALT (9|10)\.[0-9]m/);
   await page.waitForTimeout(800);
   const sky = await canvas.evaluate((element) => {
     const canvasElement = element as HTMLCanvasElement;

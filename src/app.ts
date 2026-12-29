@@ -80,6 +80,7 @@ export async function startApp(): Promise<void> {
   const flightBar = requireElement("flight-bar");
   const osdRoot = requireElement("osd");
   let flying = false;
+  let worldLoading = false;
   let mapBannerText = "";
 
   fillSelectors(aircraftCatalog, locationsCatalog, settings, spawnId);
@@ -162,8 +163,14 @@ export async function startApp(): Promise<void> {
     const size = resizeRenderer(renderer, canvas);
     rig.setAspect(size.aspect);
 
-    if (loop && world) {
-      if (shouldAdvanceFlight(flying)) {
+    if (worldLoading) {
+      requireElement("loading-map").classList.remove("hidden");
+    } else if (loop && world) {
+      const preview = loop.getInterpolatedState();
+      const worldReady =
+        world.isCollisionReady(preview.position) &&
+        world.getGroundDown(preview.position.x, preview.position.y) !== null;
+      if (shouldAdvanceFlight(flying, worldReady)) {
         loop.advance(frameDt, () => {
           const command = input.sample(PHYSICS_DT);
           return {
@@ -177,6 +184,7 @@ export async function startApp(): Promise<void> {
         });
       } else {
         input.sample(PHYSICS_DT);
+        if (flying && loop) beginFlight(loop);
       }
       const events = input.consumeLatchedEvents();
       if (events.reset) {
@@ -225,8 +233,7 @@ export async function startApp(): Promise<void> {
         mapBanner.classList.add("hidden");
       }
       debug.update(input.getLastProcessed(), loop.getStats());
-      const hold = world.getStreamingHold();
-      requireElement("loading-map").classList.toggle("hidden", !hold.held);
+      requireElement("loading-map").classList.toggle("hidden", worldReady);
       const status = requireElement("status-line");
       status.textContent = flying
         ? `${aircraft.name} · ${location.name} · ${rig.mode === "fpv" ? "FPV" : "Chase"}`
@@ -255,23 +262,28 @@ export async function startApp(): Promise<void> {
   }
 
   async function reloadWorld(): Promise<void> {
+    worldLoading = true;
     googleLayer?.hide();
     if (world instanceof GeodataWorld) world.setOpenDataVisible(true);
     const keys = resolveMapKeys({
       googleMapsApiKey: settings.googleMapsApiKey,
       cesiumIonToken: settings.cesiumIonToken,
     });
-    const loaded = await loadLocationWorld(location, keys, { scene, camera: rig.active(), renderer }, world, spawnId);
-    world = loaded.world;
-    attributionItems = loaded.attributionItems;
-    mapBannerText = loaded.banner ?? "";
-    const banner = requireElement("map-banner");
-    banner.classList.add("hidden");
-    renderAttributions(attributionItems, []);
-    rig.setFar(world.kind === "geodata" ? 50000 : 2000);
-    syncGoogleToggle();
-    respawn();
-    if (googleEnabled) await toggleGoogle(true);
+    try {
+      const loaded = await loadLocationWorld(location, keys, { scene, camera: rig.active(), renderer }, world, spawnId);
+      world = loaded.world;
+      attributionItems = loaded.attributionItems;
+      mapBannerText = loaded.banner ?? "";
+      const banner = requireElement("map-banner");
+      banner.classList.add("hidden");
+      renderAttributions(attributionItems, []);
+      rig.setFar(world.kind === "geodata" ? 50000 : 2000);
+      syncGoogleToggle();
+      respawn();
+      if (googleEnabled) await toggleGoogle(true);
+    } finally {
+      worldLoading = false;
+    }
   }
 
   function respawn(): void {
