@@ -1,38 +1,31 @@
-# Environment contract (placeholder)
+# Environment contract
 
-This file is a stub. A separate owner will deliver the real environment contract. Until then the sim uses a constant calm default and does not model weather.
+The environment module owns weather, atmosphere, lighting, fog and sky. Physics consumes a deterministic NED sample. Worlds only provide location hints.
 
-## Current placeholder
+## Physics boundary
 
 ```ts
-type WeatherPresetId = "calm" | "windy" | "cloudy" | "sunny" | "rain" | "snow";
-
-interface WindVectorField {
-  sample(position: Vec3, time: number): Vec3;
-}
-
 interface Environment {
-  weatherPresetId: WeatherPresetId;
-  airDensityKgM3: number;
-  wind: WindVectorField;
+  sample(t: number, posNed: Vec3): EnvironmentSample;
+  reset?(seed?: number): void;
+  airDensity?(altitudeMslM: number): number;
 }
 ```
 
-Source of truth for the stub: `src/environment/types.ts` and `src/environment/calm.ts`.
+`sample(t, posNed)` is called once at the start of each 1 ms physics step. The same seed, time and position always return the same wind, density, temperature and pressure. Wind is air velocity in local NED. The placeholder flight model uses relative wind `v - windNed`; it does not apply wind as a direct force.
 
-`CALM_ENVIRONMENT` is:
+Calm default: `CALM_ENVIRONMENT` in `src/environment/calm.ts`, or `EnvironmentModel` with the `calm` preset.
 
-- `weatherPresetId`: `"calm"`
-- `airDensityKgM3`: `1.225` (ISA sea-level placeholder)
-- `wind.sample()`: always `{ x: 0, y: 0, z: 0 }`
+## Ownership
 
-## Physics wiring
+- `src/environment/` — pure TypeScript core, presets, weather settings.
+- `src/render/environment/environmentRenderer.ts` — scene lights, fog, sky, clouds, precipitation, quality tiers.
+- Worlds do not set `scene.background`, `scene.fog`, or lights. They may expose terrain, buildings, latitude, longitude and time zone.
 
-`FlightInputs.environment` carries the active `Environment` into every physics step. The placeholder quad currently reads the wind sample and leaves the calm default aerodynamically inert. Do not add weather gameplay here; wait for the real contract.
+## Pause and weather menu
 
-## Out of scope for this stub
+Opening Weather (button, **P**, or DualShock 4 Options) pauses physics and captures input. Sticks and buttons drive the menu only. An intentional pause does not trigger RX-loss failsafe. If a real-world location falls back to the test field, the selected weather is kept and lighting uses the test-field geometry.
 
-- Time-varying gusts, turbulence, or shear
-- Density altitude from temperature and pressure
-- Precipitation effects on drag, vision, or the camera
-- UI for choosing a weather preset
+## Quality tiers
+
+Low / Medium / High cap rain and snow particles at 2,000/3,000, 8,000/12,000 and 20,000/30,000. Physics stays at 1 kHz on every tier.

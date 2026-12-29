@@ -7,7 +7,7 @@ for (const viewport of [
 ]) {
   test(`F2: Settings controls are clickable over the menu at ${viewport.width}x${viewport.height}`, async ({ page }) => {
     await page.setViewportSize(viewport);
-    await page.goto("/");
+    await page.goto("/?dev=1");
     await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
     await page.getByTestId("settings-toggle").click();
     await expect(page.locator("#settings-panel")).toBeVisible();
@@ -26,7 +26,7 @@ for (const viewport of [
 ]) {
   test(`F22: Settings stays clickable under banners at ${viewport.width}x${viewport.height}`, async ({ page }) => {
     await page.setViewportSize(viewport);
-    await page.goto("/");
+    await page.goto("/?dev=1");
     await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
     await page.getByTestId("fly-button").click();
     await expect(page.getByTestId("input-hint")).toBeVisible();
@@ -46,8 +46,65 @@ for (const viewport of [
   });
 }
 
+function overlaps(
+  a: { x: number; y: number; width: number; height: number },
+  b: { x: number; y: number; width: number; height: number },
+): boolean {
+  return a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y;
+}
+
+for (const viewport of [
+  { width: 1280, height: 800 },
+  { width: 390, height: 844 },
+]) {
+  test(`OSD stays clear of banners and the flight bar at ${viewport.width}x${viewport.height}`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await page.goto("/?dev=1");
+    await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
+    await page.getByTestId("location-selector").selectOption("puerto-plata");
+    await page.getByTestId("fly-button").click();
+    await expect(page.getByTestId("osd")).toBeVisible();
+    await expect(page.getByTestId("flight-bar")).toBeVisible();
+    await expect(page.getByTestId("input-hint")).toBeVisible();
+
+    const osdParts = [
+      page.locator(".osd-top"),
+      page.locator(".osd-bottom"),
+      page.getByTestId("osd-armed"),
+      page.locator("#osd-mode"),
+      page.locator("#osd-timer"),
+    ];
+    const blockers = [
+      page.getByTestId("flight-bar"),
+      page.getByTestId("input-hint"),
+      page.getByTestId("map-banner"),
+      page.getByTestId("storage-notice"),
+      page.getByTestId("status-line"),
+    ];
+
+    const hintBox = await page.getByTestId("input-hint").boundingBox();
+    expect(hintBox).not.toBeNull();
+    if (await page.getByTestId("map-banner").isVisible()) {
+      const mapBox = await page.getByTestId("map-banner").boundingBox();
+      expect(mapBox).not.toBeNull();
+      expect(overlaps(mapBox!, hintBox!), "map banner overlaps the controller toast").toBe(false);
+    }
+
+    for (const part of osdParts) {
+      const osdBox = await part.boundingBox();
+      expect(osdBox).not.toBeNull();
+      for (const blocker of blockers) {
+        if (!(await blocker.isVisible())) continue;
+        const blockerBox = await blocker.boundingBox();
+        expect(blockerBox).not.toBeNull();
+        expect(overlaps(osdBox!, blockerBox!), `${await part.evaluate((el) => el.className || el.id)} overlaps a banner or the flight bar`).toBe(false);
+      }
+    }
+  });
+}
+
 test("F8: prompts to connect a controller when none is present", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?dev=1");
   await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
   await page.getByTestId("fly-button").click();
   await expect(page.getByTestId("input-hint")).toContainText("CONNECT CONTROLLER / PRESS ANY BUTTON");
@@ -59,7 +116,7 @@ for (const viewport of [
 ]) {
   test(`F32: menu shows the controller prompt at ${viewport.width}x${viewport.height}`, async ({ page }) => {
     await page.setViewportSize(viewport);
-    await page.goto("/");
+    await page.goto("/?dev=1");
     await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
     const status = page.getByTestId("menu-input-status");
     await expect(status).toBeVisible();
@@ -74,7 +131,7 @@ test("F32: menu shows Gamepad API unavailable", async ({ page }) => {
   await page.addInitScript(() => {
     Object.defineProperty(navigator, "getGamepads", { configurable: true, value: undefined });
   });
-  await page.goto("/");
+  await page.goto("/?dev=1");
   await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
   await expect(page.getByTestId("menu-input-status")).toContainText("GAMEPAD API UNAVAILABLE");
 });
@@ -96,7 +153,7 @@ test("F37: Bind axes prompt advances as the wizard observes each axis", async ({
     });
     (window as unknown as { __pad: typeof pad }).__pad = pad;
   });
-  await page.goto("/");
+  await page.goto("/?dev=1");
   await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
   await page.getByTestId("fly-button").click();
   await page.locator("#settings-toggle-flight").click();
@@ -133,7 +190,7 @@ for (const viewport of [
 ]) {
   test(`Settings Close stays visible at ${viewport.width}x${viewport.height} after resize`, async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
-    await page.goto("/");
+    await page.goto("/?dev=1");
     await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
     await page.getByTestId("aircraft-selector").selectOption("dji-avata-2");
     await page.getByTestId("settings-toggle").click();
@@ -151,7 +208,7 @@ for (const viewport of [
 
 test("F29: map banner stays hidden while Settings or the menu is open", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/");
+  await page.goto("/?dev=1");
   await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
   await page.getByTestId("location-selector").selectOption("puerto-plata");
   await expect(page.getByTestId("map-banner")).toBeHidden();
@@ -173,6 +230,54 @@ test("F29: map banner stays hidden while Settings or the menu is open", async ({
   await expect(page.getByTestId("map-banner")).toBeHidden();
 });
 
+for (const viewport of [
+  { width: 844, height: 390 },
+  { width: 320, height: 568 },
+  { width: 568, height: 320 },
+  { width: 320, height: 240 },
+  { width: 240, height: 160 },
+]) {
+  test(`F39: Settings Close stays in view at ${viewport.width}x${viewport.height}`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await page.goto("/");
+    await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
+    await page.locator("#menu").evaluate((menu) => {
+      menu.scrollTop = menu.scrollHeight;
+    });
+    await page.evaluate(() => {
+      document.documentElement.scrollTop = 97;
+      document.body.scrollTop = 97;
+    });
+    await page.getByTestId("settings-toggle").click();
+    const close = page.locator("#settings-close");
+    await expect(close).toBeVisible();
+    const box = await close.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.y).toBeGreaterThanOrEqual(0);
+    expect(box!.y + box!.height).toBeLessThanOrEqual(viewport.height);
+  });
+}
+
+for (const viewport of [
+  { width: 844, height: 390 },
+  { width: 320, height: 568 },
+  { width: 568, height: 320 },
+  { width: 320, height: 240 },
+  { width: 240, height: 160 },
+]) {
+  test(`F3-30: menu controller status stays visible at ${viewport.width}x${viewport.height}`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await page.goto("/");
+    await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
+    const status = page.getByTestId("menu-input-status");
+    await expect(status).toBeVisible();
+    const box = await status.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.y).toBeGreaterThanOrEqual(0);
+    expect(box!.y + box!.height).toBeLessThanOrEqual(viewport.height);
+  });
+}
+
 test("F9: starts when localStorage throws SecurityError", async ({ page }) => {
   await page.addInitScript(() => {
     const blocked = () => {
@@ -183,7 +288,7 @@ test("F9: starts when localStorage throws SecurityError", async ({ page }) => {
       get: blocked,
     });
   });
-  await page.goto("/");
+  await page.goto("/?dev=1");
   await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
   await expect(page.getByTestId("main-menu")).toBeVisible();
   await expect(page.getByTestId("storage-notice")).toBeHidden();

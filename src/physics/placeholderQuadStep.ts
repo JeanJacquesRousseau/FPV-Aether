@@ -14,17 +14,18 @@ import {
   sub,
   type Vec3,
 } from "./math";
-import { betaflightRateRad } from "./rates";
-import type { CollisionWorld, FlightInputs, RigidBodyState, SpawnPose } from "./types";
+import { axisRateRad } from "./rates";
+import { groundDownAt, type CollisionWorld, type FlightInputs, type RigidBodyState, type SpawnPose } from "./types";
 
 /**
  * Placeholder quad step in local NED / body FRD.
  *
+ * Physics frame: world NED, body FRD. Quaternion is body FRD to world NED.
  * Body frame: +X forward, +Y right, +Z down. Thrust acts along body -Z.
  * Canonical RC frame:
- * - roll +1 = stick right = roll right
- * - pitch +1 = stick forward = nose down
- * - yaw +1 = stick right = yaw right
+ * - roll +1 = stick right = roll right = positive rotation about body +X
+ * - pitch +1 = stick forward = nose down = negative rotation about body +Y
+ * - yaw +1 = stick right = yaw right = positive rotation about body +Z
  *
  * This is intentionally simple. A later FlightModel can replace it without
  * changing the sim loop.
@@ -42,19 +43,34 @@ export interface PlaceholderParams {
 }
 
 export function paramsFromAircraft(aircraft: AircraftDefinition): PlaceholderParams {
-  const arm = aircraft.armLengthM;
-  const mass = aircraft.massKg;
+  const physics = aircraft.physics;
+  const mass = physics?.mass.auwKg ?? aircraft.massKg;
+  const arm = physics ? physics.geometry.wheelbaseM / 2 : aircraft.armLengthM;
+  const maxThrustN = physics
+    ? 4 * physics.propulsion.kT * physics.propulsion.maxOmegaRadS ** 2
+    : aircraft.maxThrustN;
+  // Placeholder drag stays isotropic. Use the body-X coefficients until the detailed model lands.
+  const dragLinear = physics?.aero.linRotorDrag.x ?? aircraft.dragLinear;
+  const dragQuadratic = physics?.aero.quadDrag.x ?? aircraft.dragQuadratic;
+  const inertia = physics
+    ? {
+        x: physics.inertia.ixx,
+        y: physics.inertia.iyy,
+        z: physics.inertia.izz,
+      }
+    : {
+        x: mass * arm * arm * 0.35,
+        y: mass * arm * arm * 0.55,
+        z: mass * arm * arm * 0.35,
+      };
+  const spanM = physics?.geometry.wheelbaseM ?? aircraft.frameSizeMm / 1000;
   return {
     massKg: mass,
-    maxThrustN: aircraft.maxThrustN,
-    dragLinear: aircraft.dragLinear,
-    dragQuadratic: aircraft.dragQuadratic,
-    inertia: {
-      x: mass * arm * arm * 0.35,
-      y: mass * arm * arm * 0.35,
-      z: mass * arm * arm * 0.55,
-    },
-    collisionRadius: Math.max(0.04, aircraft.frameSizeMm / 2000),
+    maxThrustN,
+    dragLinear,
+    dragQuadratic,
+    inertia,
+    collisionRadius: Math.max(0.04, spanM / 2),
     rateTau: 0.035,
     rates: aircraft.rates,
   };
@@ -81,11 +97,10 @@ function targetBodyRates(inputs: FlightInputs, params: PlaceholderParams): Vec3 
   if (!inputs.armed) {
     return { x: 0, y: 0, z: 0 };
   }
-  // FRD: +roll about +X is roll right. Canonical pitch +1 is nose down, so the
-  // FRD pitch rate (positive = nose up) is negated. +yaw about +Z is yaw right.
-  const rollRate = betaflightRateRad(inputs.roll, params.rates.roll);
-  const pitchRate = -betaflightRateRad(inputs.pitch, params.rates.pitch);
-  const yawRate = betaflightRateRad(inputs.yaw, params.rates.yaw);
+  // FRD: roll about +X, pitch about +Y, yaw about +Z.
+  const rollRate = axisRateRad(inputs.roll, params.rates, 0);
+  const pitchRate = -axisRateRad(inputs.pitch, params.rates, 1);
+  const yawRate = axisRateRad(inputs.yaw, params.rates, 2);
   return { x: rollRate, y: pitchRate, z: yawRate };
 }
 
@@ -123,8 +138,9 @@ export function stepPlaceholderQuad(
 
   const thrustBody = { x: 0, y: 0, z: -throttle * params.maxThrustN };
   const thrustWorld = quatRotate(orientation, thrustBody);
-  const wind = inputs.environment.wind.sample(state.position, state.time);
-  const airVelocity = sub(state.velocity, wind);
+  // Environment is sampled once at the start of the 1 ms step. Wind is airspeed, not a force.
+  const env = inputs.environment.sample(state.time, state.position);
+  const airVelocity = sub(state.velocity, env.windNed);
   const speed = length(airVelocity);
   const drag = add(
     scale(airVelocity, -params.dragLinear),
@@ -146,7 +162,7 @@ export function stepPlaceholderQuad(
   };
 
   const radius = params.collisionRadius;
-  const ground = world.getGroundDown(position.x, position.y);
+  const ground = groundDownAt(world, position.x, position.y);
   let onGround = false;
   if (ground !== null && position.z > ground - radius) {
     position = { ...position, z: ground - radius };
@@ -180,7 +196,8 @@ export function stepPlaceholderQuad(
     }
   }
 
-  const groundAfter = world.getGroundDown(position.x, position.y);
+  // Keep a resting craft from sinking if the ground query changes under it.
+  const groundAfter = groundDownAt(world, position.x, position.y);
   if (groundAfter !== null && position.z > groundAfter - radius) {
     position.z = groundAfter - radius;
     if (velocity.z > 0) velocity.z = 0;

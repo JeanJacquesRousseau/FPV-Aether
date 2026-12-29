@@ -15,6 +15,13 @@
           <p class="eyebrow">Browser FPV simulator</p>
           <h1>Aether FPV</h1>
           <p class="lede">Pick an aircraft and a location, then fly. DualShock 4 mode 2, or keyboard.</p>
+          <p id="menu-input-status" class="menu-input-status" data-testid="menu-input-status" role="status"></p>
+          <p id="release-summary" class="hint" data-testid="release-summary">DJI FPV · Puerto Plata Malecón · Calm & sunny</p>
+          <label id="slice-time-row">
+            Local time
+            <input id="slice-time" data-testid="slice-time" type="range" min="6" max="18.5" step="0.0166667" value="9" />
+          </label>
+          <p class="hint">Aether FPV is not affiliated with or endorsed by DJI or the other manufacturers named here.</p>
           <label>
             Aircraft
             <select id="aircraft-selector" data-testid="aircraft-selector"></select>
@@ -27,10 +34,18 @@
             Spawn
             <select id="spawn-selector" data-testid="spawn-selector"></select>
           </label>
+          <label id="lens-row" class="hidden">
+            Camera lens
+            <select id="lens-selector" data-testid="lens-selector"></select>
+          </label>
+          <label>
+            Flight mode
+            <select id="flight-mode-selector" data-testid="flight-mode-selector"></select>
+          </label>
           <p id="menu-aircraft-note" class="hint" data-testid="aircraft-name"></p>
-          <p id="menu-input-status" class="menu-input-status" data-testid="menu-input-status" role="status"></p>
           <div class="row">
             <button type="button" id="fly-button" data-testid="fly-button">Fly</button>
+            <button type="button" id="weather-toggle" data-testid="weather-toggle">Weather</button>
             <button type="button" id="settings-toggle" data-testid="settings-toggle">Settings</button>
           </div>
         </div>
@@ -44,14 +59,21 @@
         <button type="button" id="menu-toggle" data-testid="menu-toggle">Menu</button>
         <button type="button" id="camera-toggle" data-testid="camera-toggle">Chase cam</button>
         <button type="button" id="debug-toggle" data-testid="debug-toggle">Debug</button>
+        <label>
+          Mode
+          <select id="flight-mode-selector-flight" data-testid="flight-mode-selector-flight"></select>
+        </label>
+        <button type="button" id="weather-toggle-flight" data-testid="weather-toggle-flight">Weather</button>
         <button type="button" id="settings-toggle-flight">Settings</button>
         <button type="button" id="google-toggle" data-testid="google-toggle">Photorealistic 3D (Google)</button>
         <button type="button" id="credits-toggle" data-testid="credits-toggle">Credits</button>
       </header>
 
-      <div id="map-banner" class="banner hidden" data-testid="map-banner" role="status" aria-live="polite"></div>
-      <div id="input-hint" class="banner hidden" data-testid="input-hint" role="status"></div>
-      <div id="storage-notice" class="banner hidden" data-testid="storage-notice" role="status"></div>
+      <div id="toast-stack" class="toast-stack" data-testid="toast-stack">
+        <div id="map-banner" class="banner hidden" data-testid="map-banner" role="status" aria-live="polite"></div>
+        <div id="input-hint" class="banner hidden" data-testid="input-hint" role="status"></div>
+        <div id="storage-notice" class="banner hidden" data-testid="storage-notice" role="status"></div>
+      </div>
       <div id="loading-map" class="loading-map hidden" data-testid="loading-map" role="status">Loading map</div>
       <div id="status-line" class="status-line" data-testid="status-line"></div>
       <div id="attribution" class="attribution" data-testid="attribution"></div>
@@ -72,7 +94,7 @@
       <div id="osd" class="osd hidden" data-testid="osd" aria-hidden="true">
         <div class="osd-top">
           <span id="osd-armed" data-testid="osd-armed">DISARMED</span>
-          <span id="osd-mode">ACRO</span>
+          <span id="osd-mode">NORMAL</span>
           <span id="osd-timer">00:00.0</span>
         </div>
         <div class="crosshair" data-testid="crosshair"></div>
@@ -86,13 +108,15 @@
 
       <pre id="debug-overlay" class="debug hidden" data-testid="debug-overlay"></pre>
 
+      <aside id="weather-panel" class="weather hidden" data-testid="weather-panel" role="dialog" aria-label="Weather"></aside>
+
       <aside id="settings-panel" class="settings hidden" data-testid="settings-panel">
         <div class="settings-header">
           <h2>Settings</h2>
           <button type="button" id="settings-close">Close</button>
         </div>
         <div class="settings-body">
-        <p class="hint">Saved in this browser. Placeholder aircraft numbers are labeled in the catalog.</p>
+        <p class="hint">Saved in this browser. Catalog entries keep derived values marked as estimates.</p>
 
         <label>
           Throttle mapping
@@ -140,8 +164,8 @@
 
         <fieldset>
           <legend>Camera</legend>
-          <label>Uptilt (deg) <input id="cam-uptilt" type="number" min="0" max="60" step="1" /></label>
-          <label>Horizontal FOV (deg) <input id="cam-fov" type="number" min="60" max="160" step="1" /></label>
+          <label>Tilt (deg) <input id="cam-uptilt" type="number" min="-90" max="60" step="1" /></label>
+          <label>Horizontal FOV (deg) <input id="cam-fov" type="number" min="5" max="180" step="1" /></label>
           <button type="button" id="cam-reset-defaults">Use aircraft defaults</button>
         </fieldset>
 
@@ -154,7 +178,7 @@
         </fieldset>
 
         <p class="hint">
-          Keyboard: WASD pitch/roll, Q/E yaw, R/F throttle, Space arm, Backspace reset, C camera, ` debug.
+          Keyboard: WASD pitch/roll, Q/E yaw, R/F throttle, Space arm, Backspace reset, C camera, M flight mode, ` debug. L1 cycles flight mode.
           Mode 2: left stick throttle/yaw, right stick pitch/roll.
         </p>
         </div>

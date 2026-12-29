@@ -38,9 +38,10 @@ describe("spawn altitude and water", () => {
       renderer: {} as THREE.WebGLRenderer,
     });
     const spawn = world.getSpawnPoints().find((item) => item.id === "cab-beach")!;
-    const ground = world.getGroundDown(spawn.position.x, spawn.position.y);
-    expect(ground).not.toBeNull();
-    expect(ground! - spawn.position.z).toBeCloseTo(10, 1);
+    const sampledTerrainM = world.getTerrainElevationM(spawn.position.x, spawn.position.y);
+    const spawnElevationM = location.origin.elevationM - spawn.position.z;
+    expect(Number.isFinite(sampledTerrainM)).toBe(true);
+    expect(spawnElevationM).toBeCloseTo(sampledTerrainM + 10, 1);
     world.unload();
   });
 
@@ -61,6 +62,24 @@ describe("spawn altitude and water", () => {
       expect(sample.water).toBe(false);
       expect(location.origin.elevationM - sample.down).toBeGreaterThan(5);
     }
+    world.unload();
+  });
+
+  it("spawns pp-malecon at sampled terrain plus 10 m AGL", async () => {
+    installPublicFetch();
+    const catalog = parseLocationsCatalog(JSON.parse(readFileSync(join(root, "public/data/locations.json"), "utf8")));
+    const location = catalog.locations.find((item) => item.id === "puerto-plata")!;
+    const world = new GeodataWorld(location, "pp-malecon");
+    await world.load({
+      scene: new THREE.Scene(),
+      camera: new THREE.PerspectiveCamera(),
+      renderer: {} as THREE.WebGLRenderer,
+    });
+    const spawn = world.respawn("pp-malecon");
+    const sampledTerrainM = world.getTerrainElevationM(spawn.position.x, spawn.position.y);
+    const spawnElevationM = location.origin.elevationM - spawn.position.z;
+    expect(Number.isFinite(sampledTerrainM)).toBe(true);
+    expect(spawnElevationM).toBeCloseTo(sampledTerrainM + 10, 1);
     world.unload();
   });
 });

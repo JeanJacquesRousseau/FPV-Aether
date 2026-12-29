@@ -33,11 +33,25 @@ export class SettingsPanel {
   }
 
   toggle(): void {
+    const opening = this.panel.classList.contains("hidden");
     this.panel.classList.toggle("hidden");
+    if (opening) this.pinToViewport();
   }
 
   show(): void {
     this.panel.classList.remove("hidden");
+    this.pinToViewport();
+  }
+
+  private pinToViewport(): void {
+    window.scrollTo(0, 0);
+    document.documentElement.scrollTop = 0;
+    document.body.scrollTop = 0;
+    const menu = document.getElementById("menu");
+    if (menu) menu.scrollTop = 0;
+    this.panel.style.top = "0px";
+    this.panel.style.height = `${window.innerHeight}px`;
+    this.panel.style.maxHeight = `${window.innerHeight}px`;
   }
 
   hide(): void {
@@ -184,8 +198,9 @@ export class SettingsPanel {
     requireElement<HTMLInputElement>("btn-reset").value = String(this.settings.buttons.reset);
     requireElement<HTMLInputElement>("btn-camera").value = String(this.settings.buttons.camera);
     requireElement<HTMLInputElement>("btn-debug").value = String(this.settings.buttons.debug);
-    requireElement<HTMLInputElement>("cam-uptilt").value =
-      this.settings.cameraUptiltDeg === null ? "" : String(this.settings.cameraUptiltDeg);
+    if (this.settings.cameraUptiltDeg !== null) {
+      requireElement<HTMLInputElement>("cam-uptilt").value = String(this.settings.cameraUptiltDeg);
+    }
     requireElement<HTMLInputElement>("cam-fov").value =
       this.settings.cameraFovHorizontalDeg === null ? "" : String(this.settings.cameraFovHorizontalDeg);
     requireElement<HTMLInputElement>("google-key").value = this.settings.googleMapsApiKey;

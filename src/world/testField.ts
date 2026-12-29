@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { GLTF_RENDER_BASIS } from "../physics/frames";
 import { quatFromYaw } from "../physics/math";
 import type { CollisionHit, GroundSample, Vec3 } from "../physics/types";
 import { buildBvh, installBvh } from "./bvh";
@@ -69,6 +70,7 @@ function addBox(root: THREE.Group, x: number, y: number, z: number, sx: number, 
 export class TestFieldWorld implements World {
   readonly id = "test-field";
   readonly kind = "procedural" as const;
+  readonly renderBasis = GLTF_RENDER_BASIS;
   private readonly root = new THREE.Group();
   private loaded = false;
   private readonly safety = alwaysReadySafety();
@@ -77,11 +79,6 @@ export class TestFieldWorld implements World {
     installBvh();
     this.unload();
     this.root.name = "test-field";
-
-    const hemi = new THREE.HemisphereLight(0xe7f3ff, 0x6a7358, 1.15);
-    const sun = new THREE.DirectionalLight(0xfff6e4, 1.45);
-    sun.position.set(40, 80, 20);
-    this.root.add(hemi, sun);
 
     const ground = new THREE.Mesh(
       new THREE.PlaneGeometry(800, 800),
@@ -107,8 +104,6 @@ export class TestFieldWorld implements World {
     tower.position.set(22, 3, -22);
     this.root.add(tower);
 
-    context.scene.background = new THREE.Color(0x87b5d9);
-    context.scene.fog = new THREE.Fog(0x87b5d9, 80, 420);
     context.scene.add(this.root);
     buildBvh(this.root);
     this.loaded = true;
@@ -145,6 +140,10 @@ export class TestFieldWorld implements World {
   getGroundDown(north: number, east: number): number | null {
     if (!this.loaded) return 0;
     return groundDownFromRay(this.root, north, east, 80, 160) ?? 0;
+  }
+
+  getGroundHeight(north: number, east: number): number {
+    return this.getGroundDown(north, east) ?? 0;
   }
 
   sampleGround(north: number, east: number): GroundSample {

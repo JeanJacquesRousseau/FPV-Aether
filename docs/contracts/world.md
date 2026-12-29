@@ -87,6 +87,12 @@ If open-data chunks fail to load, the test field is the fallback.
 
 Open-data credits stay visible during flight. When Google tiles are visible, the Google Maps logo and dynamic copyright strings are shown as image/text attributions. Full credits are on the Credits screen.
 
+## Coordinates
+
+- Physics state is NED. Heading 0 faces north; yaw is positive clockwise from north.
+- Render uses the canonical glTF basis: +X east, +Y up, -Z north.
+- `getGroundDown` returns the NED Down coordinate of the highest loaded surface, or `null` if collision is not loaded.
+
 ## Adding a location
 
 1. Append a version 2 entry to `public/data/locations.json`.

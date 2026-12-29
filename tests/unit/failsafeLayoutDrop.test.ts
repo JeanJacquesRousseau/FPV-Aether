@@ -30,7 +30,7 @@ describe("F34 layout drop after failsafe", () => {
     });
 
     input.sample(0.001);
-    current = pad([0, 0, 0, 0, 0, -1]);
+    current = pad([0, 0, 0, 0.5, 0, -1]);
     input.sample(0.001);
     current = pad([0, 0, 0, -1, 0, -1]);
     input.sample(0.001);
@@ -58,7 +58,8 @@ describe("F34 layout drop after failsafe", () => {
 
     current = pad([0, 0, -1, 0, 0, -1]);
     input.sample(0.001);
-    current = pad([0, 0, 0, 0, 0, -1]);
+    input.sample(0.001);
+    current = pad([0, 0, 0.5, 0, 0, -1]);
     input.sample(0.001);
     current = pad([0, 0, -1, 0, 0, -1]);
     input.sample(0.001);

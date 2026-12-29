@@ -1,4 +1,5 @@
 import type { Camera, Object3D, Scene, WebGLRenderer } from "three";
+import type { RenderBasis } from "../physics/frames";
 import type { CollisionHit, CollisionWorld, Vec3 } from "../physics/types";
 import type { Quat } from "../physics/math";
 import type { StreamingSafety } from "./streamingSafety";
@@ -10,7 +11,7 @@ export type Attribution =
 export interface SpawnPoint {
   id: string;
   position: Vec3;
-  /** Radians about NED +Down; 0 faces north. */
+  /** Radians about NED +Down. 0 faces north, positive clockwise toward east. */
   yawRad: number;
   orientation: Quat;
 }
@@ -31,6 +32,9 @@ export interface WorldLoadResult {
 export interface World extends CollisionWorld, StreamingSafety {
   readonly id: string;
   readonly kind: "procedural" | "geodata";
+  getGroundDown(north: number, east: number): number | null;
+  /** Geographic east, up, and north expressed in this world's render frame. */
+  readonly renderBasis?: RenderBasis;
   load(context: WorldLoadContext): Promise<WorldLoadResult>;
   unload(): void;
   getSpawnPoints(): SpawnPoint[];
