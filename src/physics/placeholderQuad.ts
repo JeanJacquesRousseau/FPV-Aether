@@ -1,0 +1,46 @@
+import type { AircraftDefinition } from "../data/aircraftCatalog";
+import { cloneState, type CollisionWorld, type FlightInputs, type FlightModel, type RigidBodyState, type SpawnPose } from "./types";
+import {
+  createSpawnState,
+  paramsFromAircraft,
+  stepPlaceholderQuad,
+  type PlaceholderParams,
+} from "./placeholderQuadStep";
+
+export class PlaceholderQuadModel implements FlightModel {
+  readonly id = "placeholder-quad";
+  private aircraft: AircraftDefinition | null = null;
+  private params: PlaceholderParams | null = null;
+  private state: RigidBodyState | null = null;
+
+  init(aircraft: AircraftDefinition, spawn: SpawnPose): void {
+    this.aircraft = aircraft;
+    this.params = paramsFromAircraft(aircraft);
+    this.state = createSpawnState(spawn, spawn.position.y - this.params.collisionRadius, this.params.collisionRadius);
+  }
+
+  step(inputs: FlightInputs, dt: number, world: CollisionWorld): void {
+    if (!this.state || !this.params) {
+      throw new Error("PlaceholderQuadModel.step called before init");
+    }
+    this.state = stepPlaceholderQuad(this.state, inputs, dt, this.params, world);
+  }
+
+  getState(): RigidBodyState {
+    if (!this.state) {
+      throw new Error("PlaceholderQuadModel.getState called before init");
+    }
+    return cloneState(this.state);
+  }
+
+  reset(spawn: SpawnPose): void {
+    if (!this.aircraft || !this.params) {
+      throw new Error("PlaceholderQuadModel.reset called before init");
+    }
+    this.state = createSpawnState(spawn, spawn.position.y - this.params.collisionRadius, this.params.collisionRadius);
+  }
+
+  getCollisionRadius(): number {
+    return this.params?.collisionRadius ?? 0.1;
+  }
+}

@@ -1,1 +1,76 @@
 # Aether FPV
+
+Aether FPV is a browser FPV drone simulator foundation. This first version is small and flyable: deterministic physics, DualShock 4 input, a practice field, and hooks for later aircraft assets and real-world maps.
+
+## Run
+
+```bash
+npm install
+npm run dev
+```
+
+Open the local URL Vite prints. `npm install` copies Draco and Basis decoders into `public/` for 3D Tiles.
+
+| Script | Purpose |
+| --- | --- |
+| `npm run dev` | Vite dev server |
+| `npm run build` | Typecheck and production build |
+| `npm test` | Vitest unit tests |
+| `npm run e2e` | Playwright smoke test |
+| `npm run preview` | Preview the production build |
+
+Playwright uses Chromium. If the browser is missing: `npx playwright install chromium`.
+
+## Architecture
+
+```
+src/
+  data/       catalog loaders and validators
+  input/      DualShock 4, keyboard, calibration, localStorage settings
+  sim/        fixed-timestep loop and render interpolation
+  physics/    FlightModel interface and placeholder quad
+  world/      World interface, test field, 3D Tiles worlds
+  render/     renderer, FPV/chase cameras, aircraft visuals
+  ui/         menu, OSD, debug overlay, settings
+docs/contracts/
+  aircraft.md
+  world.md
+```
+
+The simulation runs at 500 Hz with an accumulator. Rendering interpolates between the previous and current physics states. `stepPlaceholderQuad` is a pure function of state, inputs, `dt`, aircraft params, and world queries.
+
+Physics sits behind `FlightModel` (`init` / `step` / `getState` / `reset`). Worlds sit behind `World` (`load` / `unload`, spawn points, ground height, collision raycast). See `docs/contracts/`.
+
+## Controls
+
+Mode 2 on a DualShock 4: left stick throttle (Y) and yaw (X), right stick pitch (Y) and roll (X). The throttle stick self-centers, so Settings offers:
+
+- Center = 0%
+- Full stick range maps 0–100%
+- Center = hover / 50%
+- Incremental
+
+Keyboard fallback: WASD or arrows for pitch/roll, Q/E yaw, R/F throttle, Space arm, Backspace reset, C camera, `` ` `` debug.
+
+Default pad buttons: Cross arm, Circle reset, Square camera, Triangle debug. Bindings, deadzone, expo, invert, and calibration persist in `localStorage`.
+
+## Maps and keys
+
+The test field needs no key. Puerto Plata, Cabarete, and Montréal are provisional 3D Tiles locations. Provide a Google Maps API key or a Cesium ion token in Settings, or set `VITE_GOOGLE_MAPS_API_KEY` / `VITE_CESIUM_ION_TOKEN` for local dev. Do not commit keys. With no key, those locations show “Map key needed” and the test field stays flyable.
+
+Prefer the Settings fields on a deployed build. Vite inlines `VITE_` variables into the browser bundle.
+
+## Add an aircraft
+
+Append a validated entry to `public/data/aircraft.json`. Required fields are listed in `docs/contracts/aircraft.md`. Set optional `modelAsset` to a glTF/GLB path; otherwise the sim draws a primitive quad. Use a registered `flightModelId` (`placeholder-quad` today). Run `npm test`.
+
+## Add a map
+
+Append a location to `public/data/locations.json` as described in `docs/contracts/world.md`. A new world must implement `World` and answer `getGroundHeight` and `queryCollision`. The drone uses those queries for every location.
+
+## Known limits
+
+- The quad model is a placeholder, not a measured Betaflight or blade-element model.
+- Aircraft numbers in the catalog are labeled placeholders.
+- Streamed tiles collide only after their meshes have loaded.
+- Real-world spawn coordinates are provisional public-landmark approximations.
