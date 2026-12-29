@@ -57,6 +57,7 @@ import {
   visibleLocations,
 } from "./release/profile";
 import { PUERTO_PLATA_CALM_SUNNY } from "./environment/releasePreset";
+import { BUILD_SHA } from "./buildInfo";
 
 export async function startApp(): Promise<void> {
   const canvas = requireElement<HTMLCanvasElement>("sim-canvas");
@@ -141,7 +142,7 @@ export async function startApp(): Promise<void> {
   }
   requireElement("weather-toggle").classList.toggle("hidden", !devCatalog);
   requireElement("weather-toggle-flight").classList.toggle("hidden", !devCatalog);
-  const wipLabel = `Aether FPV · WIP preview · ${__AETHER_BUILD_SHA__}`;
+  const wipLabel = `Aether FPV · WIP preview · ${BUILD_SHA}`;
   const wipMenu = document.getElementById("wip-preview-menu");
   const wipHud = document.getElementById("wip-preview-hud");
   if (wipMenu) wipMenu.textContent = wipLabel;
