@@ -12,6 +12,7 @@ export class GoogleVisualLayer {
   private draco: DRACOLoader | null = null;
   private ktx2: KTX2Loader | null = null;
   private visible = false;
+  private wanted = false;
   copyright: string[] = [];
 
   constructor(private readonly guard: GoogleSessionGuard) {}
@@ -68,11 +69,16 @@ export class GoogleVisualLayer {
     context.scene.add(tiles.group);
     this.tiles = tiles;
     this.visible = false;
+    this.wanted = true;
     return { ok: true, message: null };
   }
 
   update(camera: THREE.Camera, renderer: THREE.WebGLRenderer): void {
-    if (!this.tiles) return;
+    if (!this.tiles || !this.wanted) {
+      if (this.tiles) this.tiles.group.visible = false;
+      this.visible = false;
+      return;
+    }
     camera.updateMatrixWorld();
     this.tiles.setCamera(camera);
     this.tiles.setResolutionFromRenderer(camera, renderer);
@@ -80,7 +86,7 @@ export class GoogleVisualLayer {
     const attributions = this.tiles.getAttributions();
     this.copyright = attributions
       .map((item) => (typeof item.value === "string" ? item.value : ""))
-      .filter((value) => value.length > 0 && !value.includes("google-maps-logo"));
+      .filter((value) => value.length > 0 && !value.includes("google-maps-logo") && !value.includes("GoogleMaps_Logo"));
     if (!this.visible && this.tiles.visibleTiles.size > 0) {
       this.visible = true;
       this.tiles.group.visible = true;
@@ -88,12 +94,14 @@ export class GoogleVisualLayer {
   }
 
   hide(): void {
+    this.wanted = false;
     this.visible = false;
+    this.copyright = [];
     if (this.tiles) this.tiles.group.visible = false;
   }
 
   attributions(): Attribution[] {
-    if (!this.visible) return [];
+    if (!this.visible || !this.wanted) return [];
     return [
       {
         type: "image",
@@ -108,6 +116,8 @@ export class GoogleVisualLayer {
   dispose(): void {
     this.disposeTiles();
     this.visible = false;
+    this.wanted = false;
+    this.copyright = [];
   }
 
   private disposeTiles(): void {

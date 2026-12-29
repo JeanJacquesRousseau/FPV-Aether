@@ -190,6 +190,35 @@ export class GeodataWorld implements World {
     if (this.landmark) this.landmark.lod.visible = visible;
   }
 
+  openDataVisible(): boolean {
+    const landmarkVisible = !this.landmark || this.landmark.lod.visible;
+    return this.visualRoot.visible && landmarkVisible;
+  }
+
+  openDataMeshCounts(): { visible: number; total: number } {
+    let visible = 0;
+    let total = 0;
+    const count = (root: THREE.Object3D) => {
+      root.traverse((obj) => {
+        if (!(obj instanceof THREE.Mesh)) return;
+        total += 1;
+        let current: THREE.Object3D | null = obj;
+        let shown = true;
+        while (current) {
+          if (!current.visible) {
+            shown = false;
+            break;
+          }
+          current = current.parent;
+        }
+        if (shown) visible += 1;
+      });
+    };
+    count(this.visualRoot);
+    if (this.landmark) count(this.landmark.lod);
+    return { visible, total };
+  }
+
   isLandmarkCollisionReady(): boolean {
     return this.location.id !== "mtl-olympic-stadium" || this.landmarkCollisionReady;
   }

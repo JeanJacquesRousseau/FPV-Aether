@@ -55,6 +55,7 @@ export async function startApp(): Promise<void> {
   let googleGuard: GoogleSessionGuard | null = null;
   let googleLayer: GoogleVisualLayer | null = null;
   let googleEnabled = false;
+  let googleLocked = false;
 
   async function ensureGoogleLayer(): Promise<{ guard: GoogleSessionGuard; layer: GoogleVisualLayer }> {
     if (googleGuard && googleLayer) return { guard: googleGuard, layer: googleLayer };
@@ -228,8 +229,19 @@ export async function startApp(): Promise<void> {
       world.setStreamingFocus(state.position, state.velocity);
       world.update(rig.active(), renderer);
       googleLayer?.update(rig.active(), renderer);
-      if (googleLayer?.isVisible() && world instanceof GeodataWorld) {
-        world.setOpenDataVisible(false);
+      const tileFailure = googleGuard?.consumeTileFailure() ?? null;
+      if (tileFailure !== null) failGoogleLayer(GOOGLE_MESSAGES.load);
+      if (world instanceof GeodataWorld) {
+        world.setOpenDataVisible(!(googleLayer?.isVisible() ?? false));
+      }
+      document.body.dataset.googleVisible = googleLayer?.isVisible() ? "true" : "false";
+      if (world instanceof GeodataWorld) {
+        const meshes = world.openDataMeshCounts();
+        document.body.dataset.openDataVisible = world.openDataVisible() ? "true" : "false";
+        document.body.dataset.openDataMeshes = `${meshes.visible}/${meshes.total}`;
+      } else {
+        document.body.dataset.openDataVisible = "true";
+        document.body.dataset.openDataMeshes = "";
       }
       const ground = world.getGroundDown(state.position.x, state.position.y) ?? 0;
       if (flying) osd.update(state, ground, aircraft.cellCount, frameDt, input.getOsdHint());
@@ -300,7 +312,10 @@ export async function startApp(): Promise<void> {
 
   async function reloadWorld(): Promise<void> {
     worldLoading = true;
-    googleLayer?.hide();
+    const resumeGoogle = googleEnabled && !googleLocked;
+    googleEnabled = false;
+    googleLayer?.dispose();
+    googleLayer = null;
     if (world instanceof GeodataWorld) world.setOpenDataVisible(true);
     const keys = resolveMapKeys({
       googleMapsApiKey: settings.googleMapsApiKey,
@@ -317,7 +332,7 @@ export async function startApp(): Promise<void> {
       rig.setFar(world.kind === "geodata" ? 50000 : 2000);
       syncGoogleToggle();
       respawn();
-      if (googleEnabled) await toggleGoogle(true);
+      if (resumeGoogle) await toggleGoogle(true);
     } finally {
       worldLoading = false;
     }
@@ -367,7 +382,15 @@ export async function startApp(): Promise<void> {
     if (!next) {
       googleEnabled = false;
       googleLayer?.hide();
+      googleLayer?.dispose();
+      googleLayer = null;
       if (world instanceof GeodataWorld) world.setOpenDataVisible(true);
+      syncGoogleToggle();
+      return;
+    }
+    if (googleLocked) {
+      googleEnabled = false;
+      showMapBanner(GOOGLE_MESSAGES.load);
       syncGoogleToggle();
       return;
     }
@@ -385,11 +408,19 @@ export async function startApp(): Promise<void> {
       renderer,
     }, true);
     if (!result.ok) {
-      googleEnabled = false;
-      layer.hide();
-      if (world instanceof GeodataWorld) world.setOpenDataVisible(true);
-      showMapBanner(result.message ?? GOOGLE_MESSAGES.load);
+      failGoogleLayer(result.message ?? GOOGLE_MESSAGES.load);
+      return;
     }
+    syncGoogleToggle();
+  }
+
+  function failGoogleLayer(message: string): void {
+    googleEnabled = false;
+    googleLocked = true;
+    googleLayer?.dispose();
+    googleLayer = null;
+    if (world instanceof GeodataWorld) world.setOpenDataVisible(true);
+    showMapBanner(message);
     syncGoogleToggle();
   }
 
@@ -401,7 +432,7 @@ export async function startApp(): Promise<void> {
     });
     const keyOk = hasGoogleMapsKey(keys);
     const supported = googleSupported(location);
-    button.disabled = !keyOk || !supported;
+    button.disabled = googleLocked || !keyOk || !supported;
     button.textContent = googleEnabled ? "Open-data map" : "Photorealistic 3D (Google)";
     const hint = document.getElementById("google-key-hint");
     if (hint) {
@@ -450,10 +481,21 @@ export async function startApp(): Promise<void> {
   fitSettingsPanel();
 }
 
+let renderedAttributionKey = "";
+
+function attributionKey(items: Attribution[]): string {
+  return items
+    .map((item) => (item.type === "image" ? `image:${item.url}:${item.alt}` : `text:${item.text}`))
+    .join("|");
+}
+
 function renderAttributions(open: Attribution[], google: Attribution[]): void {
   const host = requireElement("attribution");
-  host.replaceChildren();
   const items = [...open, ...google];
+  const key = attributionKey(items);
+  if (key === renderedAttributionKey) return;
+  renderedAttributionKey = key;
+  host.replaceChildren();
   if (items.length === 0) {
     host.classList.add("hidden");
     return;

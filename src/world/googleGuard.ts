@@ -157,6 +157,8 @@ export class GoogleSessionGuard {
   private session: GoogleSession | null = null;
   private sessionKey = "";
   private inflight: Promise<GoogleSessionResult> | null = null;
+  private tileFailureStatus: number | null = null;
+  private tileFailureConsumed = false;
 
   constructor(private readonly deps: GoogleGuardDeps) {}
 
@@ -180,6 +182,12 @@ export class GoogleSessionGuard {
   invalidateSession(_reason: "expired" | "rejected" | "key-changed"): void {
     this.session = null;
     this.sessionKey = "";
+  }
+
+  consumeTileFailure(): number | null {
+    if (this.tileFailureStatus === null || this.tileFailureConsumed) return null;
+    this.tileFailureConsumed = true;
+    return this.tileFailureStatus;
   }
 
   async acquireSession(input: {
@@ -217,6 +225,9 @@ export class GoogleSessionGuard {
     if (isBlockedGoogleUrl(url)) {
       return new Response("blocked", { status: 403 });
     }
+    if (this.tileFailureStatus !== null) {
+      return new Response("tile request blocked", { status: this.tileFailureStatus });
+    }
     if (isRootUrl(url)) {
       if (this.session && this.deps.now() < this.session.expiresAtMs) {
         return new Response(JSON.stringify(this.session.root), {
@@ -226,7 +237,11 @@ export class GoogleSessionGuard {
       }
       return new Response("root request blocked", { status: 403 });
     }
-    return this.deps.fetch(input, init);
+    const response = await this.deps.fetch(input, init);
+    if (response.status === 401 || response.status === 403 || response.status === 429) {
+      this.tileFailureStatus = response.status;
+    }
+    return response;
   };
 
   private async dispatchRoot(apiKey: string): Promise<GoogleSessionResult> {
