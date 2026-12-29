@@ -2,7 +2,9 @@ import { PHYSICS_DT } from "../sim/loop";
 import {
   cloneBindings,
   defaultBindingsForPad,
+  forgetFingerprintedProfile,
   savePadBindings,
+  setMappingLocked,
   type GamepadBindings,
 } from "./bindings";
 import { CalibrationSession } from "./calibration";
@@ -62,6 +64,7 @@ export class InputManager {
   private armPrevByPad = new Map<string, boolean>();
   private armReleasedSinceGate = new Map<string, boolean>();
   private lastArmPadKey = "";
+  private lastSeenPadId = "";
   private keyboardArmReleased = false;
 
   constructor(settings: InputSettings, target: Window = window, options: InputManagerOptions = {}) {
@@ -129,6 +132,7 @@ export class InputManager {
     this.latchedPad = null;
     this.watch.reset();
     this.beginArmGate();
+    setMappingLocked(false);
   }
 
   getLastProcessed(): ProcessedInput | null {
@@ -145,6 +149,8 @@ export class InputManager {
     const pad = this.readPad();
     const presence = this.watch.observe(pad, this.now());
     this.timestampWarning = presence.timestampWarning;
+    this.notePadConnection(pad);
+    setMappingLocked(this.armed);
 
     if (this.armed && presence.justLost) {
       this.failsafeStage = 1;
@@ -322,6 +328,7 @@ export class InputManager {
       this.watch.reset();
       this.armBlockReason = null;
       this.beginArmGate();
+      setMappingLocked(false);
       return;
     }
     if (needsBind && source === "gamepad") {
@@ -342,6 +349,7 @@ export class InputManager {
     this.failsafeStage = 0;
     this.requireRearm = false;
     this.armBlockReason = null;
+    setMappingLocked(true);
     if (pad.connected) {
       this.latchedPad = { index: pad.index, id: pad.id };
       this.watch.latch(pad.id, pad.index);
@@ -357,6 +365,7 @@ export class InputManager {
     this.latchedPad = null;
     this.watch.reset();
     this.beginArmGate();
+    setMappingLocked(false);
   }
 
   private holdLastCommand(pad: RawGamepadSnapshot): PilotCommand {
@@ -383,6 +392,19 @@ export class InputManager {
       invert: { ...resolved.hardwareInvert },
       buttons: { ...resolved.buttons },
     };
+  }
+
+  private notePadConnection(pad: RawGamepadSnapshot): void {
+    if (this.armed) return;
+    if (!pad.connected || !pad.id) {
+      if (this.lastSeenPadId) forgetFingerprintedProfile(this.lastSeenPadId);
+      this.lastSeenPadId = "";
+      return;
+    }
+    if (this.lastSeenPadId && this.lastSeenPadId !== pad.id) {
+      forgetFingerprintedProfile(this.lastSeenPadId);
+    }
+    this.lastSeenPadId = pad.id;
   }
 
   private beginArmGate(): void {

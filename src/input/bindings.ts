@@ -95,6 +95,18 @@ export function fingerprintDs4BtProfile(
 }
 
 const fingerprintedProfiles = new Map<string, GamepadBindings>();
+let mappingLocked = false;
+
+/** While armed, mapping must not be re-detected or replaced. */
+export function setMappingLocked(locked: boolean): void {
+  mappingLocked = locked;
+}
+
+/** Forget a cached layout so a later disarmed connect can fingerprint again. */
+export function forgetFingerprintedProfile(padId: string): void {
+  if (mappingLocked || !padId) return;
+  fingerprintedProfiles.delete(padId);
+}
 
 export function padHasKnownProfile(pad: Pick<RawGamepadSnapshot, "id" | "mapping" | "axes">): boolean {
   if (pad.mapping === "standard") return true;
@@ -111,13 +123,15 @@ export function defaultBindingsForPad(pad: Pick<RawGamepadSnapshot, "id" | "mapp
 }
 
 function resolveFingerprintedProfile(pad: Pick<RawGamepadSnapshot, "id" | "mapping" | "axes">): GamepadBindings | null {
+  if (pad.id && fingerprintedProfiles.has(pad.id) && pad.mapping !== "standard") {
+    return cloneBindings(fingerprintedProfiles.get(pad.id)!);
+  }
+  // Fingerprint only while disarmed, and only from a resting pose.
+  if (mappingLocked) return null;
   const fingerprinted = fingerprintDs4BtProfile(pad);
   if (fingerprinted && pad.id) {
     fingerprintedProfiles.set(pad.id, fingerprinted);
     return fingerprinted;
-  }
-  if (pad.id && fingerprintedProfiles.has(pad.id) && pad.mapping !== "standard") {
-    return cloneBindings(fingerprintedProfiles.get(pad.id)!);
   }
   return null;
 }
