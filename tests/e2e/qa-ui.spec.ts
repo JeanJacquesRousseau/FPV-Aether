@@ -53,6 +53,47 @@ test("F8: prompts to connect a controller when none is present", async ({ page }
   await expect(page.getByTestId("input-hint")).toContainText("CONNECT CONTROLLER / PRESS ANY BUTTON");
 });
 
+for (const viewport of [
+  { width: 1280, height: 800 },
+  { width: 390, height: 844 },
+]) {
+  test(`F32: menu shows the controller prompt at ${viewport.width}x${viewport.height}`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await page.goto("/");
+    await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
+    const status = page.getByTestId("menu-input-status");
+    await expect(status).toBeVisible();
+    await expect(status).toContainText("CONNECT CONTROLLER / PRESS ANY BUTTON");
+    const statusBox = await status.boundingBox();
+    const flyBox = await page.getByTestId("fly-button").boundingBox();
+    expect(statusBox && flyBox && statusBox.y + statusBox.height <= flyBox.y + 1).toBeTruthy();
+  });
+}
+
+test("F32: menu shows Gamepad API unavailable", async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "getGamepads", { configurable: true, value: undefined });
+  });
+  await page.goto("/");
+  await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
+  await expect(page.getByTestId("menu-input-status")).toContainText("GAMEPAD API UNAVAILABLE");
+});
+
+test("Settings Close stays visible at 390x844 without scrolling", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
+  await page.getByTestId("settings-toggle").click();
+  const close = page.locator("#settings-close");
+  await expect(close).toBeVisible();
+  const box = await close.boundingBox();
+  expect(box).not.toBeNull();
+  expect(box!.y).toBeGreaterThanOrEqual(0);
+  expect(box!.y + box!.height).toBeLessThanOrEqual(844);
+  await close.click();
+  await expect(page.locator("#settings-panel")).toBeHidden();
+});
+
 test("F29: map banner stays hidden while Settings or the menu is open", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");

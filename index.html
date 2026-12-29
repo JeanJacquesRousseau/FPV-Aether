@@ -24,6 +24,7 @@
             <select id="location-selector" data-testid="location-selector"></select>
           </label>
           <p id="menu-aircraft-note" class="hint" data-testid="aircraft-name"></p>
+          <p id="menu-input-status" class="menu-input-status" data-testid="menu-input-status" role="status"></p>
           <div class="row">
             <button type="button" id="fly-button" data-testid="fly-button">Fly</button>
             <button type="button" id="settings-toggle" data-testid="settings-toggle">Settings</button>
@@ -66,7 +67,11 @@
       <pre id="debug-overlay" class="debug hidden" data-testid="debug-overlay"></pre>
 
       <aside id="settings-panel" class="settings hidden" data-testid="settings-panel">
-        <h2>Settings</h2>
+        <div class="settings-header">
+          <h2>Settings</h2>
+          <button type="button" id="settings-close">Close</button>
+        </div>
+        <div class="settings-body">
         <p class="hint">Saved in this browser. Placeholder aircraft numbers are labeled in the catalog.</p>
 
         <label>
@@ -132,7 +137,7 @@
           Keyboard: WASD pitch/roll, Q/E yaw, R/F throttle, Space arm, Backspace reset, C camera, ` debug.
           Mode 2: left stick throttle/yaw, right stick pitch/roll.
         </p>
-        <button type="button" id="settings-close">Close</button>
+        </div>
       </aside>
     </div>
     <script type="module" src="/src/main.ts"></script>
