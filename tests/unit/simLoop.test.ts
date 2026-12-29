@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { FlatWorld } from "../../src/physics/flatWorld";
 import { PlaceholderQuadModel } from "../../src/physics/placeholderQuad";
+import { CALM_ENVIRONMENT } from "../../src/environment/calm";
 import { PHYSICS_DT, PHYSICS_HZ, SimulationLoop } from "../../src/sim/loop";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -25,6 +26,7 @@ describe("simulation loop", () => {
         pitch: 0,
         yaw: 0,
         armed: false,
+        environment: CALM_ENVIRONMENT,
       }));
     }
     expect(PHYSICS_HZ).toBe(1000);
@@ -48,6 +50,7 @@ describe("simulation loop", () => {
         pitch: 0,
         yaw: 0,
         armed: false,
+        environment: CALM_ENVIRONMENT,
       }));
     }
     expect(loop.physicsHz).toBe(500);

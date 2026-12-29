@@ -82,7 +82,7 @@ interface FlightModel {
 
 Register a replacement with `registerFlightModel(id, factory)`. The current placeholder id is `placeholder-quad`.
 
-`step` must stay a pure function of state, inputs, `dt`, aircraft params, and the collision queries for that step. No wall clock and no `Math.random`.
+`FlightInputs` includes `environment` (see `docs/contracts/environment.md`). `step` must stay a pure function of state, inputs, `dt`, aircraft params, and the collision queries for that step. No wall clock and no `Math.random`.
 
 ## 3D asset
 

@@ -11,6 +11,7 @@ import type { FlightModel } from "./physics/types";
 import { CameraRig } from "./render/cameras";
 import { disposeObject, loadAircraftVisual } from "./render/aircraftVisual";
 import { createRenderer, resizeRenderer } from "./render/renderer";
+import { CALM_ENVIRONMENT } from "./environment/calm";
 import { PHYSICS_DT, SimulationLoop } from "./sim/loop";
 import { requireElement } from "./ui/dom";
 import { DebugOverlay } from "./ui/debugOverlay";
@@ -120,6 +121,7 @@ export async function startApp(): Promise<void> {
           pitch: command.pitch,
           yaw: command.yaw,
           armed: input.isArmed(),
+          environment: CALM_ENVIRONMENT,
         };
       });
       const events = input.consumeLatchedEvents();

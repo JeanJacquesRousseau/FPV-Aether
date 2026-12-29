@@ -7,6 +7,7 @@ import { FlatWorld } from "../../src/physics/flatWorld";
 import { PlaceholderQuadModel } from "../../src/physics/placeholderQuad";
 import { paramsFromAircraft, stepPlaceholderQuad } from "../../src/physics/placeholderQuadStep";
 import type { FlightInputs, RigidBodyState } from "../../src/physics/types";
+import { CALM_ENVIRONMENT } from "../../src/environment/calm";
 import { PHYSICS_DT } from "../../src/sim/loop";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -26,6 +27,7 @@ function sequence(step: number): FlightInputs {
     pitch: Math.cos(t * 4) * 0.4,
     yaw: Math.sin(t * 2) * 0.3,
     armed: step > 10,
+    environment: CALM_ENVIRONMENT,
   };
 }
 

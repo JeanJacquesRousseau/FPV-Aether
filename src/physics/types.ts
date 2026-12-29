@@ -1,4 +1,5 @@
 import type { AircraftDefinition } from "../data/aircraftCatalog";
+import type { Environment } from "../environment/types";
 import type { Quat, Vec3 } from "./math";
 
 export type { Quat, Vec3 };
@@ -10,6 +11,7 @@ export interface FlightInputs {
   pitch: number;
   yaw: number;
   armed: boolean;
+  environment: Environment;
 }
 
 export interface CollisionHit {

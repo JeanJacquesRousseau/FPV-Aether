@@ -32,12 +32,14 @@ src/
   world/      World interface, test field, lazy-loaded 3D Tiles worlds
   render/     renderer, FPV/chase cameras, aircraft visuals
   ui/         menu, OSD, debug overlay, settings
+  environment/ placeholder wind, density, and weather preset
 docs/contracts/
   aircraft.md
   world.md
+  environment.md
 ```
 
-The simulation runs at 1000 Hz (1 ms step, P-INT-01) with an accumulator. The rate stays configurable through `SimulationLoop`. Rendering interpolates between the previous and current physics states. `stepPlaceholderQuad` is a pure function of state, inputs, `dt`, aircraft params, and world queries.
+The simulation runs at 1000 Hz (1 ms step, P-INT-01) with an accumulator. The rate stays configurable through `SimulationLoop`. Rendering interpolates between the previous and current physics states. `stepPlaceholderQuad` is a pure function of state, inputs, `dt`, aircraft params, world queries, and the placeholder environment (calm default).
 
 Physics sits behind `FlightModel` (`init` / `step` / `getState` / `reset`). Worlds sit behind `World` (`load` / `unload`, spawn points, ground height, collision raycast). See `docs/contracts/`.
 
