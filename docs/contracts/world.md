@@ -107,8 +107,9 @@ Google Photorealistic 3D Tiles use `GoogleCloudAuthPlugin`. A Cesium ion token u
 
 ## Coordinates
 
-- Physics and the test field: +Y up, heading 0 faces -Z.
-- Tiles worlds: `ReorientationPlugin` puts the spawn lat/lon at the origin with +Y up, +X west, +Z north. `headingDeg` is converted by `tilesHeadingToYawRad`.
+- Physics state is NED. Each world declares `renderBasis`: geographic east, up, and north in that world's render frame.
+- Test field uses the canonical glTF basis: +X east, +Y up, -Z north. Heading 0 faces -Z.
+- Tiles worlds keep the `ReorientationPlugin` frame: +Y up, +X west, +Z north. `TILES_RENDER_BASIS` declares that frame, and `frames.ts` converts through the world's basis. `headingDeg` is converted by `tilesHeadingToYawRad`.
 
 `getGroundHeight` returns meters in that local frame. `queryCollision` is a raycast against loaded geometry (three-mesh-bvh on the test field; loaded tile meshes for streamed worlds). Unloaded tiles do not collide yet.
 

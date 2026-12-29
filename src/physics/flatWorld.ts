@@ -1,11 +1,11 @@
 import type { CollisionHit, CollisionWorld, Vec3 } from "./types";
 
-/** Deterministic flat ground at y = 0, no obstacles. Used by unit tests. */
+/** Deterministic flat ground at NED down = 0, no obstacles. Used by unit tests. */
 export class FlatWorld implements CollisionWorld {
-  constructor(private readonly groundY = 0) {}
+  constructor(private readonly groundDown = 0) {}
 
-  getGroundHeight(_x: number, _z: number): number {
-    return this.groundY;
+  getGroundHeight(_north: number, _east: number): number {
+    return this.groundDown;
   }
 
   queryCollision(_origin: Vec3, _direction: Vec3, _maxDistance: number): CollisionHit | null {

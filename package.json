@@ -13,7 +13,8 @@
     "test:watch": "vitest",
     "e2e": "playwright test",
     "typecheck": "tsc --noEmit",
-    "postinstall": "node scripts/copy-decoders.mjs"
+    "postinstall": "node scripts/copy-decoders.mjs",
+    "catalog": "node scripts/build-aircraft-catalog.mjs"
   },
   "dependencies": {
     "3d-tiles-renderer": "^0.5.5",

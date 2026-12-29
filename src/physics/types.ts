@@ -1,4 +1,5 @@
 import type { AircraftDefinition } from "../data/aircraftCatalog";
+import type { RenderBasis } from "./frames";
 import type { Environment } from "../environment/types";
 import type { Quat, Vec3 } from "./math";
 
@@ -22,7 +23,8 @@ export interface CollisionHit {
 
 /** World queries used by the flight model. Implementations must be deterministic for a given loaded scene. */
 export interface CollisionWorld {
-  getGroundHeight(x: number, z: number): number;
+  /** Ground down-coordinate at the given north/east position, meters. */
+  getGroundHeight(north: number, east: number): number;
   queryCollision(
     origin: Vec3,
     direction: Vec3,
@@ -34,7 +36,7 @@ export interface RigidBodyState {
   position: Vec3;
   velocity: Vec3;
   orientation: Quat;
-  /** Body rates, rad/s, about +X (pitch), +Y (yaw), +Z (roll axis storage). */
+  /** Body rates, rad/s, FRD: +X roll, +Y pitch, +Z yaw. */
   angularVelocity: Vec3;
   armed: boolean;
   throttle: number;
@@ -44,12 +46,14 @@ export interface RigidBodyState {
 
 export interface SpawnPose {
   position: Vec3;
-  /** Yaw about +Y, radians. 0 faces -Z. */
+  /** Yaw about render +Y, radians. 0 faces north / render -Z. Converted to FRD on spawn. */
   yawRad: number;
 }
 
 export interface FlightModel {
   readonly id: string;
+  /** World render↔ENU basis used when spawn yaw is converted into NED. */
+  setRenderBasis?(basis: RenderBasis): void;
   init(aircraft: AircraftDefinition, spawn: SpawnPose): void;
   /**
    * Advance one fixed step. Must be a pure function of current state, inputs, dt,

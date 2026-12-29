@@ -9,6 +9,7 @@ import {
 import { DRACOLoader } from "three/addons/loaders/DRACOLoader.js";
 import { KTX2Loader } from "three/addons/loaders/KTX2Loader.js";
 import type { LocationDefinition } from "../data/locationsCatalog";
+import { TILES_RENDER_BASIS } from "../physics/frames";
 import type { CollisionHit, Vec3 } from "../physics/types";
 import { buildBvh, installBvh } from "./bvh";
 import { tilesHeadingToYawRad } from "./heading";
@@ -25,6 +26,7 @@ const GOOGLE_PHOTOREALISTIC_ION_ASSET = "2275207";
  */
 export class TilesWorld implements World {
   readonly kind = "tiles3d" as const;
+  readonly renderBasis = TILES_RENDER_BASIS;
   readonly id: string;
   private readonly location: LocationDefinition;
   private readonly keys: MapKeys;
