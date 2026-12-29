@@ -216,11 +216,18 @@ export class Simulator {
     const T: number[] = [];
     // One sample per step at the step start time; read immediately and copy (output may be reused).
     const env = this.environment.sample(this.time, this.body.s.p);
-    const rhoRatio = env.density / RHO0;
+    // Prefer the sample densityRatio when the provider supplies it; otherwise ρ/ρ0.
+    // Apply the chosen ratio once. Do not multiply density/ρ0 and densityRatio together.
+    const rhoRatio = env.densityRatio !== undefined && Number.isFinite(env.densityRatio)
+      ? env.densityRatio
+      : env.density / RHO0;
     const kDrag = env.precipitation?.dragMultiplier ?? 1;
     const kThrust = env.precipitation?.thrustMultiplier ?? 1;
     const ambientC = env.temperatureK !== undefined ? env.temperatureK - 273.15 : 15;
-    const battF = env.battery ?? batteryFactors(this.batteryTemperatureC);
+    // Physics owns cell temperature. Sample battery factors are ignored so cold-soak
+    // cannot be applied twice when the Environment module later lands.
+    const battF = batteryFactors(this.batteryTemperatureC);
+    void env.battery;
     this.battery.resistanceMultiplier = battF.resistanceMultiplier;
     this.battery.capacityMultiplier = battF.capacityMultiplier;
     this.lastEnv = { kRho: rhoRatio, kDrag, kThrust, ambientC };
@@ -304,7 +311,7 @@ export class Simulator {
 
   /** Sum of motor thrusts (N). */
   motorThrustSum(): number {
-    return this.motors.reduce((a, m) => a + m.thrust(), 0) * (this.lastEnvDensity / RHO0) * this.lastEnv.kThrust;
+    return this.motors.reduce((a, m) => a + m.thrust(), 0) * this.lastEnv.kRho * this.lastEnv.kThrust;
   }
 
   advance(frameDt: number, input: PilotInput): number {

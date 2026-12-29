@@ -27,7 +27,16 @@ Source of truth: `src/physics/ref/environment.ts`. `src/environment/calm.ts` re-
 
 ## Physics wiring
 
-`FlightInputs.environment` carries the active `Environment` into every physics step. `aether-physics-v1` calls `sample(t, posNed)` once at the start of each step, copies wind, density, precipitation multipliers, and optional battery factors, and never retains the sample object. Thrust and aerodynamic motor torque scale with `ρ/ρ0` (`ρ0 = 1.225`).
+`FlightInputs.environment` carries the active `Environment` into every physics step. `aether-physics-v1` calls `sample(t, posNed)` once at the start of each step and copies the whole sample. It never retains the sample object.
+
+Each factor is applied once:
+
+- `densityRatio`, or `density / 1.225` when the ratio is absent, scales thrust, aerodynamic motor torque, and drag.
+- `precipitation.dragMultiplier` scales body and rotor drag.
+- `precipitation.thrustMultiplier` scales thrust and aerodynamic motor torque.
+- Battery capacity and resistance come from the physics-owned cell temperature, which starts at 20 °C and self-heats with I²R.
+
+Until the Environment module lands, the default sampler is neutral: densityRatio 1, multipliers 1, wind 0.
 
 ## Out of scope for this stub
 

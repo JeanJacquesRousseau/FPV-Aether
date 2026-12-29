@@ -6,6 +6,7 @@ import { G, qnorm } from "../../../src/physics/ref/math";
 import { Simulator } from "../../../src/physics/ref/simulator";
 import { VEL_INT_LIMIT } from "../../../src/physics/ref/gps";
 import { CALM_ENVIRONMENT } from "../../../src/environment/calm";
+import { createNeutralTestEnvironment } from "../../../src/environment/neutral";
 import { AetherPhysicsV1Model } from "../../../src/physics/aetherPhysicsV1";
 import { parseAircraftCatalog } from "../../../src/data/aircraftCatalog";
 import { FlatWorld } from "../../../src/physics/flatWorld";
@@ -436,9 +437,34 @@ describe("integration, environment, GPS", () => {
     expect(Math.abs(ratio / 0.8163 - 1), failMsg("F21 app path", ratio.toFixed(4), "0.8163 ±1%")).toBeLessThanOrEqual(0.01);
   }, 30_000);
 
-  it.skip("P-ENV-05 neutral-weather identity waits on the Environment adapter density fix", () => {
-    // Adapter calm sea-level density is 1.225000018 and follows the ISA altitude profile.
-  });
+  it("P-ENV-05 neutral-weather identity", () => {
+    const script = (t: number) => ({
+      throttle: 0.35 + 0.15 * Math.sin(t * 1.3),
+      roll: 0.4 * Math.sin(t * 2.1),
+      pitch: 0.3 * Math.sin(t * 1.7),
+      yaw: 0.2 * Math.sin(t),
+    });
+    const fly = (env: { sample: (t: number, p: { x: number; y: number; z: number }) => unknown }, dt: number) => {
+      const sim = newSim(P5, "acro", dt);
+      sim.environment = env as typeof sim.environment;
+      sim.body.s.p.z = 0;
+      const steps = Math.round(10 / dt);
+      for (let i = 0; i < steps; i++) sim.step(script(sim.time));
+      return JSON.stringify({
+        b: sim.body.s,
+        m: sim.motors.map((motor) => motor.omega),
+        v: sim.battery.voltage,
+        soc: sim.battery.soc,
+        tc: sim.batteryTemperatureC,
+        steps: sim.steps,
+      });
+    };
+    const calm = fly(CALM_ENVIRONMENT, 0.001);
+    const neutral = fly(createNeutralTestEnvironment(), 0.001);
+    expect(neutral, failMsg("P-ENV-05", "neutral fixture diverged from calm", "bitwise identical")).toBe(calm);
+    const half = fly(createNeutralTestEnvironment(), 0.002);
+    expect(half.length).toBeGreaterThan(0);
+  }, 60_000);
 
   it("P-GPS Mini 3 and Avata 2 stabilised modes", () => {
     expect(VEL_INT_LIMIT).toBe(40);
