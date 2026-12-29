@@ -3,8 +3,9 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { parseLocationsCatalog, type LocationDefinition } from "../../src/data/locationsCatalog";
-import { renderQuatToNedFrd, renderToNed, type RenderBasis } from "../../src/physics/frames";
-import { quatFromYaw, quatRotate, type Vec3 } from "../../src/physics/math";
+import { renderToNed, type RenderBasis } from "../../src/physics/frames";
+import type { Vec3 } from "../../src/physics/math";
+import { qFromEuler, qrotate } from "../../src/physics/ref/math";
 import { testFieldHeadingToYawRad, tilesHeadingToYawRad } from "../../src/world/heading";
 import { TestFieldWorld } from "../../src/world/testField";
 import { TilesWorld } from "../../src/world/tilesWorld";
@@ -97,9 +98,8 @@ function headingYaw(world: World, headingDeg: number): number {
 }
 
 function bodyForwardNed(world: World, headingDeg: number): Vec3 {
-  const renderQuat = quatFromYaw(headingYaw(world, headingDeg));
-  const nedQuat = renderQuatToNedFrd(renderQuat, world.renderBasis);
-  return quatRotate(nedQuat, { x: 1, y: 0, z: 0 });
+  const nedQuat = qFromEuler(0, 0, headingYaw(world, headingDeg));
+  return qrotate(nedQuat, { x: 1, y: 0, z: 0 });
 }
 
 describe("world geography matches published NED", () => {

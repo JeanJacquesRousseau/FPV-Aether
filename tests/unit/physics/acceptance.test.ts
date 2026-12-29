@@ -14,6 +14,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  altitudeHoldThrottle,
   hoverThrottle,
   inp,
   newSim,
@@ -306,7 +307,11 @@ describe("hover, thrust, motors, battery, drag", () => {
   it("P-BAT-03 hover endurance", () => {
     const h = hoverThrottle(P5);
     const e = newSim(P5, "acro");
-    while (!e.battery.depleted && e.time < 3600) e.step(inp({ throttle: h }));
+    e.body.s.p.z = -10;
+    const targetAlt = 10;
+    while (!e.battery.depleted && e.time < 3600) {
+      e.step(inp({ throttle: altitudeHoldThrottle(e, targetAlt, h) }));
+    }
     const minutes = e.time / 60;
     expect(minutes, failMsg("P-BAT-03 5in", `${minutes.toFixed(2)} min`, "10..16")).toBeGreaterThanOrEqual(10);
     expect(minutes, failMsg("P-BAT-03 5in", `${minutes.toFixed(2)} min`, "10..16")).toBeLessThanOrEqual(16);
@@ -315,7 +320,10 @@ describe("hover, thrust, motors, battery, drag", () => {
   it("P-BAT-03 Avata 2 hover endurance", () => {
     const hA = hoverThrottle(PAV);
     const ea = newSim(PAV, "acro");
-    while (!ea.battery.depleted && ea.time < 3600) ea.step(inp({ throttle: hA }));
+    ea.body.s.p.z = -10;
+    while (!ea.battery.depleted && ea.time < 3600) {
+      ea.step(inp({ throttle: altitudeHoldThrottle(ea, 10, hA) }));
+    }
     const avataMin = ea.time / 60;
     expect(Math.abs(avataMin / 21 - 1), failMsg("P-BAT-03 avata2", `${avataMin.toFixed(2)} min`, "21 ±25%")).toBeLessThanOrEqual(0.25);
   }, 180_000);
