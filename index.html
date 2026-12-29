@@ -23,6 +23,10 @@
             Location
             <select id="location-selector" data-testid="location-selector"></select>
           </label>
+          <label>
+            Spawn
+            <select id="spawn-selector" data-testid="spawn-selector"></select>
+          </label>
           <p id="menu-aircraft-note" class="hint" data-testid="aircraft-name"></p>
           <div class="row">
             <button type="button" id="fly-button" data-testid="fly-button">Fly</button>
@@ -40,13 +44,29 @@
         <button type="button" id="camera-toggle" data-testid="camera-toggle">Chase cam</button>
         <button type="button" id="debug-toggle" data-testid="debug-toggle">Debug</button>
         <button type="button" id="settings-toggle-flight">Settings</button>
+        <button type="button" id="google-toggle" data-testid="google-toggle">Photorealistic 3D (Google)</button>
+        <button type="button" id="credits-toggle" data-testid="credits-toggle">Credits</button>
       </header>
 
-      <div id="map-banner" class="banner hidden" data-testid="map-banner" role="status"></div>
+      <div id="map-banner" class="banner hidden" data-testid="map-banner" role="status" aria-live="polite"></div>
       <div id="input-hint" class="banner hidden" data-testid="input-hint" role="status"></div>
       <div id="storage-notice" class="banner hidden" data-testid="storage-notice" role="status"></div>
+      <div id="loading-map" class="loading-map hidden" data-testid="loading-map" role="status">Loading map</div>
       <div id="status-line" class="status-line" data-testid="status-line"></div>
-      <div id="attribution" class="attribution hidden" data-testid="attribution"></div>
+      <div id="attribution" class="attribution" data-testid="attribution"></div>
+      <aside id="credits-panel" class="credits hidden" data-testid="credits-panel">
+        <h2>Credits</h2>
+        <ul>
+          <li><a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a> (ODbL 1.0). Building extracts are derived from OSM and remain under ODbL.</li>
+          <li>Terrain: SRTM and GMTED2010 data courtesy of the U.S. Geological Survey, via <a href="https://registry.opendata.aws/terrain-tiles/">AWS Terrain Tiles</a>.</li>
+          <li>Canadian terrain contains information licensed under the <a href="https://open.canada.ca/en/open-government-licence-canada">Open Government Licence – Canada</a>. 3DEP and other terrain data courtesy of the U.S. Geological Survey. Via AWS Terrain Tiles.</li>
+          <li><a href="https://donnees.montreal.ca/dataset/batiments-3d-2020-maquette-lod2-avec-textures">Bâtiments 3D 2020, Ville de Montréal</a>, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Converted and simplified for Aether FPV.</li>
+          <li><a href="https://donnees.montreal.ca/dataset/modele-numerique-de-surface-mns">Modèle numérique de surface, Ville de Montréal</a>, CC BY 4.0. Used for height checks and reference geometry.</li>
+          <li>Olympic Stadium procedural model is project-owned, placed on OSM footprints and checked against Ville de Montréal MNS 2015.</li>
+          <li>Three.js (MIT), three-mesh-bvh (MIT), 3d-tiles-renderer (Apache-2.0).</li>
+        </ul>
+        <button type="button" id="credits-close">Close</button>
+      </aside>
 
       <div id="osd" class="osd hidden" data-testid="osd" aria-hidden="true">
         <div class="osd-top">
@@ -122,9 +142,9 @@
 
         <fieldset>
           <legend>Map keys</legend>
-          <p class="hint">Stored only in localStorage. Leave empty to keep the test field. Do not paste keys into source files.</p>
+          <p class="hint" id="google-key-hint" data-testid="google-key-hint">Add a Google Maps API key in Settings to enable photorealistic 3D. Showing open-data map.</p>
           <label>Google Maps API key <input id="google-key" type="password" autocomplete="off" /></label>
-          <label>Cesium ion token <input id="cesium-token" type="password" autocomplete="off" /></label>
+          <label>Cesium ion token (unused) <input id="cesium-token" type="password" autocomplete="off" disabled /></label>
           <button type="button" id="save-keys">Save keys and reload location</button>
         </fieldset>
 

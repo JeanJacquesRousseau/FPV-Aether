@@ -1,64 +1,212 @@
 {
-  "version": 1,
+  "version": 2,
   "locations": [
     {
       "id": "test-field",
       "name": "Test Field",
       "kind": "procedural",
-      "provisional": false,
       "notes": "Procedural practice field. Always available, no map key required.",
-      "spawn": {
+      "frame": {
+        "world": "NED",
+        "body": "FRD",
+        "anchor": "origin"
+      },
+      "origin": {
         "lat": null,
         "lon": null,
-        "altM": 1.2,
-        "headingDeg": 0,
-        "aglM": 1.2
-      }
+        "elevationM": 0
+      },
+      "defaultSpawnId": "pad",
+      "spawns": [
+        {
+          "id": "pad",
+          "name": "Test Field pad",
+          "lat": null,
+          "lon": null,
+          "altM": 1.2,
+          "headingDeg": 0,
+          "aglM": 1.2
+        }
+      ]
     },
     {
       "id": "puerto-plata",
       "name": "Puerto Plata, Dominican Republic",
-      "kind": "tiles3d",
-      "provisional": true,
-      "landmark": "Fortaleza San Felipe",
-      "notes": "PROVISIONAL spawn near Fortaleza San Felipe. Coordinates are public-landmark approximations, not a surveyed pad.",
-      "spawn": {
-        "lat": 19.8041,
-        "lon": -70.6959,
-        "altM": 20,
-        "headingDeg": 200,
-        "aglM": 2.0
-      }
+      "kind": "geodata",
+      "notes": "Open-data world by default, no key needed. Spawn points are public landmark references, not surveyed pads.",
+      "frame": {
+        "world": "NED",
+        "body": "FRD",
+        "anchor": "origin"
+      },
+      "origin": {
+        "lat": 19.804147,
+        "lon": -70.695883,
+        "elevationM": 9.5
+      },
+      "defaultSpawnId": "pp-fortaleza-san-felipe",
+      "manifestUrl": "/maps/puerto-plata/manifest.json",
+      "spawns": [
+        {
+          "id": "pp-fortaleza-san-felipe",
+          "name": "Fortaleza San Felipe",
+          "lat": 19.804147,
+          "lon": -70.695883,
+          "altM": 39.5,
+          "headingDeg": 125,
+          "aglM": 30,
+          "terrainElevationM": 9.5,
+          "source": "https://www.openstreetmap.org/way/254282388"
+        },
+        {
+          "id": "pp-malecon",
+          "name": "Malecón de Puerto Plata",
+          "lat": 19.79828,
+          "lon": -70.6868,
+          "altM": 20.8,
+          "headingDeg": 305,
+          "aglM": 10,
+          "terrainElevationM": 10.8,
+          "source": "https://www.openstreetmap.org/way/543015485"
+        },
+        {
+          "id": "pp-teleferico-lower",
+          "name": "Teleférico Puerto Plata",
+          "lat": 19.788286,
+          "lon": -70.71027,
+          "altM": 110.1,
+          "headingDeg": 180,
+          "aglM": 40,
+          "terrainElevationM": 70.1,
+          "source": "https://www.openstreetmap.org/way/253448183"
+        },
+        {
+          "id": "pp-pico-isabel-de-torres",
+          "name": "Pico Isabel de Torres",
+          "lat": 19.764347,
+          "lon": -70.710152,
+          "altM": 815.6,
+          "headingDeg": 0,
+          "aglM": 25,
+          "terrainElevationM": 790.6,
+          "source": "https://www.openstreetmap.org/node/358355193"
+        }
+      ]
     },
     {
       "id": "cabarete",
       "name": "Cabarete, Dominican Republic",
-      "kind": "tiles3d",
-      "provisional": true,
-      "landmark": "Cabarete Beach",
-      "notes": "PROVISIONAL spawn on Cabarete Beach. Coordinates are public-landmark approximations, not a surveyed pad.",
-      "spawn": {
-        "lat": 19.7506,
-        "lon": -70.4077,
-        "altM": 8,
-        "headingDeg": 10,
-        "aglM": 2.0
-      }
+      "kind": "geodata",
+      "notes": "Open-data world by default, no key needed. Spawn points are public landmark references, not surveyed pads.",
+      "frame": {
+        "world": "NED",
+        "body": "FRD",
+        "anchor": "origin"
+      },
+      "origin": {
+        "lat": 19.750546,
+        "lon": -70.407649,
+        "elevationM": 6.2
+      },
+      "defaultSpawnId": "cab-beach",
+      "manifestUrl": "/maps/cabarete/manifest.json",
+      "spawns": [
+        {
+          "id": "cab-beach",
+          "name": "Cabarete Beach",
+          "lat": 19.750546,
+          "lon": -70.407649,
+          "altM": 16.2,
+          "headingDeg": 315,
+          "aglM": 10,
+          "terrainElevationM": 6.2,
+          "source": "https://www.openstreetmap.org/node/14330514359"
+        },
+        {
+          "id": "cab-kite-beach",
+          "name": "Kite Beach",
+          "lat": 19.762408,
+          "lon": -70.421362,
+          "altM": 20.3,
+          "headingDeg": 0,
+          "aglM": 10,
+          "terrainElevationM": 10.3,
+          "source": "https://www.openstreetmap.org/node/297984327"
+        }
+      ]
     },
     {
       "id": "montreal",
       "name": "Montréal, Canada",
-      "kind": "tiles3d",
-      "provisional": true,
-      "landmark": "Old Port of Montréal",
-      "notes": "PROVISIONAL spawn at the Old Port of Montréal. Coordinates are public-landmark approximations, not a surveyed pad.",
-      "spawn": {
-        "lat": 45.5049,
-        "lon": -73.5524,
-        "altM": 20,
-        "headingDeg": 140,
-        "aglM": 2.0
-      }
+      "kind": "geodata",
+      "notes": "Open-data world by default, no key needed. Ville de Montréal 2020 LOD2 buildings (CC BY 4.0) where available. Spawn points are public landmark references, not surveyed pads.",
+      "frame": {
+        "world": "NED",
+        "body": "FRD",
+        "anchor": "origin"
+      },
+      "origin": {
+        "lat": 45.504234,
+        "lon": -73.552987,
+        "elevationM": 13.3
+      },
+      "defaultSpawnId": "mtl-old-port",
+      "manifestUrl": "/maps/montreal/manifest.json",
+      "spawns": [
+        {
+          "id": "mtl-old-port",
+          "name": "Old Port of Montréal",
+          "lat": 45.504234,
+          "lon": -73.552987,
+          "altM": 28.3,
+          "headingDeg": 25,
+          "aglM": 15,
+          "terrainElevationM": 13.3,
+          "source": "https://www.openstreetmap.org/way/83255355"
+        },
+        {
+          "id": "mtl-mont-royal",
+          "name": "Chalet du Mont-Royal",
+          "lat": 45.503904,
+          "lon": -73.58751,
+          "altM": 232.5,
+          "headingDeg": 110,
+          "aglM": 35,
+          "terrainElevationM": 197.5,
+          "source": "https://www.openstreetmap.org/way/46867134"
+        }
+      ]
+    },
+    {
+      "id": "mtl-olympic-stadium",
+      "name": "Montréal: Olympic Stadium (featured)",
+      "kind": "geodata",
+      "notes": "Featured location. Open-data world by default, no key needed. Stadium, inclined tower and Parc olympique use a detailed landmark model, not generic OSM boxes. Spawn points are public landmark references, not surveyed pads.",
+      "frame": {
+        "world": "NED",
+        "body": "FRD",
+        "anchor": "origin"
+      },
+      "origin": {
+        "lat": 45.557798,
+        "lon": -73.551646,
+        "elevationM": 29.6
+      },
+      "defaultSpawnId": "mtl-olympic-stadium",
+      "manifestUrl": "/maps/mtl-olympic-stadium/manifest.json",
+      "spawns": [
+        {
+          "id": "mtl-olympic-stadium",
+          "name": "Stade olympique",
+          "lat": 45.557798,
+          "lon": -73.551646,
+          "altM": 219.6,
+          "headingDeg": 0,
+          "aglM": 190,
+          "terrainElevationM": 29.6,
+          "source": "https://www.openstreetmap.org/way/108505523"
+        }
+      ]
     }
   ]
 }

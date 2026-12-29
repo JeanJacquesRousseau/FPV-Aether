@@ -21,6 +21,8 @@ export interface SimulationLoopOptions {
   physicsHz?: number;
   /** Maximum fixed steps advanced in one render frame. Defaults to 50. */
   maxStepsPerFrame?: number;
+  /** Optional post-step hook, used to clamp motion at unloaded chunk boundaries. */
+  afterStep?: (state: RigidBodyState, previous: RigidBodyState) => RigidBodyState;
 }
 
 /**
@@ -40,12 +42,14 @@ export class SimulationLoop {
   private lastAlpha = 0;
   private droppedTimeS = 0;
   private droppedTimeTotalS = 0;
+  private readonly afterStep?: (state: RigidBodyState, previous: RigidBodyState) => RigidBodyState;
 
   constructor(
     private readonly model: FlightModel,
     private readonly world: CollisionWorld,
     options: SimulationLoopOptions = {},
   ) {
+    this.afterStep = options.afterStep;
     const hz = options.physicsHz ?? PHYSICS_HZ;
     if (!Number.isFinite(hz) || hz <= 0) {
       throw new Error(`physicsHz must be a positive number, got ${String(hz)}`);
@@ -84,6 +88,11 @@ export class SimulationLoop {
       this.previous = cloneState(this.current);
       this.model.step(sampleInputs(), this.physicsDt, this.world);
       this.current = this.model.getState();
+      if (this.afterStep) {
+        this.current = this.afterStep(this.current, this.previous);
+        const override = this.model as FlightModel & { overrideState?: (state: RigidBodyState) => void };
+        override.overrideState?.(this.current);
+      }
       this.accumulator -= this.physicsDt;
       steps += 1;
     }

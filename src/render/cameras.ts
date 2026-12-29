@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { applyNedPose } from "../coords/nedRender";
 import type { RigidBodyState } from "../physics/types";
 
 export type CameraMode = "fpv" | "chase";
@@ -66,8 +67,7 @@ export class CameraRig {
   }
 
   update(state: RigidBodyState, aircraft: THREE.Object3D, frameDt: number): void {
-    aircraft.position.set(state.position.x, state.position.y, state.position.z);
-    aircraft.quaternion.set(state.orientation.x, state.orientation.y, state.orientation.z, state.orientation.w);
+    applyNedPose(aircraft, { position: state.position, orientation: state.orientation });
     aircraft.updateMatrixWorld(true);
 
     // Rigid mount: slightly forward of the body, pitched up by the configured uptilt.

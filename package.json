@@ -13,6 +13,7 @@
     "test:watch": "vitest",
     "e2e": "playwright test",
     "typecheck": "tsc --noEmit",
+    "maps:build": "node scripts/build-maps.mjs",
     "postinstall": "node scripts/copy-decoders.mjs"
   },
   "dependencies": {

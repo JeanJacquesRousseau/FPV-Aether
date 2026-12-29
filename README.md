@@ -59,7 +59,7 @@ Default pad buttons: Cross arm, Circle reset, Square camera, Triangle debug. Axi
 
 ## Maps and keys
 
-The test field needs no key. Puerto Plata, Cabarete, and Montréal are provisional 3D Tiles locations. Provide a Google Maps API key or a Cesium ion token in Settings, or set `VITE_GOOGLE_MAPS_API_KEY` / `VITE_CESIUM_ION_TOKEN` for local dev. Do not commit keys. With no key, those locations show “Map key needed” and the test field stays flyable.
+The test field and the real-world locations need no key. Puerto Plata, Cabarete, Montréal, and Olympic Stadium load Terrarium terrain and OSM buildings from the app origin. A Google Maps API key is optional and only enables photorealistic visuals after you turn that layer on. Cesium ion is not used. Do not commit keys.
 
 Prefer the Settings fields on a deployed build. Vite inlines `VITE_` variables into the browser bundle.
 
@@ -69,11 +69,12 @@ Append a validated entry to `public/data/aircraft.json`. Required fields are lis
 
 ## Add a map
 
-Append a location to `public/data/locations.json` as described in `docs/contracts/world.md`. A new world must implement `World` and answer `getGroundHeight` and `queryCollision`. The drone uses those queries for every location.
+Append a version 2 location to `public/data/locations.json` as described in `docs/contracts/world.md`. Run `npm run maps:build` for geodata sites. A new world must implement `World` and answer `getGroundDown` and `queryCollision` in local NED.
 
 ## Known limits
 
 - The quad model is a placeholder, not a measured Betaflight or blade-element model.
 - Aircraft numbers in the catalog are labeled placeholders.
-- Streamed tiles collide only after their meshes have loaded.
-- Real-world spawn coordinates are provisional public-landmark approximations.
+- Open-data chunks collide only after they have loaded; the drone is held at an unloaded boundary.
+- Ville de Montréal 2020 LOD2 archives are multi-gigabyte 3DM/GML files; OSM extrusions fill Montréal until a converted LOD2 extract is committed.
+- Google photorealistic coverage for the Dominican Republic is treated as unavailable.
