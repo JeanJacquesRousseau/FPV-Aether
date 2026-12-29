@@ -97,6 +97,21 @@ export interface OlympicLandmarkMount {
   collisionReady: boolean;
 }
 
+function ensureProgressEvent(): void {
+  if (typeof globalThis.ProgressEvent !== "undefined") return;
+  globalThis.ProgressEvent = class ProgressEvent extends Event {
+    readonly lengthComputable: boolean;
+    readonly loaded: number;
+    readonly total: number;
+    constructor(type: string, init: ProgressEventInit = {}) {
+      super(type);
+      this.lengthComputable = Boolean(init.lengthComputable);
+      this.loaded = init.loaded ?? 0;
+      this.total = init.total ?? 0;
+    }
+  } as typeof ProgressEvent;
+}
+
 function assetUrl(path: string): string {
   if (/^https?:/.test(path)) return path;
   const base = typeof location !== "undefined" ? location.href : "http://localhost/";
@@ -104,6 +119,7 @@ function assetUrl(path: string): string {
 }
 
 export async function loadOlympicLandmark(heightOffsetM: number): Promise<OlympicLandmarkMount> {
+  ensureProgressEvent();
   const loader = new GLTFLoader();
   const visual = await loader.loadAsync(assetUrl(OLYMPIC_VISUAL_URL));
   convertYUpObjectToNed(visual.scene);

@@ -2,6 +2,14 @@ import { DEFAULT_INVERT } from "./mapping";
 import { AXIS_NAMES, type AxisName, type InputSettings } from "./types";
 
 export const SETTINGS_KEY = "aether-fpv-settings-v2";
+export const SETTINGS_KEY_V1 = "aether-fpv-settings-v1";
+
+const V1_DEFAULT_INVERT: Record<AxisName, boolean> = {
+  throttle: true,
+  yaw: false,
+  pitch: true,
+  roll: false,
+};
 
 export interface KeyValueStore {
   getItem(key: string): string | null;
@@ -42,11 +50,28 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 export function loadSettings(store: KeyValueStore): InputSettings {
   const defaults = defaultSettings();
   const raw = store.getItem(SETTINGS_KEY);
-  if (!raw) return defaults;
+  if (raw) {
+    try {
+      const parsed: unknown = JSON.parse(raw);
+      if (!isRecord(parsed)) return defaults;
+      return mergeSettings(defaults, parsed);
+    } catch {
+      return defaults;
+    }
+  }
+
+  const legacy = store.getItem(SETTINGS_KEY_V1);
+  if (!legacy) return defaults;
   try {
-    const parsed: unknown = JSON.parse(raw);
+    const parsed: unknown = JSON.parse(legacy);
     if (!isRecord(parsed)) return defaults;
-    return mergeSettings(defaults, parsed);
+    const migrated = migrateV1Settings(parsed);
+    try {
+      store.setItem(SETTINGS_KEY, JSON.stringify(migrated));
+    } catch {
+      // Keep v1 until a v2 write succeeds.
+    }
+    return migrated;
   } catch {
     return defaults;
   }
@@ -54,6 +79,20 @@ export function loadSettings(store: KeyValueStore): InputSettings {
 
 export function saveSettings(store: KeyValueStore, settings: InputSettings): void {
   store.setItem(SETTINGS_KEY, JSON.stringify(settings));
+}
+
+function migrateV1Settings(parsed: Record<string, unknown>): InputSettings {
+  const migrated = mergeSettings(defaultSettings(), parsed);
+  if (isRecord(parsed.axes)) {
+    for (const name of AXIS_NAMES) {
+      const axis = parsed.axes[name];
+      if (!isRecord(axis) || typeof axis.invert !== "boolean") continue;
+      // v1 stored the applied invert. v2 user invert composes with profile hardware invert.
+      migrated.axes[name].invert = axis.invert !== V1_DEFAULT_INVERT[name];
+    }
+  }
+  if (typeof parsed.incrementalRate !== "number") migrated.incrementalRate = 0.8;
+  return migrated;
 }
 
 function mergeSettings(defaults: InputSettings, parsed: Record<string, unknown>): InputSettings {

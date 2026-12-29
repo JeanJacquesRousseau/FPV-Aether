@@ -98,7 +98,15 @@ export class EnvironmentRenderer {
     root.traverse((obj) => {
       if (!(obj instanceof THREE.Mesh)) return;
       const materials = Array.isArray(obj.material) ? obj.material : [obj.material];
-      for (const material of materials) this.patchMaterial(material);
+      const waterMesh = /water|sea/i.test(obj.name);
+      for (const material of materials) {
+        if (waterMesh) {
+          material.userData.surface = "water";
+          material.userData.environmentSkipWeather = true;
+          continue;
+        }
+        this.patchMaterial(material);
+      }
     });
   }
 
@@ -321,6 +329,7 @@ export class EnvironmentRenderer {
 
   private patchMaterial(material: THREE.Material): void {
     if (this.patched.has(material)) return;
+    if (material.userData.environmentSkipWeather === true || material.userData.surface === "water") return;
     if (!(material instanceof THREE.MeshStandardMaterial) && !(material instanceof THREE.MeshPhysicalMaterial)) return;
     this.patched.add(material);
     const previous = material.onBeforeCompile;

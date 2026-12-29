@@ -208,10 +208,52 @@ function sampleTerrain(tiles, lat, lon) {
 }
 
 function nedToLatLon(origin, north, east) {
-  // Local tangent approximation, sufficient for a few km.
-  const lat = origin.lat + north / 111320;
-  const lon = origin.lon + east / (111320 * Math.cos(degToRad(origin.lat)));
-  return { lat, lon };
+  const lat0 = degToRad(origin.lat);
+  const lon0 = degToRad(origin.lon);
+  const sinLat = Math.sin(lat0);
+  const cosLat = Math.cos(lat0);
+  const sinLon = Math.sin(lon0);
+  const cosLon = Math.cos(lon0);
+  const dx = -sinLat * cosLon * north - sinLon * east;
+  const dy = -sinLat * sinLon * north + cosLon * east;
+  const dz = cosLat * north;
+  const o = geodeticToEcef(origin.lat, origin.lon, origin.elevationM);
+  return ecefToGeodetic(o.x + dx, o.y + dy, o.z + dz);
+}
+
+function ecefToGeodetic(x, y, z) {
+  const lon = Math.atan2(y, x);
+  const p = Math.hypot(x, y);
+  let lat = Math.atan2(z, p * (1 - WGS84_E2));
+  for (let i = 0; i < 6; i++) {
+    const s = Math.sin(lat);
+    const n = WGS84_A / Math.sqrt(1 - WGS84_E2 * s * s);
+    lat = Math.atan2(z + WGS84_E2 * n * s, p);
+  }
+  return { lat: (lat * 180) / Math.PI, lon: (lon * 180) / Math.PI };
+}
+
+async function fetchOsmWater(bbox) {
+  const query = `[out:json][timeout:90];(way["natural"="water"](${bbox.south},${bbox.west},${bbox.north},${bbox.east});way["natural"="coastline"](${bbox.south},${bbox.west},${bbox.north},${bbox.east});relation["natural"="water"](${bbox.south},${bbox.west},${bbox.north},${bbox.east}););out tags geom;`;
+  const endpoints = [
+    "https://overpass.kumi.systems/api/interpreter",
+    "https://overpass.private.coffee/api/interpreter",
+  ];
+  for (const endpoint of endpoints) {
+    try {
+      const response = await fetch(endpoint, {
+        method: "POST",
+        headers: { "User-Agent": USER_AGENT, "Content-Type": "application/x-www-form-urlencoded" },
+        body: `data=${encodeURIComponent(query)}`,
+      });
+      if (!response.ok) continue;
+      const json = await response.json();
+      return json.elements ?? [];
+    } catch {
+      // Try the next mirror. Sea-level detection still works without polygons.
+    }
+  }
+  return [];
 }
 
 async function fetchOsmBuildings(bbox) {
@@ -377,6 +419,7 @@ async function buildLocation(location) {
 
   console.log(`  OSM buildings for ${location.id}`);
   const osm = await fetchOsmBuildings(bbox);
+  const water = await fetchOsmWater(bbox);
   const defaultHeight = location.id.startsWith("mtl") || location.id === "montreal" ? 10 : 6;
   const buildings = buildingsFromOsm(osm, origin, defaultHeight);
 
@@ -457,6 +500,18 @@ async function buildLocation(location) {
     heights,
   });
   writeFileSync(join(dir, "buildings.json"), JSON.stringify({ buildings }));
+  const waterPolygons = [];
+  for (const el of water) {
+    const ring = el.type === "way" ? ringFromGeometry(el.geometry) : null;
+    if (!ring || el.tags?.natural !== "water") continue;
+    waterPolygons.push({
+      ring: ring.map(([lat, lon]) => {
+        const ned = geoToNed(origin, lat, lon, origin.elevationM);
+        return [round2(ned.north), round2(ned.east)];
+      }),
+    });
+  }
+  writeFileSync(join(dir, "water.json"), JSON.stringify({ polygons: waterPolygons }));
   const manifest = {
     locationId: location.id,
     version: 1,
@@ -472,6 +527,7 @@ async function buildLocation(location) {
       cellM: CELL_M,
     },
     buildingsUrl: `/maps/${location.id}/buildings.json`,
+    waterUrl: `/maps/${location.id}/water.json`,
     chunks,
     landmarks,
     spawns: location.spawns,

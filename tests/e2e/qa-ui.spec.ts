@@ -20,6 +20,31 @@ for (const viewport of [
   });
 }
 
+for (const viewport of [
+  { width: 1024, height: 768 },
+  { width: 390, height: 844 },
+]) {
+  test(`F22: Settings stays clickable under banners at ${viewport.width}x${viewport.height}`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await page.goto("/");
+    await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
+    await expect(page.getByTestId("input-hint")).toBeVisible();
+    await page.getByTestId("settings-toggle").click();
+    await expect(page.locator("#settings-panel")).toBeVisible();
+    await expect(page.getByTestId("input-hint")).toBeHidden();
+    await page.locator("#settings-panel").evaluate((panel) => {
+      panel.scrollTop = panel.scrollHeight;
+    });
+    await page.locator("#restore-defaults").click();
+    await page.locator('input[data-axis="throttle"][data-field="deadzone"]').click();
+    await page.locator('input[data-axis="throttle"][data-field="expo"]').click();
+    await page.locator("#btn-debug").click();
+    await page.locator("#cal-center").click();
+    await page.locator("#cal-range").click();
+    await page.locator("#cal-save").click();
+  });
+}
+
 test("F8: prompts to connect a controller when none is present", async ({ page }) => {
   await page.goto("/");
   await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");

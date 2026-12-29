@@ -1350,5 +1350,6 @@
     }
   ],
   "googleHeightOffsetM": 0,
-  "osmBuildingCount": 12437
+  "osmBuildingCount": 12437,
+  "waterUrl": "/maps/montreal/water.json"
 }

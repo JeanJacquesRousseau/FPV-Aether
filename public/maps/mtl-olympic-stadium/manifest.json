@@ -847,5 +847,6 @@
     }
   ],
   "googleHeightOffsetM": 0,
-  "osmBuildingCount": 12867
+  "osmBuildingCount": 12867,
+  "waterUrl": "/maps/mtl-olympic-stadium/water.json"
 }

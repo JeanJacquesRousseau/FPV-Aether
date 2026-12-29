@@ -5,6 +5,16 @@ import type { CollisionHit, Vec3 } from "../physics/types";
 const raycaster = new THREE.Raycaster();
 raycaster.firstHitOnly = true;
 
+function prepareCollisionMaterials(root: THREE.Object3D): void {
+  root.traverse((obj) => {
+    if (!(obj instanceof THREE.Mesh)) return;
+    const materials = Array.isArray(obj.material) ? obj.material : [obj.material];
+    for (const material of materials) {
+      material.side = THREE.DoubleSide;
+    }
+  });
+}
+
 /** Raycast a Three.js Y-up root using NED origin/direction, returning a NED hit. */
 export function raycastNed(
   root: THREE.Object3D,
@@ -12,6 +22,8 @@ export function raycastNed(
   direction: Vec3,
   maxDistance: number,
 ): CollisionHit | null {
+  root.updateMatrixWorld(true);
+  prepareCollisionMaterials(root);
   const renderOrigin = nedToRender(origin);
   const renderDir = nedToRender(direction);
   if (renderDir.lengthSq() < 1e-12) return null;
@@ -29,6 +41,38 @@ export function raycastNed(
     point,
     normal,
     distance: hit.distance,
+  };
+}
+
+/**
+ * Raycast collision geometry whose vertices are already in NED and whose
+ * world matrix is identity. Physics uses this path and does not read the render graph.
+ */
+export function raycastNedLocal(
+  root: THREE.Object3D,
+  origin: Vec3,
+  direction: Vec3,
+  maxDistance: number,
+): CollisionHit | null {
+  root.updateMatrixWorld(true);
+  prepareCollisionMaterials(root);
+  const dir = new THREE.Vector3(direction.x, direction.y, direction.z);
+  if (dir.lengthSq() < 1e-12) return null;
+  dir.normalize();
+  raycaster.near = 0;
+  raycaster.far = maxDistance;
+  raycaster.set(new THREE.Vector3(origin.x, origin.y, origin.z), dir);
+  const hits = raycaster.intersectObject(root, true);
+  const hit = hits[0];
+  if (!hit || !hit.face) return null;
+  const normal = hit.face.normal.clone().normalize();
+  const name = `${hit.object.name} ${hit.object.parent?.name ?? ""}`;
+  const surface = name.includes("landmark") ? "landmark" : name.includes("building") ? "building" : "terrain";
+  return {
+    point: { x: hit.point.x, y: hit.point.y, z: hit.point.z },
+    normal: { x: normal.x, y: normal.y, z: normal.z },
+    distance: hit.distance,
+    surface,
   };
 }
 

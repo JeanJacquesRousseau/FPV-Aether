@@ -1,0 +1,63 @@
+import { describe, expect, it } from "vitest";
+import { defaultBindingsForPad, fingerprintDs4BtProfile } from "../../src/input/bindings";
+import { defaultSettings } from "../../src/input/settings";
+import { InputManager } from "../../src/input/inputManager";
+import { padNeedsBind, resolveInputConfig } from "../../src/input/resolve";
+import type { RawGamepadSnapshot } from "../../src/input/types";
+
+const IDS = [
+  "Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 09cc)",
+  "054c-09cc-Wireless Controller",
+];
+
+function pad(id: string, axes: number[], partial: Partial<RawGamepadSnapshot> = {}): RawGamepadSnapshot {
+  return {
+    connected: true,
+    id,
+    mapping: "",
+    axes,
+    buttons: [false, false, false, false],
+    timestamp: 1,
+    index: 0,
+    ...partial,
+  };
+}
+
+describe("F25 DS4 Bluetooth fingerprint", () => {
+  for (const id of IDS) {
+    it(`selects RX-then-L2 for ${id}`, () => {
+      const rest = pad(id, [0, 0, 0, -1, 0, -1]);
+      expect(fingerprintDs4BtProfile(rest)?.axes.roll).toBe(2);
+      expect(defaultBindingsForPad(rest).axes.pitch).toBe(4);
+      expect(padNeedsBind(rest, null)).toBe(false);
+    });
+
+    it(`selects L2-then-RX for ${id}`, () => {
+      const rest = pad(id, [0, 0, -1, 0, 0, -1]);
+      expect(fingerprintDs4BtProfile(rest)?.axes.roll).toBe(3);
+      expect(defaultBindingsForPad(rest).axes.roll).toBe(3);
+      expect(padNeedsBind(rest, null)).toBe(false);
+
+      const live = pad(id, [0, 0, -1, 0, 0, -1], { buttons: [true, false, false, false] });
+      const input = new InputManager(defaultSettings(), { addEventListener() {}, removeEventListener() {} } as unknown as Window, {
+        store: null,
+        readPad: () => live,
+      });
+      const command = input.sample(0.001);
+      expect(command.roll).toBe(0);
+      expect(input.needsBind()).toBe(false);
+      expect(input.isArmed()).toBe(true);
+    });
+  }
+
+  it("requires Bind axes when the rest fingerprint is ambiguous or a stick is off-center", () => {
+    const ambiguous = pad("054c-09cc-ambiguous", [0, 0, 0, 0, 0, 0]);
+    expect(fingerprintDs4BtProfile(ambiguous)).toBeNull();
+    expect(padNeedsBind(ambiguous, null)).toBe(true);
+
+    const skewed = pad("054c-09cc-skewed", [0.8, 0, -1, 0, 0, -1]);
+    expect(padNeedsBind(skewed, null)).toBe(true);
+    const resolved = resolveInputConfig(defaultSettings(), skewed, null);
+    expect(resolved.needsBind).toBe(true);
+  });
+});
