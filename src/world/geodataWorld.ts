@@ -8,7 +8,7 @@ import { resolveSpawn } from "../data/locationsCatalog";
 import { openDataAttributions } from "./attributions";
 import { buildBvh, installBvh } from "./bvh";
 import { raycastNedLocal } from "./nedCollision";
-import { buildBuildingsMesh, buildTerrainChunk, buildTerrainSurfaces, type BuildingFootprint } from "./meshBuild";
+import { buildBuildingsMesh, buildTerrainSurfaces, type BuildingFootprint } from "./meshBuild";
 import { isWaterSurface, WaterPolygonIndex, type WaterPolygon } from "./waterMask";
 import {
   isOlympicLandmarkChunk,
@@ -106,6 +106,7 @@ export class GeodataWorld implements World {
     this.nedRoot.name = `geodata-${this.location.id}`;
     this.visualRoot.name = "geodata-visual";
     this.collisionRoot.name = "geodata-collision";
+    this.collisionRoot.visible = false;
     this.collisionNed.name = "geodata-collision-ned";
     this.nedRoot.add(this.visualRoot, this.collisionRoot);
     this.nedRoot.updateMatrixWorld(true);
@@ -325,17 +326,19 @@ export class GeodataWorld implements World {
       surfaces.land.name = `terrain-${id}`;
       surfaces.land.userData.surface = "terrain";
       this.visualRoot.add(surfaces.land);
+      const collisionTerrain = surfaces.land.clone();
+      collisionTerrain.geometry = surfaces.land.geometry.clone();
+      collisionTerrain.name = `collision-terrain-${id}`;
+      collisionTerrain.userData.surface = "terrain";
+      this.collisionRoot.add(collisionTerrain);
+      this.addNedCollider(collisionTerrain);
     }
-    const collisionTerrain = buildTerrainChunk(this.grid, minN, minE, size);
-    collisionTerrain.name = `collision-terrain-${id}`;
-    collisionTerrain.userData.surface = "terrain";
-    this.collisionRoot.add(collisionTerrain);
-    this.addNedCollider(collisionTerrain);
     if (surfaces.water) {
       surfaces.water.name = `water-${id}`;
       surfaces.water.userData.surface = "water";
       this.visualRoot.add(surfaces.water);
       const collisionWater = surfaces.water.clone();
+      collisionWater.geometry = surfaces.water.geometry.clone();
       collisionWater.name = `collision-water-${id}`;
       collisionWater.userData.surface = "water";
       this.collisionRoot.add(collisionWater);
