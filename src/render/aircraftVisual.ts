@@ -130,13 +130,18 @@ function buildLod(aircraft: AircraftDefinition, level: 0 | 1 | 2): THREE.Group {
       opacity: 0.9,
       roughness: 0.35,
     });
+    const bladeRadius = prop.diameterM * 0.46;
     for (let i = 0; i < prop.blades; i++) {
       const blade = new THREE.Mesh(
-        new THREE.BoxGeometry(prop.diameterM * 0.92, 0.0025, prop.diameterM * 0.12),
+        new THREE.BoxGeometry(bladeRadius, 0.0025, prop.diameterM * 0.12),
         bladeMat,
       );
-      blade.rotation.y = (i * Math.PI * 2) / prop.blades;
-      blades.add(blade);
+      // BoxGeometry is centered; shift it so the blade starts at the hub and ends at the tip.
+      blade.position.x = bladeRadius / 2;
+      const bladeRoot = new THREE.Group();
+      bladeRoot.rotation.y = (i * Math.PI * 2) / prop.blades;
+      bladeRoot.add(blade);
+      blades.add(bladeRoot);
     }
     pivot.add(blades);
 
