@@ -237,6 +237,17 @@ export class GeodataWorld implements World {
     return sample.loaded && sample.water ? 0 : null;
   }
 
+  /**
+   * Water surface altitude in the same frame as -position.z.
+   * Null when this north/east is not water, so a horizontal mask alone cannot crash the craft.
+   */
+  waterLevelAt(north: number, east: number): number | null {
+    const surface = this.getWaterSurfaceElevationM(north, east);
+    if (surface === null) return null;
+    const originElev = this.grid?.originElev ?? this.location.origin.elevationM;
+    return surface - originElev;
+  }
+
   /** Changes whenever the world or its collision chunks change. */
   getEnvironmentRevision(): number {
     return this.environmentRevision;

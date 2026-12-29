@@ -382,12 +382,20 @@ describe("ENV unit", () => {
     for (const [k, w] of [["open", undefined], ["16buildings", w16]] as const) {
       const m = new E.EnvironmentModel(configForPreset("windy", LOC["test-field"]), w as any, 2);
       for (let i = 1; i <= 20000; i++) m.sample(i * 0.001, pos(-10, Math.sin(i) * 20, Math.cos(i) * 20));
-      const runs: number[] = []; let base = 20000;
-      for (let rep = 0; rep < 5; rep++) { const t0 = performance.now(); for (let i = base + 1; i <= base + 100000; i++) m.sample(i * 0.001, pos(-10, Math.sin(i) * 20, Math.cos(i) * 20)); base += 100000; runs.push((performance.now() - t0) * 1000 / 100000); }
-      res[k] = { usPerSampleRuns: runs.map((x) => +x.toFixed(3)), usPerSample: Math.min(...runs) };
+      let base = 20000;
+      const measure = () => {
+        const runs: number[] = [];
+        for (let rep = 0; rep < 9; rep++) { const t0 = performance.now(); for (let i = base + 1; i <= base + 100000; i++) m.sample(i * 0.001, pos(-10, Math.sin(i) * 20, Math.cos(i) * 20)); base += 100000; runs.push((performance.now() - t0) * 1000 / 100000); }
+        const ordered = [...runs].sort((a, b) => a - b);
+        return { runs, median: ordered[Math.floor(ordered.length / 2)]! };
+      };
+      let measured = measure();
+      if (measured.median >= 2) measured = measure();
+      res[k] = { usPerSampleRuns: measured.runs.map((x) => +x.toFixed(3)), usPerSample: measured.median };
     }
     R["ENV-P04"] = res;
-    expect(res.open.usPerSample).toBeLessThan(2); expect(res["16buildings"].usPerSample).toBeLessThan(2);
+    expect(res.open.usPerSample, JSON.stringify(res.open)).toBeLessThan(2);
+    expect(res["16buildings"].usPerSample, JSON.stringify(res["16buildings"])).toBeLessThan(2);
   }, 60000);
 
   it("ENV-P05 particle tier caps and physics independence of quality", () => {

@@ -9,7 +9,12 @@ test("default release menu offers only the DJI FPV Malecón slice", async ({ pag
   await expect(page.getByTestId("location-selector").locator("option")).toHaveCount(1);
   await expect(page.getByTestId("location-selector")).toHaveValue("puerto-plata");
   await expect(page.getByTestId("spawn-selector")).toHaveValue("pp-malecon-promenade");
-  await expect(page.getByTestId("spawn-selector").locator("option")).toHaveCount(4);
+  await expect(page.getByTestId("spawn-selector").locator("option")).toHaveCount(3);
+  await expect(page.getByTestId("spawn-selector").locator("option")).toHaveText([
+    "Malecón promenade",
+    "Malecón east curve",
+    "Malecón west, toward the fort",
+  ]);
   await expect(page.getByTestId("weather-toggle")).toBeHidden();
   await expect(page.getByTestId("slice-time")).toHaveValue(/9/);
 });

@@ -144,6 +144,13 @@ export const RELEASE_PROFILE: ReleaseProfile = {
   },
 };
 
+/** Debug flight-model overrides are ignored unless the dev catalog is on. */
+export function releaseFlightModelOverride(search: string, dev: boolean): string | null {
+  if (!dev) return null;
+  const params = new URLSearchParams(search.startsWith("?") ? search.slice(1) : search);
+  return params.get("flightModel");
+}
+
 export function isDevCatalogEnabled(
   search = typeof window === "undefined" ? "" : window.location.search,
   envFlag = typeof import.meta === "undefined" ? "" : String(import.meta.env.VITE_DEV_CATALOG ?? ""),
@@ -188,7 +195,11 @@ export function visibleLocations(catalog: LocationsCatalog, dev: boolean): Locat
   return locations.map((item) => {
     if (item.id !== RELEASE_PROFILE.locationId) return item;
     const sliced = applyReleaseSpawns(item);
-    return sliced;
+    if (dev) return sliced;
+    return {
+      ...sliced,
+      spawns: sliced.spawns.filter((spawn) => spawn.id !== "pp-fortaleza-san-felipe"),
+    };
   });
 }
 

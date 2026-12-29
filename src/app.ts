@@ -16,7 +16,7 @@ import type { InputSettings } from "./input/types";
 import { createFlightModel } from "./physics/registry";
 import type { FlightModel } from "./physics/types";
 import { CameraRig, cameraConfigFromMount, cameraMountOf, clampCameraTilt } from "./render/cameras";
-import { disposeObject, loadAircraftVisual, updateAircraftVisual } from "./render/aircraftVisual";
+import { disposeAircraftVisual, loadAircraftVisual, updateAircraftVisual } from "./render/aircraftVisual";
 import { createRenderer, resizeRenderer } from "./render/renderer";
 import { EnvironmentModel } from "./environment/environment";
 import { createEnvironmentSample } from "./environment/types";
@@ -51,6 +51,7 @@ import { applyFlightBounds } from "./release/bounds";
 import {
   RELEASE_PROFILE,
   isDevCatalogEnabled,
+  releaseFlightModelOverride,
   releaseWeatherPresetId,
   sliceEnvironmentConfig,
   visibleAircraft,
@@ -103,7 +104,7 @@ export async function startApp(): Promise<void> {
   let aircraft = findAircraft(aircraftCatalog, settings.selectedAircraftId);
   let location = findLocation({ ...locationsCatalog, locations: sliceLocations }, settings.selectedLocationId);
   let spawnId = location.defaultSpawnId;
-  const flightModelOverride = new URLSearchParams(window.location.search).get("flightModel");
+  const flightModelOverride = releaseFlightModelOverride(window.location.search, devCatalog);
   let model: FlightModel = createFlightModel(aircraft, flightModelOverride);
   let world: World | null = null;
   let loop: SimulationLoop | null = null;
@@ -387,7 +388,13 @@ export async function startApp(): Promise<void> {
       visual.root.visible = rig.mode === "chase";
       updateAircraftVisual(
         visual,
-        { armed: state.armed, throttle: state.throttle, dt: frameDt },
+        {
+          armed: state.armed,
+          throttle: state.throttle,
+          dt: frameDt,
+          motorOmega: model.getTelemetry?.().motorOmega,
+          cameraTiltDeg: cameraConfig(aircraft, settings).uptiltDeg,
+        },
         aircraft,
       );
       visual.root.traverse((obj) => {
@@ -501,7 +508,7 @@ export async function startApp(): Promise<void> {
     aircraft = findAircraft(aircraftCatalog, id);
     showAircraftNote(aircraft);
     scene.remove(visual.root);
-    disposeObject(visual.root);
+    disposeAircraftVisual(visual);
     visual = await loadAircraftVisual(aircraft);
     scene.add(visual.root);
     settings.cameraFovHorizontalDeg = null;
