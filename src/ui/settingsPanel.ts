@@ -33,11 +33,25 @@ export class SettingsPanel {
   }
 
   toggle(): void {
+    const opening = this.panel.classList.contains("hidden");
     this.panel.classList.toggle("hidden");
+    if (opening) this.pinToViewport();
   }
 
   show(): void {
     this.panel.classList.remove("hidden");
+    this.pinToViewport();
+  }
+
+  private pinToViewport(): void {
+    window.scrollTo(0, 0);
+    document.documentElement.scrollTop = 0;
+    document.body.scrollTop = 0;
+    const menu = document.getElementById("menu");
+    if (menu) menu.scrollTop = 0;
+    this.panel.style.top = "0px";
+    this.panel.style.height = `${window.innerHeight}px`;
+    this.panel.style.maxHeight = `${window.innerHeight}px`;
   }
 
   hide(): void {

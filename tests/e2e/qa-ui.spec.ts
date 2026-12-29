@@ -172,6 +172,54 @@ test("F29: map banner stays hidden while Settings or the menu is open", async ({
   await expect(page.getByTestId("map-banner")).toBeHidden();
 });
 
+for (const viewport of [
+  { width: 844, height: 390 },
+  { width: 320, height: 568 },
+  { width: 568, height: 320 },
+  { width: 320, height: 240 },
+  { width: 240, height: 160 },
+]) {
+  test(`F39: Settings Close stays in view at ${viewport.width}x${viewport.height}`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await page.goto("/");
+    await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
+    await page.locator("#menu").evaluate((menu) => {
+      menu.scrollTop = menu.scrollHeight;
+    });
+    await page.evaluate(() => {
+      document.documentElement.scrollTop = 97;
+      document.body.scrollTop = 97;
+    });
+    await page.getByTestId("settings-toggle").click();
+    const close = page.locator("#settings-close");
+    await expect(close).toBeVisible();
+    const box = await close.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.y).toBeGreaterThanOrEqual(0);
+    expect(box!.y + box!.height).toBeLessThanOrEqual(viewport.height);
+  });
+}
+
+for (const viewport of [
+  { width: 844, height: 390 },
+  { width: 320, height: 568 },
+  { width: 568, height: 320 },
+  { width: 320, height: 240 },
+  { width: 240, height: 160 },
+]) {
+  test(`F3-30: menu controller status stays visible at ${viewport.width}x${viewport.height}`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await page.goto("/");
+    await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
+    const status = page.getByTestId("menu-input-status");
+    await expect(status).toBeVisible();
+    const box = await status.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.y).toBeGreaterThanOrEqual(0);
+    expect(box!.y + box!.height).toBeLessThanOrEqual(viewport.height);
+  });
+}
+
 test("F9: starts when localStorage throws SecurityError", async ({ page }) => {
   await page.addInitScript(() => {
     const blocked = () => {

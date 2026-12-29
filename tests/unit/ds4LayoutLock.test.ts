@@ -31,7 +31,7 @@ describe("F3-12 DS4 layout lock", () => {
     });
 
     input.sample(0.001);
-    current = pad([0, 0, 0, 0, 0, -1]);
+    current = pad([0, 0, 0, 0.5, 0, -1]);
     input.sample(0.001);
     current = pad([0, 0, 0, -1, 0, -1]);
     input.sample(0.001);
