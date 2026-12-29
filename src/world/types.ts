@@ -31,10 +31,10 @@ export interface WorldLoadResult {
 
 export interface World extends CollisionWorld, StreamingSafety {
   readonly id: string;
-  readonly kind: "procedural" | "geodata";
+  readonly kind: "procedural" | "geodata" | "tiles3d";
   getGroundDown(north: number, east: number): number | null;
   /** Geographic east, up, and north expressed in this world's render frame. */
-  readonly renderBasis?: RenderBasis;
+  readonly renderBasis: RenderBasis;
   load(context: WorldLoadContext): Promise<WorldLoadResult>;
   unload(): void;
   getSpawnPoints(): SpawnPoint[];

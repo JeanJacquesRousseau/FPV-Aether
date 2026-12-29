@@ -10,7 +10,7 @@ Aether FPV may be used commercially. Non-commercial, evaluation-only, and unknow
 | Ville de Montréal Bâtiments 3D 2020 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Bâtiments 3D 2020, Ville de Montréal, CC BY 4.0. Converted and simplified for Aether FPV. |
 | Ville de Montréal MNS 2015 | CC BY 4.0 | Modèle numérique de surface, Ville de Montréal, CC BY 4.0. Used for height checks and reference geometry. |
 | Olympic Stadium model | Project-owned | Procedural geometry placed on OSM footprints and verified against Ville de Montréal MNS 2015. |
-| Google Photorealistic 3D Tiles | Google Maps Platform Terms | Shown only when the optional layer is visible: Google Maps logo and tile copyright strings. |
+| Google Photorealistic 3D Tiles | Google Maps Platform Terms | Shown only when the optional layer is visible: official Google Maps logo from the Map Tiles API attribution assets (`GoogleMaps_Logo_WithLightOutline_2x.png`, downloaded from https://developers.google.com/static/maps/documentation/images/Google_Maps_Attribution_Assets.zip) and tile copyright strings. |
 | Three.js, three-mesh-bvh | MIT | Keep upstream notices. |
 | 3d-tiles-renderer | Apache-2.0 | Keep upstream notices. |
 

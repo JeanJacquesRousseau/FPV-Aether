@@ -339,7 +339,7 @@ fieldset {
   height: 18px;
   width: auto;
   vertical-align: middle;
-  margin-right: 6px;
+  margin: 10px 10px 5px 10px;
 }
 
 body:not(.flying) .attribution {

@@ -174,6 +174,29 @@ describe("Google session guard", () => {
     expect(stored).not.toContain("k");
   });
 
+  it("records a child-tile 401, 403, or 429 and stops later Google fetches", async () => {
+    const { guard, calls } = makeGuard({
+      fetchImpl: async (input) => {
+        const url = String(input);
+        if (url.includes("root.json")) {
+          return new Response(JSON.stringify({ uri: "https://tile.googleapis.com/tile?session=abc" }), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          });
+        }
+        return new Response("nope", { status: 403 });
+      },
+    });
+    await guard.acquireSession({ apiKey: "k", location: montreal, userInitiated: true });
+    const failed = await guard.guardedFetch("https://tile.googleapis.com/v1/3dtiles/tile.glb?session=abc");
+    expect(failed.status).toBe(403);
+    expect(guard.consumeTileFailure()).toBe(403);
+    expect(guard.consumeTileFailure()).toBeNull();
+    const blocked = await guard.guardedFetch("https://tile.googleapis.com/v1/3dtiles/tile.glb?session=abc");
+    expect(blocked.status).toBe(403);
+    expect(calls.filter((url) => url.includes("tile.glb"))).toHaveLength(1);
+  });
+
   it("blocks unguarded root, 2D, and Street View requests", async () => {
     const { guard } = makeGuard({});
     const root = await guard.guardedFetch("https://tile.googleapis.com/v1/3dtiles/root.json?key=k");
