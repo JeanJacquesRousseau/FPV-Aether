@@ -2,27 +2,33 @@
 
 Owners of the drone catalog, 3D airframes, and the selection screen should code against this contract. The sim loads whatever catalog satisfies it. Do not reach into `PlaceholderQuadModel` or the primitive mesh from catalog code.
 
+Numerical source of truth: `data/drone-catalog.json` (physics-schema shape, 23 aircraft). The app catalog `public/data/aircraft.json` is generated from that file by `scripts/build-aircraft-catalog.mjs`. The runtime type is the version 2 definition below: existing fields stay, and the new catalog fields are added rather than converted through a runtime adapter.
+
 ## Catalog file
 
 Default URL: `/data/aircraft.json`
 
 ```ts
 interface AircraftCatalog {
-  version: number;
+  version: number; // 2
   aircraft: AircraftDefinition[];
+  mainLineup?: string[];
+  archivedAlternates?: string[];
 }
 ```
 
-`parseAircraftCatalog(data)` validates the file and rejects duplicate ids. `loadAircraftCatalog(url?)` fetches and validates it.
+`parseAircraftCatalog(data)` validates the file and rejects duplicate ids. `loadAircraftCatalog(url?)` fetches and validates it. Zod objects are loose: unknown keys are kept.
+
+## Coordinates
+
+- Physics: world NED, body FRD, quaternion `[w, x, y, z]` body→world.
+- Asset / Three.js: meters, `+Y` up, `-Z` forward, `+X` right, origin at the center of mass, scale `[1, 1, 1]`.
+- Convert a body-FRD vector to render coordinates as `[body y, -body z, -body x]` at the rendering boundary.
 
 ## `AircraftDefinition`
 
 ```ts
-interface RateAxis {
-  rcRate: number;    // > 0
-  superRate: number; // 0 .. 0.99
-  expo: number;      // 0 .. 1
-}
+type Vec3 = [number, number, number];
 
 interface AircraftDefinition {
   id: string;
@@ -40,31 +46,110 @@ interface AircraftDefinition {
   dragLinear: number;
   dragQuadratic: number;
   rates: {
-    roll: RateAxis;
-    pitch: RateAxis;
-    yaw: RateAxis;
+    type: "betaflight" | "actual";
+    rcRate: [number, number, number];
+    superRate: [number, number, number];
+    expo: [number, number, number];
   };
   camera: {
-    uptiltDeg: number;         // 0 .. 60
-    fovHorizontalDeg: number;  // 40 .. 180
+    node: string;
+    positionM: Vec3;
+    uptiltDeg: number;          // -90 .. 90, and within minTiltDeg..maxTiltDeg
+    minTiltDeg: number;
+    maxTiltDeg: number;
+    mountType: "fixed" | "gimbal-1axis" | "gimbal-3axis";
+    stabilized: boolean;
+    fovHorizontalDeg: number;   // 5 .. 180
+    publishedFovDeg: number;
+    lenses: Array<{
+      name: string;
+      publishedFovDeg: number;
+      fovHorizontalDeg: number; // 5 .. 180
+    }>;
   };
   specSource?: string;
-  dimensionsMm?: {
-    foldedLwh: [number, number, number];
-    unfoldedWithPropellersLwh: [number, number, number];
-  };
-  maxSpeedMs?: {
-    ascent: number;
-    descent: number;
-    horizontal: number;
-  };
   flightModelId: string;
-  /** Optional glTF or GLB path/URL. Missing or unloadable assets use a primitive mesh. */
-  modelAsset?: string;
+  modelAsset?: string;          // legacy LOD0 path; still requires an approved license
+  active: boolean;
+  mainLineup: boolean;
+  class: "freestyle5" | "race5" | "cinewhoop" | "tinywhoop" | "longrange7" | "dji_fpv" | "dji_camera";
+  djiEquivalent: string | null;
+  physics: AircraftParams;      // full FPV Physics parameter object
+  sources: string[];
+  visual: {
+    fallback: "procedural";
+    proceduralShape: string;
+    primaryColor: string;
+    ducts: boolean;
+    transform: {
+      units: "m";
+      upAxis: "+Y";
+      forwardAxis: "-Z";
+      rightAxis: "+X";
+      origin: "center_of_mass";
+      scale: [1, 1, 1];
+      groundOffsetM: number;
+    };
+    envelopeM: { length: number; width: number; height: number };
+    lods: Array<{
+      level: 0 | 1 | 2;
+      distanceM: number;
+      assetPath: string | null;
+      maxTriangles: number;
+      castShadow: boolean;
+    }>;
+    license: null | {
+      sourceUrl: string;
+      author: string;
+      license: string;
+      licenseUrl: string;
+      attribution: string;
+      approved: boolean;
+    };
+    propellers: Array<{
+      motorIndex: 0 | 1 | 2 | 3;
+      node: string;
+      positionM: Vec3;
+      diameterM: number;
+      blades: number;
+      spinAxis: Vec3;
+      direction: "clockwise" | "counterclockwise";
+      rotationSign: -1 | 1;
+    }>;
+    leds: Array<{
+      name: string;
+      node: string;
+      positionM: Vec3;
+      color: string;
+      role: "status" | "orientation";
+    }>;
+  };
 }
 ```
 
-Source of truth: `src/data/aircraftCatalog.ts` (`aircraftSchema`, `AircraftDefinition`, `parseAircraftCatalog`, `loadAircraftCatalog`).
+`AircraftParams` follows `data/aircraft-params.schema.ts`. Catalog `rates` must match `physics.control.rates`.
+
+Actual-rate catalog numbers are Betaflight CLI values: center sensitivity = `rcRate * 10` deg/s, max rate = `superRate * 10` deg/s, expo = `expo / 100`. Classic Betaflight rates remain supported.
+
+### License rules
+
+The validator rejects any external asset (`visual.lods[].assetPath` or legacy `modelAsset`) unless `visual.license` is present, `approved` is true, and the license is commercial-safe: CC0, public domain, CC BY, or project-owned. CC BY-NC, CC BY-ND, CC BY-SA, editorial-only, and other noncommercial or unclear licenses are rejected.
+
+All current aircraft are procedural (`assetPath: null`, `license: null`). No DJI meshes ship in this catalog.
+
+### Aliases
+
+Saved settings and old seed ids still resolve:
+
+| Previous id | Catalog id |
+| --- | --- |
+| `dji-mini-fpv` | `dji-mini-3` |
+| `freestyle-5in` | `generic-5-freestyle` |
+| `cinewhoop-3in` | `generic-3-cinewhoop` |
+| `tinywhoop-65mm` | `generic-tiny-whoop` |
+| `longrange-7in` | `generic-7-long-range` |
+
+The selector lists `active: true` aircraft only. Archived Mini 4 Pro stays in the file for restore/compare.
 
 ## Flight model
 
@@ -80,31 +165,23 @@ interface FlightModel {
 }
 ```
 
-Register a replacement with `registerFlightModel(id, factory)`. The current placeholder id is `placeholder-quad`.
+Register a replacement with `registerFlightModel(id, factory)`. The default placeholder id is `placeholder-quad`. `aether-physics-v1` is a reserved slot for the detailed physics model and is not implemented yet. Catalog entries keep `placeholder-quad` until that model lands.
 
-`FlightInputs` includes `environment` (see `docs/contracts/environment.md`). `step` must stay a pure function of state, inputs, `dt`, aircraft params, and the collision queries for that step. No wall clock and no `Math.random`.
+`FlightInputs` includes `environment` (see `docs/contracts/environment.md`). `step` must stay a pure function of state, inputs, `dt`, aircraft params, and the collision queries for that step. No wall clock and no `Math.random`. The default physics step remains 1 ms.
 
 ## 3D asset
 
 `loadAircraftVisual(aircraft)` in `src/render/aircraftVisual.ts`:
 
-1. If `modelAsset` is set, load it with Three.js `GLTFLoader`.
-2. If the path is absent or the load fails, build a primitive quad from `frameSizeMm`, `propSizeIn`, and `category`.
-
-Expected glTF frame when an asset is supplied:
-
-- units: meters
-- +Y up
-- nose along -Z
-- origin at the center of mass
+1. If LOD0 `assetPath` or legacy `modelAsset` is set and `visual.license.approved` is true, load it with Three.js `GLTFLoader`.
+2. Otherwise build a procedural airframe from `visual` geometry, with propellers at `visual.propellers[]` and LEDs at `visual.leds[]`.
 
 The selection screen may replace the current `<select id="aircraft-selector">`, but it must keep `data-testid="aircraft-selector"` until the e2e smoke test is updated, and it must call the same catalog loader.
 
 ## Adding an aircraft
 
-1. Append an object to `public/data/aircraft.json` with every required field.
-2. Set `flightModelId` to a registered model.
-3. Optionally set `modelAsset` to a `.glb` or `.gltf` under `public/`.
-4. Mark unmeasured numbers with `"placeholder": true` and say so in `notes`.
-5. When an entry uses published manufacturer figures, cite the source in `specSource` and `notes`. DJI Mini 3 mass, dimensions, max speeds, and camera FOV come from https://www.dji.com/mini-3/specs. Remaining Mini 3 flight-model numbers stay placeholders.
-6. Run `npm test`.
+1. Add the physics-schema entry to `data/drone-catalog.json`.
+2. Run `node scripts/build-aircraft-catalog.mjs`.
+3. Set `flightModelId` to a registered model.
+4. Leave `visual.lods[].assetPath` null unless an approved license record is present.
+5. Run `npm test`.

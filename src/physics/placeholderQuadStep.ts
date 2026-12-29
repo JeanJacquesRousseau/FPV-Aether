@@ -14,7 +14,7 @@ import {
   sub,
   type Vec3,
 } from "./math";
-import { betaflightRateRad } from "./rates";
+import { axisRateRad } from "./rates";
 import type { CollisionWorld, FlightInputs, RigidBodyState, SpawnPose } from "./types";
 
 /**
@@ -42,19 +42,35 @@ export interface PlaceholderParams {
 }
 
 export function paramsFromAircraft(aircraft: AircraftDefinition): PlaceholderParams {
-  const arm = aircraft.armLengthM;
-  const mass = aircraft.massKg;
+  const physics = aircraft.physics;
+  const mass = physics?.mass.auwKg ?? aircraft.massKg;
+  const arm = physics ? physics.geometry.wheelbaseM / 2 : aircraft.armLengthM;
+  const maxThrustN = physics
+    ? 4 * physics.propulsion.kT * physics.propulsion.maxOmegaRadS ** 2
+    : aircraft.maxThrustN;
+  // Placeholder drag stays isotropic. Use the body-X coefficients until the detailed model lands.
+  const dragLinear = physics?.aero.linRotorDrag.x ?? aircraft.dragLinear;
+  const dragQuadratic = physics?.aero.quadDrag.x ?? aircraft.dragQuadratic;
+  const inertia = physics
+    ? {
+        // Render/placeholder body is +Y up. FRD ixx→X, izz→Y, iyy→Z.
+        x: physics.inertia.ixx,
+        y: physics.inertia.izz,
+        z: physics.inertia.iyy,
+      }
+    : {
+        x: mass * arm * arm * 0.35,
+        y: mass * arm * arm * 0.55,
+        z: mass * arm * arm * 0.35,
+      };
+  const spanM = physics?.geometry.wheelbaseM ?? aircraft.frameSizeMm / 1000;
   return {
     massKg: mass,
-    maxThrustN: aircraft.maxThrustN,
-    dragLinear: aircraft.dragLinear,
-    dragQuadratic: aircraft.dragQuadratic,
-    inertia: {
-      x: mass * arm * arm * 0.35,
-      y: mass * arm * arm * 0.55,
-      z: mass * arm * arm * 0.35,
-    },
-    collisionRadius: Math.max(0.04, aircraft.frameSizeMm / 2000),
+    maxThrustN,
+    dragLinear,
+    dragQuadratic,
+    inertia,
+    collisionRadius: Math.max(0.04, spanM / 2),
     rateTau: 0.035,
     rates: aircraft.rates,
   };
@@ -82,11 +98,11 @@ function targetBodyRates(inputs: FlightInputs, params: PlaceholderParams): Vec3 
     return { x: 0, y: 0, z: 0 };
   }
   // Positive pitch stick (nose up) is negative rotation about +X.
-  const pitchRate = -betaflightRateRad(inputs.pitch, params.rates.pitch);
+  const pitchRate = -axisRateRad(inputs.pitch, params.rates, 1);
   // Positive yaw stick (yaw right) is negative rotation about +Y in this frame.
-  const yawRate = -betaflightRateRad(inputs.yaw, params.rates.yaw);
+  const yawRate = -axisRateRad(inputs.yaw, params.rates, 2);
   // Positive roll stick (roll right) is negative rotation about +Z.
-  const rollRate = -betaflightRateRad(inputs.roll, params.rates.roll);
+  const rollRate = -axisRateRad(inputs.roll, params.rates, 0);
   return { x: pitchRate, y: yawRate, z: rollRate };
 }
 

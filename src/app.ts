@@ -1,6 +1,12 @@
 import * as THREE from "three";
 import type { AircraftCatalog, AircraftDefinition } from "./data/aircraftCatalog";
-import { loadAircraftCatalog } from "./data/aircraftCatalog";
+import {
+  FALLBACK_AIRCRAFT_ID,
+  findAircraft as findCatalogAircraft,
+  loadAircraftCatalog,
+  resolveAircraftId,
+  selectableAircraft,
+} from "./data/aircraftCatalog";
 import type { LocationDefinition, LocationsCatalog } from "./data/locationsCatalog";
 import { loadLocationsCatalog } from "./data/locationsCatalog";
 import { InputManager } from "./input/inputManager";
@@ -8,8 +14,8 @@ import { loadSettings, saveSettings } from "./input/settings";
 import type { InputSettings } from "./input/types";
 import { createFlightModel } from "./physics/registry";
 import type { FlightModel } from "./physics/types";
-import { CameraRig } from "./render/cameras";
-import { disposeObject, loadAircraftVisual } from "./render/aircraftVisual";
+import { CameraRig, cameraConfigFromAircraft } from "./render/cameras";
+import { disposeObject, loadAircraftVisual, updateAircraftVisual } from "./render/aircraftVisual";
 import { createRenderer, resizeRenderer } from "./render/renderer";
 import { CALM_ENVIRONMENT } from "./environment/calm";
 import { PHYSICS_DT, SimulationLoop } from "./sim/loop";
@@ -49,7 +55,7 @@ export async function startApp(): Promise<void> {
   scene.add(visual.root);
 
   const rig = new CameraRig(1, cameraConfig(aircraft, settings));
-  rig.setChaseFrame(aircraft.frameSizeMm / 1000);
+  rig.setChaseFrame(aircraft.physics.geometry.wheelbaseM);
   rig.setMode("chase");
   scene.add(rig.chase);
 
@@ -59,6 +65,8 @@ export async function startApp(): Promise<void> {
   let flying = false;
 
   fillSelectors(aircraftCatalog, locationsCatalog, settings);
+  fillLensSelector(aircraft, 0);
+  syncCameraTiltLimits(aircraft);
   showAircraftNote(aircraft);
 
   const settingsPanel = new SettingsPanel(
@@ -68,6 +76,7 @@ export async function startApp(): Promise<void> {
       settings = next;
       input.setSettings(settings);
       rig.setConfig(cameraConfig(aircraft, settings));
+      settings.selectedAircraftId = resolveAircraftId(settings.selectedAircraftId);
     },
     input.calibration,
     () => input.peekPad(),
@@ -90,9 +99,16 @@ export async function startApp(): Promise<void> {
 
   requireElement<HTMLSelectElement>("aircraft-selector").addEventListener("change", (event) => {
     const id = (event.target as HTMLSelectElement).value;
-    settings.selectedAircraftId = id;
+    settings.selectedAircraftId = resolveAircraftId(id);
     saveSettings(store, settings);
-    void selectAircraft(id);
+    void selectAircraft(settings.selectedAircraftId);
+  });
+  requireElement<HTMLSelectElement>("lens-selector").addEventListener("change", (event) => {
+    const index = Number((event.target as HTMLSelectElement).value);
+    const lens = aircraft.camera.lenses[index];
+    if (!lens) return;
+    settings.cameraFovHorizontalDeg = lens.fovHorizontalDeg;
+    rig.setConfig(cameraConfig(aircraft, settings));
   });
   requireElement<HTMLSelectElement>("location-selector").addEventListener("change", (event) => {
     const id = (event.target as HTMLSelectElement).value;
@@ -137,6 +153,14 @@ export async function startApp(): Promise<void> {
 
       const state = loop.getInterpolatedState();
       visual.root.visible = rig.mode === "chase";
+      updateAircraftVisual(
+        visual,
+        { armed: state.armed, throttle: state.throttle, dt: frameDt },
+        aircraft,
+      );
+      visual.root.traverse((obj) => {
+        if (obj instanceof THREE.LOD) obj.update(rig.active());
+      });
       rig.update(state, visual.root, frameDt);
       world.update(rig.active(), renderer);
       const ground = world.getGroundHeight(state.position.x, state.position.z);
@@ -162,8 +186,11 @@ export async function startApp(): Promise<void> {
     disposeObject(visual.root);
     visual = await loadAircraftVisual(aircraft);
     scene.add(visual.root);
+    settings.cameraFovHorizontalDeg = null;
+    fillLensSelector(aircraft, 0);
     rig.setConfig(cameraConfig(aircraft, settings));
-    rig.setChaseFrame(aircraft.frameSizeMm / 1000);
+    rig.setChaseFrame(aircraft.physics.geometry.wheelbaseM);
+    syncCameraTiltLimits(aircraft);
     model = createFlightModel(aircraft);
     respawn();
   }
@@ -232,10 +259,10 @@ function fillSelectors(
   const aircraftSelect = requireElement<HTMLSelectElement>("aircraft-selector");
   const locationSelect = requireElement<HTMLSelectElement>("location-selector");
   aircraftSelect.replaceChildren();
-  for (const craft of aircraftCatalog.aircraft) {
+  for (const craft of selectableAircraft(aircraftCatalog)) {
     const option = document.createElement("option");
     option.value = craft.id;
-    option.textContent = craft.placeholder ? `${craft.name} (placeholder)` : craft.name;
+    option.textContent = craft.mainLineup ? craft.name : `${craft.name} · more`;
     aircraftSelect.append(option);
   }
   locationSelect.replaceChildren();
@@ -249,13 +276,33 @@ function fillSelectors(
   locationSelect.value = settings.selectedLocationId;
 }
 
+function fillLensSelector(aircraft: AircraftDefinition, selectedIndex: number): void {
+  const row = requireElement("lens-row");
+  const select = requireElement<HTMLSelectElement>("lens-selector");
+  select.replaceChildren();
+  if (aircraft.camera.lenses.length < 2) {
+    row.classList.add("hidden");
+    return;
+  }
+  row.classList.remove("hidden");
+  for (const [index, lens] of aircraft.camera.lenses.entries()) {
+    const option = document.createElement("option");
+    option.value = String(index);
+    option.textContent = `${lens.name} · ${lens.publishedFovDeg}°`;
+    select.append(option);
+  }
+  select.value = String(selectedIndex);
+}
+
 function showAircraftNote(aircraft: AircraftDefinition): void {
-  requireElement("menu-aircraft-note").textContent = aircraft.notes;
+  requireElement("menu-aircraft-note").textContent = `${aircraft.name}. ${aircraft.notes}`;
   requireElement("flight-craft-label").textContent = aircraft.name;
 }
 
 function findAircraft(catalog: AircraftCatalog, id: string): AircraftDefinition {
-  return catalog.aircraft.find((item) => item.id === id) ?? catalog.aircraft[0]!;
+  const found = findCatalogAircraft(catalog, id);
+  if (found?.active) return found;
+  return findCatalogAircraft(catalog, FALLBACK_AIRCRAFT_ID) ?? selectableAircraft(catalog)[0] ?? catalog.aircraft[0]!;
 }
 
 function findLocation(catalog: LocationsCatalog, id: string): LocationDefinition {
@@ -268,8 +315,12 @@ function ensureSelections(
   locationsCatalog: LocationsCatalog,
 ): InputSettings {
   const next = { ...settings };
-  if (!aircraftCatalog.aircraft.some((item) => item.id === next.selectedAircraftId)) {
-    next.selectedAircraftId = aircraftCatalog.aircraft[0]!.id;
+  const resolved = resolveAircraftId(next.selectedAircraftId);
+  const selected = aircraftCatalog.aircraft.find((item) => item.id === resolved);
+  if (!selected || !selected.active) {
+    next.selectedAircraftId = FALLBACK_AIRCRAFT_ID;
+  } else {
+    next.selectedAircraftId = resolved;
   }
   if (!locationsCatalog.locations.some((item) => item.id === next.selectedLocationId)) {
     next.selectedLocationId = locationsCatalog.locations[0]!.id;
@@ -277,9 +328,17 @@ function ensureSelections(
   return next;
 }
 
+function syncCameraTiltLimits(aircraft: AircraftDefinition): void {
+  const input = requireElement<HTMLInputElement>("cam-uptilt");
+  input.min = String(aircraft.camera.minTiltDeg);
+  input.max = String(aircraft.camera.maxTiltDeg);
+}
+
 function cameraConfig(aircraft: AircraftDefinition, settings: InputSettings) {
-  return {
-    uptiltDeg: settings.cameraUptiltDeg ?? aircraft.camera.uptiltDeg,
-    fovHorizontalDeg: settings.cameraFovHorizontalDeg ?? aircraft.camera.fovHorizontalDeg,
-  };
+  return cameraConfigFromAircraft(
+    aircraft.camera,
+    settings.cameraUptiltDeg,
+    settings.cameraFovHorizontalDeg,
+    aircraft.physics.geometry.wheelbaseM,
+  );
 }
