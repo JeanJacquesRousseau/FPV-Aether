@@ -1,4 +1,5 @@
 import type { Camera, Object3D, Scene, WebGLRenderer } from "three";
+import type { RenderBasis } from "../physics/frames";
 import type { CollisionHit, CollisionWorld, Vec3 } from "../physics/types";
 
 export interface SpawnPoint {
@@ -24,6 +25,8 @@ export interface WorldLoadResult {
 export interface World extends CollisionWorld {
   readonly id: string;
   readonly kind: "procedural" | "tiles3d";
+  /** Geographic east, up, and north expressed in this world's render frame. */
+  readonly renderBasis: RenderBasis;
   load(context: WorldLoadContext): Promise<WorldLoadResult>;
   unload(): void;
   getSpawnPoints(): SpawnPoint[];

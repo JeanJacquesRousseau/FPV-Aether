@@ -13,6 +13,7 @@ import {
   sub,
   type Vec3,
 } from "./math";
+import { GLTF_RENDER_BASIS, type RenderBasis } from "./frames";
 import { qFromEuler } from "./ref/math";
 import { axisRateRad } from "./rates";
 import type { CollisionWorld, FlightInputs, RigidBodyState, SpawnPose } from "./types";
@@ -75,7 +76,13 @@ export function paramsFromAircraft(aircraft: AircraftDefinition): PlaceholderPar
   };
 }
 
-export function createSpawnState(spawn: SpawnPose, groundDown: number, radius: number): RigidBodyState {
+export function createSpawnState(
+  spawn: SpawnPose,
+  groundDown: number,
+  radius: number,
+  _basis: RenderBasis = GLTF_RENDER_BASIS,
+): RigidBodyState {
+  void _basis;
   return {
     position: {
       x: spawn.position.x,

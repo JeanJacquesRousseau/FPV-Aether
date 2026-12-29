@@ -4,16 +4,53 @@ import { quatNormalize } from "./math";
 /**
  * Frame conversion lives at the physics/render boundary.
  * Physics: world NED, body FRD, quaternion body→world.
- * Render / glTF: +Y up, -Z forward, +X right, origin at the CG.
- *
- * three.x = east, three.y = -down, three.z = -north
+ * Each world declares where geographic east, up, and north sit in its render frame.
+ * The canonical glTF frame is +X east, +Y up, -Z north.
  */
-export function nedToRender(ned: Vec3): Vec3 {
-  return { x: ned.y, y: -ned.z, z: -ned.x };
+export interface RenderBasis {
+  east: Vec3;
+  up: Vec3;
+  north: Vec3;
 }
 
-export function renderToNed(render: Vec3): Vec3 {
-  return { x: -render.z, y: render.x, z: -render.y };
+/** Canonical glTF / test-field frame: +X east, +Y up, -Z north. */
+export const GLTF_RENDER_BASIS: RenderBasis = {
+  east: { x: 1, y: 0, z: 0 },
+  up: { x: 0, y: 1, z: 0 },
+  north: { x: 0, y: 0, z: -1 },
+};
+
+/**
+ * 3d-tiles-renderer ReorientationPlugin frame: +X west, +Y up, +Z north.
+ * Declared here so every tiles world uses the same render↔ENU basis.
+ */
+export const TILES_RENDER_BASIS: RenderBasis = {
+  east: { x: -1, y: 0, z: 0 },
+  up: { x: 0, y: 1, z: 0 },
+  north: { x: 0, y: 0, z: 1 },
+};
+
+function dot(a: Vec3, b: Vec3): number {
+  return a.x * b.x + a.y * b.y + a.z * b.z;
+}
+
+function addScaled(a: Vec3, b: Vec3, scale: number): Vec3 {
+  return { x: a.x + b.x * scale, y: a.y + b.y * scale, z: a.z + b.z * scale };
+}
+
+export function nedToRender(ned: Vec3, basis: RenderBasis = GLTF_RENDER_BASIS): Vec3 {
+  let render = addScaled({ x: 0, y: 0, z: 0 }, basis.north, ned.x);
+  render = addScaled(render, basis.east, ned.y);
+  render = addScaled(render, basis.up, -ned.z);
+  return render;
+}
+
+export function renderToNed(render: Vec3, basis: RenderBasis = GLTF_RENDER_BASIS): Vec3 {
+  return {
+    x: dot(render, basis.north),
+    y: dot(render, basis.east),
+    z: -dot(render, basis.up),
+  };
 }
 
 /** Body FRD vector to the glTF body frame: [right, up, -forward] = [y, -z, -x]. */
@@ -23,7 +60,23 @@ export function frdToRenderBody(frd: Vec3): Vec3 {
 
 type Mat3 = [number, number, number, number, number, number, number, number, number];
 
-const NED_TO_RENDER: Mat3 = [0, 1, 0, 0, 0, -1, -1, 0, 0];
+function nedToRenderMatrix(basis: RenderBasis): Mat3 {
+  // Rows map NED (north, east, down) onto the world's render axes.
+  return [
+    basis.north.x,
+    basis.east.x,
+    -basis.up.x,
+    basis.north.y,
+    basis.east.y,
+    -basis.up.y,
+    basis.north.z,
+    basis.east.z,
+    -basis.up.z,
+  ];
+}
+
+/** Body FRD to the glTF body frame. Independent of the world's render↔ENU basis. */
+const FRD_TO_RENDER_BODY: Mat3 = [0, 1, 0, 0, 0, -1, -1, 0, 0];
 
 function quatToMat(q: Quat): Mat3 {
   const { x, y, z, w } = q;
@@ -74,14 +127,13 @@ function matToQuat(m: Mat3): Quat {
 }
 
 /** Convert a body-FRD→world-NED quaternion into a render-body→render-world quaternion. */
-export function nedFrdQuatToRender(q: Quat): Quat {
-  const renderFromNed = NED_TO_RENDER;
-  const nedFromRender = transpose(NED_TO_RENDER);
-  return matToQuat(matMul(renderFromNed, matMul(quatToMat(q), nedFromRender)));
+export function nedFrdQuatToRender(q: Quat, basis: RenderBasis = GLTF_RENDER_BASIS): Quat {
+  const renderFromNed = nedToRenderMatrix(basis);
+  const frdFromRenderBody = transpose(FRD_TO_RENDER_BODY);
+  return matToQuat(matMul(renderFromNed, matMul(quatToMat(q), frdFromRenderBody)));
 }
 
-export function renderQuatToNedFrd(q: Quat): Quat {
-  const renderFromNed = NED_TO_RENDER;
-  const nedFromRender = transpose(NED_TO_RENDER);
-  return matToQuat(matMul(nedFromRender, matMul(quatToMat(q), renderFromNed)));
+export function renderQuatToNedFrd(q: Quat, basis: RenderBasis = GLTF_RENDER_BASIS): Quat {
+  const nedFromRender = transpose(nedToRenderMatrix(basis));
+  return matToQuat(matMul(nedFromRender, matMul(quatToMat(q), FRD_TO_RENDER_BODY)));
 }

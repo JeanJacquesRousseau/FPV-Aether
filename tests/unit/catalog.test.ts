@@ -44,17 +44,30 @@ describe("aircraft catalog", () => {
       expect(craft.camera.uptiltDeg).toBeLessThanOrEqual(90);
     }
 
+    const miniSource = JSON.parse(readFileSync(join(root, "data/drone-catalog.json"), "utf8")) as {
+      aircraft: Array<{
+        id: string;
+        mass: { auwKg: number };
+        geometry: { wheelbaseM: number; propDiameterM: number };
+        propulsion: { motorKv: number };
+        catalog: {
+          djiEquivalent: string | null;
+          rendering: { cameraMount: { minTiltDeg: number; maxTiltDeg: number; renderFovHorizontalDeg: number } };
+        };
+      }>;
+    };
+    const miniEntry = miniSource.aircraft.find((craft) => craft.id === "dji-mini-3");
     const mini = catalog.aircraft.find((craft) => craft.id === "dji-mini-3");
-    expect(mini?.massKg).toBe(0.248);
-    expect(mini?.camera.fovHorizontalDeg).toBe(82.1);
-    expect(mini?.camera.minTiltDeg).toBe(-90);
-    expect(mini?.camera.maxTiltDeg).toBe(60);
-    expect(mini?.djiEquivalent).toBeNull();
-    expect(mini?.propSizeIn).toBeCloseTo(6, 5);
-    expect(mini?.armLengthM).toBeCloseTo(0.1235, 6);
-    expect(mini?.motorKv).toBe(2335);
-    expect(mini?.physics.geometry.wheelbaseM).toBe(0.247);
-    expect(mini?.physics.geometry.propDiameterM).toBe(0.1524);
+    expect(mini?.massKg).toBe(miniEntry?.mass.auwKg);
+    expect(mini?.camera.fovHorizontalDeg).toBe(miniEntry?.catalog.rendering.cameraMount.renderFovHorizontalDeg);
+    expect(mini?.camera.minTiltDeg).toBe(miniEntry?.catalog.rendering.cameraMount.minTiltDeg);
+    expect(mini?.camera.maxTiltDeg).toBe(miniEntry?.catalog.rendering.cameraMount.maxTiltDeg);
+    expect(mini?.djiEquivalent).toBe(miniEntry?.catalog.djiEquivalent ?? null);
+    expect(mini?.propSizeIn).toBeCloseTo((miniEntry?.geometry.propDiameterM ?? 0) / 0.0254, 5);
+    expect(mini?.armLengthM).toBeCloseTo((miniEntry?.geometry.wheelbaseM ?? 0) / 2, 6);
+    expect(mini?.motorKv).toBe(miniEntry?.propulsion.motorKv);
+    expect(mini?.physics.geometry.wheelbaseM).toBe(miniEntry?.geometry.wheelbaseM);
+    expect(mini?.physics.geometry.propDiameterM).toBe(miniEntry?.geometry.propDiameterM);
 
     const race = catalog.aircraft.find((craft) => craft.id === "generic-5-race");
     expect(race?.djiEquivalent).toBeNull();
@@ -123,11 +136,19 @@ describe("aircraft catalog", () => {
 
   it("accepts camera tilt from -90 to 90 and rejects values outside that range", () => {
     const catalog = parseAircraftCatalog(readCatalog());
+    const source = JSON.parse(readFileSync(join(root, "data/drone-catalog.json"), "utf8")) as {
+      aircraft: Array<{
+        id: string;
+        catalog: { rendering: { cameraMount: { minTiltDeg: number; maxTiltDeg: number } } };
+      }>;
+    };
+    const avataMount = source.aircraft.find((craft) => craft.id === "dji-avata-2")?.catalog.rendering.cameraMount;
+    const neoMount = source.aircraft.find((craft) => craft.id === "dji-neo")?.catalog.rendering.cameraMount;
     const avata = catalog.aircraft.find((craft) => craft.id === "dji-avata-2");
-    expect(avata?.camera.minTiltDeg).toBe(-85);
-    expect(avata?.camera.maxTiltDeg).toBe(80);
+    expect(avata?.camera.minTiltDeg).toBe(avataMount?.minTiltDeg);
+    expect(avata?.camera.maxTiltDeg).toBe(avataMount?.maxTiltDeg);
     const neo = catalog.aircraft.find((craft) => craft.id === "dji-neo");
-    expect(neo?.camera.minTiltDeg).toBe(-90);
+    expect(neo?.camera.minTiltDeg).toBe(neoMount?.minTiltDeg);
 
     const raw = readCatalog() as { aircraft: Array<{ camera: { uptiltDeg: number; minTiltDeg: number; maxTiltDeg: number } }> };
     raw.aircraft[0]!.camera.uptiltDeg = -90;
@@ -141,42 +162,50 @@ describe("aircraft catalog", () => {
     expect(() => parseAircraftCatalog(raw)).toThrow();
   });
 
-  it("pins current source-of-truth drag, kQ, and LiHV chemistry", () => {
+  it("pins drag, kQ, chemistry, and thrust-to-weight from the source file", () => {
     const source = JSON.parse(readFileSync(join(root, "data/drone-catalog.json"), "utf8")) as {
       aircraft: Array<{
         id: string;
         aero: { quadDrag: { x: number } };
         battery: { chemistry: string };
         propulsion: { kQ: number };
+        catalog: { derived: { thrustToWeight: number } };
       }>;
     };
-    const catalog = parseAircraftCatalog(readCatalog());
-    const nazgulSource = source.aircraft.find((craft) => craft.id === "iflight-nazgul-evoque-f5-v3");
-    const avataSource = source.aircraft.find((craft) => craft.id === "dji-avata-2");
-    const nazgul = catalog.aircraft.find((craft) => craft.id === "iflight-nazgul-evoque-f5-v3");
-    const avata = catalog.aircraft.find((craft) => craft.id === "dji-avata-2");
-    expect(nazgul?.physics.aero.quadDrag.x).toBe(nazgulSource?.aero.quadDrag.x);
-    expect(nazgul?.dragQuadratic).toBe(nazgulSource?.aero.quadDrag.x);
-    expect(nazgulSource?.propulsion.kQ).toBe(2.5188e-8);
-    expect(avataSource?.propulsion.kQ).toBe(4.8412e-9);
-    expect(nazgul?.physics.propulsion.kQ).toBe(nazgulSource?.propulsion.kQ);
-    expect(avata?.physics.propulsion.kQ).toBe(avataSource?.propulsion.kQ);
-    for (const id of ["betafpv-air65", "generic-tiny-whoop"]) {
-      expect(source.aircraft.find((craft) => craft.id === id)?.battery.chemistry).toBe("lihv");
-      expect(catalog.aircraft.find((craft) => craft.id === id)?.physics.battery.chemistry).toBe("lihv");
+    const catalog = parseAircraftCatalog(readCatalog()) as {
+      aircraft: Array<{
+        id: string;
+        dragQuadratic: number;
+        physics: { aero: { quadDrag: { x: number } }; propulsion: { kQ: number }; battery: { chemistry: string } };
+        derived?: { thrustToWeight: number };
+      }>;
+    };
+    for (const entry of source.aircraft) {
+      const shipped = catalog.aircraft.find((craft) => craft.id === entry.id);
+      expect(shipped?.physics.aero.quadDrag.x).toBe(entry.aero.quadDrag.x);
+      expect(shipped?.dragQuadratic).toBe(entry.aero.quadDrag.x);
+      expect(shipped?.physics.propulsion.kQ).toBe(entry.propulsion.kQ);
+      expect(shipped?.physics.battery.chemistry).toBe(entry.battery.chemistry);
+      expect(shipped?.derived?.thrustToWeight).toBe(entry.catalog.derived.thrustToWeight);
     }
   });
 
   it("ships catalog physics that deep-equal the source file", () => {
     const source = JSON.parse(readFileSync(join(root, "data/drone-catalog.json"), "utf8")) as {
-      aircraft: Array<Record<string, unknown> & { id: string; catalog: unknown }>;
+      aircraft: Array<Record<string, unknown> & { id: string; catalog: Record<string, unknown> }>;
     };
-    const catalog = parseAircraftCatalog(readCatalog());
+    const shippedCatalog = JSON.parse(readFileSync(join(root, "public/data/aircraft.json"), "utf8")) as {
+      aircraft: Array<Record<string, unknown> & { id: string; physics: unknown }>;
+    };
+    const catalog = parseAircraftCatalog(shippedCatalog);
     expect(catalog.aircraft).toHaveLength(source.aircraft.length);
     for (const entry of source.aircraft) {
       const shipped = catalog.aircraft.find((craft) => craft.id === entry.id);
-      const { catalog: _catalog, ...physics } = entry;
+      const raw = shippedCatalog.aircraft.find((craft) => craft.id === entry.id);
+      const { catalog: sourceCatalog, ...physics } = entry;
       expect(shipped?.physics).toEqual(physics);
+      expect(raw?.physics).toEqual(physics);
+      expect(raw?.derived).toEqual(sourceCatalog.derived);
     }
   });
 

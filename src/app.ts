@@ -190,7 +190,7 @@ export async function startApp(): Promise<void> {
       });
       rig.update(state, visual.root, frameDt);
       world.update(rig.active(), renderer);
-      const renderPosition = nedToRender(state.position);
+      const renderPosition = nedToRender(state.position, world.renderBasis);
       const groundUp = world.getGroundHeight(renderPosition.x, renderPosition.z);
       const telemetry = model.getTelemetry?.();
       if (flying) {
@@ -286,12 +286,14 @@ export async function startApp(): Promise<void> {
       z: spawn.position.z,
     };
     const pose = {
-      position: renderToNed(renderPose),
+      position: renderToNed(renderPose, world.renderBasis),
       yawRad: spawn.yawRad,
     };
+    model.setRenderBasis?.(world.renderBasis);
+    rig.setRenderBasis(world.renderBasis);
     model.init(aircraft, pose);
     input.resetFlightState();
-    loop = new SimulationLoop(model, new NedCollisionWorld(world));
+    loop = new SimulationLoop(model, new NedCollisionWorld(world, world.renderBasis));
     loop.syncFromModel();
     osd.resetTimer();
   }
