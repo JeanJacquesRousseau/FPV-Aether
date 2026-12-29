@@ -64,6 +64,37 @@ describe("F33 sample gap while armed", () => {
     expect(input.isFailsafe()).toBe(true);
   });
 
+  it("disarms keyboard-only flight after a stall longer than 0.3 s", () => {
+    const clock = { now: 0 };
+    const keys = new EventTarget();
+    const none: RawGamepadSnapshot = {
+      connected: false,
+      id: "",
+      mapping: "",
+      axes: [],
+      buttons: [],
+      timestamp: 0,
+      index: -1,
+    };
+    const input = new InputManager(defaultSettings(), keys as unknown as Window, {
+      store: null,
+      readPad: () => none,
+      now: () => clock.now,
+    });
+    input.sample(0.001);
+    const arm = new Event("keydown");
+    Object.defineProperty(arm, "code", { value: "Space" });
+    Object.defineProperty(arm, "repeat", { value: false });
+    keys.dispatchEvent(arm);
+    input.sample(0.001);
+    expect(input.isArmed()).toBe(true);
+
+    clock.now = 400;
+    input.sample(0.001);
+    expect(input.isArmed()).toBe(false);
+    expect(input.isFailsafe()).toBe(true);
+  });
+
   it("stays armed after a 250 ms stall", () => {
     const clock = { now: 0 };
     let current = pad();

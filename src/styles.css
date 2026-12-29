@@ -427,3 +427,17 @@ body.weather-open:not(.flying) .weather {
   .menu-card h1 { font-size: 22px; }
   .lede, .eyebrow { display: none; }
 }
+
+@media (max-height: 260px) {
+  .menu { padding-top: 32px; }
+  .menu-input-status {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 6;
+    margin: 0;
+    padding: 6px 10px;
+    background: rgba(8, 12, 16, 0.94);
+  }
+}
