@@ -8,13 +8,12 @@ import {
   integrateOrientation,
   length,
   normalize,
-  quatFromYaw,
   quatRotate,
   scale,
   sub,
   type Vec3,
 } from "./math";
-import { renderQuatToNedFrd } from "./frames";
+import { qFromEuler } from "./ref/math";
 import { axisRateRad } from "./rates";
 import type { CollisionWorld, FlightInputs, RigidBodyState, SpawnPose } from "./types";
 
@@ -84,7 +83,10 @@ export function createSpawnState(spawn: SpawnPose, groundDown: number, radius: n
       z: Math.min(spawn.position.z, groundDown - radius),
     },
     velocity: { x: 0, y: 0, z: 0 },
-    orientation: renderQuatToNedFrd(quatFromYaw(spawn.yawRad)),
+    orientation: (() => {
+      const q = qFromEuler(0, 0, spawn.yawRad);
+      return { w: q.w, x: q.x, y: q.y, z: q.z };
+    })(),
     angularVelocity: { x: 0, y: 0, z: 0 },
     armed: false,
     throttle: 0,

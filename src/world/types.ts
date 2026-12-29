@@ -4,7 +4,7 @@ import type { CollisionHit, CollisionWorld, Vec3 } from "../physics/types";
 export interface SpawnPoint {
   id: string;
   position: Vec3;
-  /** Radians, 0 faces -Z in the test field and north-adjusted heading in tiles worlds. */
+  /** Radians about NED +Down. 0 faces north, positive clockwise toward east. */
   yawRad: number;
 }
 
