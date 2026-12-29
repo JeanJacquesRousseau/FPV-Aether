@@ -224,19 +224,25 @@ function buildLod(aircraft: AircraftDefinition, level: 0 | 1 | 2): THREE.Group {
 
   if (aircraft.visual.ducts && ductGeometryOf(aircraft)) {
     const axial = bladeAxialRange(group, aircraft);
-    const ducts = createDuctMeshes(aircraft, level, axial.min - 0.0005, axial.max + 0.0005);
+    const targetBottom = -aircraft.visual.transform.groundOffsetM;
+    const targetTop = aircraft.visual.envelopeM.height - aircraft.visual.transform.groundOffsetM;
+    const ductMin = Math.min(axial.min - 0.0005, targetBottom + aircraft.visual.envelopeM.height * 0.02);
+    const ductMax = Math.max(axial.max + 0.0005, targetTop - aircraft.visual.envelopeM.height * 0.02);
+    const ducts = createDuctMeshes(aircraft, level, ductMin, ductMax);
     for (const item of ducts) {
       const duct = new THREE.Mesh(item.geometry, darkMat);
       duct.name = item.name;
       group.add(duct);
     }
-    fitArmsToShroud(group, aircraft);
+    fitArmsToShroud(group, aircraft, axial.min);
+    addLandingGear(group, aircraft, darkMat);
   }
 
   if (level < 2) {
     for (const led of aircraft.visual.leds) {
+      const radius = Math.max(0.003, aircraft.physics.geometry.wheelbaseM * 0.012);
       const mesh = new THREE.Mesh(
-        new THREE.SphereGeometry(Math.max(0.003, aircraft.physics.geometry.wheelbaseM * 0.012), 8, 8),
+        new THREE.SphereGeometry(radius, 8, 8),
         new THREE.MeshStandardMaterial({
           color: led.color,
           emissive: led.color,
@@ -247,16 +253,20 @@ function buildLod(aircraft: AircraftDefinition, level: 0 | 1 | 2): THREE.Group {
       mesh.name = led.node;
       mesh.position.set(led.positionM[0], led.positionM[1], led.positionM[2]);
       group.add(mesh);
+      if (aircraft.visual.ducts) liftOutOfPropSweep(mesh, group, aircraft, radius);
     }
   }
 
+  const cameraRadius = Math.max(0.006, aircraft.physics.geometry.propDiameterM * 0.08);
   const camera = new THREE.Mesh(
-    new THREE.SphereGeometry(Math.max(0.006, aircraft.physics.geometry.propDiameterM * 0.08), 10, 8),
+    new THREE.SphereGeometry(cameraRadius, 10, 8),
     new THREE.MeshStandardMaterial({ color: 0x111418, roughness: 0.15, metalness: 0.4 }),
   );
   camera.name = aircraft.camera.node;
   camera.position.set(aircraft.camera.positionM[0], aircraft.camera.positionM[1], aircraft.camera.positionM[2]);
   group.add(camera);
+  if (aircraft.visual.ducts) liftOutOfPropSweep(camera, group, aircraft, cameraRadius);
+  fitDuctedHeight(group, aircraft, bodyMat);
   return group;
 }
 
@@ -280,7 +290,9 @@ function bodyMesh(
     mesh.rotation.x = Math.PI / 2;
     return mesh;
   }
-  const thickness = Math.max(0.008, envelope.height * (level === 2 ? 0.28 : 0.22));
+  const thickness = aircraft.visual.ducts
+    ? envelope.height * 0.72
+    : Math.max(0.008, envelope.height * (level === 2 ? 0.28 : 0.22));
   return new THREE.Mesh(
     new THREE.BoxGeometry(
       Math.max(0.03, envelope.width * 0.28),
@@ -349,7 +361,7 @@ function clipBodyOutsideDucts(body: THREE.Mesh, aircraft: AircraftDefinition): v
   }
 }
 
-function fitArmsToShroud(group: THREE.Group, aircraft: AircraftDefinition): void {
+function fitArmsToShroud(group: THREE.Group, aircraft: AircraftDefinition, sweepMinY: number): void {
   const body = group.getObjectByName("airframe-body");
   const ductMeshes: THREE.Mesh[] = [];
   group.traverse((obj) => {
@@ -374,9 +386,47 @@ function fitArmsToShroud(group: THREE.Group, aircraft: AircraftDefinition): void
     arm.geometry.dispose();
     arm.geometry = new THREE.BoxGeometry(thickness, thickness, length);
     const mid = inner + length / 2;
-    arm.position.set((dirX / span) * mid, prop.positionM[1], (dirZ / span) * mid);
-    arm.lookAt(dirX, prop.positionM[1], dirZ);
+    const armY = sweepMinY - thickness / 2 - 0.0004;
+    arm.position.set((dirX / span) * mid, armY, (dirZ / span) * mid);
+    arm.lookAt((dirX / span) * (mid + 0.01), armY, (dirZ / span) * (mid + 0.01));
   }
+}
+
+function liftOutOfPropSweep(mesh: THREE.Mesh, group: THREE.Group, aircraft: AircraftDefinition, radius: number): void {
+  const sweep = bladeAxialRange(group, aircraft);
+  for (const prop of aircraft.visual.propellers) {
+    const dx = mesh.position.x - prop.positionM[0];
+    const dz = mesh.position.z - prop.positionM[2];
+    if (Math.hypot(dx, dz) < prop.diameterM / 2 + radius + 0.0002) {
+      const raised = sweep.max + radius + 0.0004;
+      const topLimit = aircraft.visual.envelopeM.height - aircraft.visual.transform.groundOffsetM - radius;
+      if (raised <= topLimit) mesh.position.y = Math.max(mesh.position.y, raised);
+      else {
+        mesh.position.x *= 0.7;
+        mesh.position.z *= 0.7;
+      }
+    }
+  }
+}
+
+function addLandingGear(group: THREE.Group, aircraft: AircraftDefinition, material: THREE.Material): void {
+  const bottom = -aircraft.visual.transform.groundOffsetM;
+  const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.005, 0.004, 8), material);
+  foot.name = "landing-gear";
+  foot.position.y = bottom + 0.002;
+  group.add(foot);
+}
+
+function fitDuctedHeight(group: THREE.Group, aircraft: AircraftDefinition, material: THREE.Material): void {
+  if (!aircraft.visual.ducts) return;
+  const targetBottom = -aircraft.visual.transform.groundOffsetM;
+  const targetTop = aircraft.visual.envelopeM.height - aircraft.visual.transform.groundOffsetM;
+  const canopy = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.004, 0.012), material);
+  canopy.name = "height-canopy";
+  canopy.position.y = targetTop - 0.002;
+  group.add(canopy);
+  const gear = group.getObjectByName("landing-gear");
+  if (gear) gear.position.y = targetBottom + 0.002;
 }
 
 function bodySurfaceDistance(body: THREE.Object3D | undefined, dirX: number, dirZ: number): number {

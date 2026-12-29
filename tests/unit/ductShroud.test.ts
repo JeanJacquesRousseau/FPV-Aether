@@ -22,6 +22,7 @@ describe("duct shrouds", () => {
       expect(box.width, `${aircraft.id} LOD0 width`).toBeLessThanOrEqual(envelope.width + 5e-5);
       expect(box.length, `${aircraft.id} LOD0 length`).toBeLessThanOrEqual(envelope.length + 5e-5);
       expect(box.height, `${aircraft.id} LOD0 height`).toBeLessThanOrEqual(envelope.height + 5e-5);
+      expect(box.height, `${aircraft.id} LOD0 height`).toBeGreaterThanOrEqual(envelope.height * 0.97);
     }
   });
 
@@ -52,6 +53,57 @@ describe("duct shrouds", () => {
           const gap = Math.min(...ducts.map((duct) => armOuterGap(arm, duct, prop.positionM)));
           expect(gap, `${aircraft.id} lod-${level} ${prop.node} arm`).toBeLessThanOrEqual(0.0001);
         }
+      }
+    }
+  });
+
+  it("points duct top, bottom, and outer faces outward", () => {
+    const catalog = parseAircraftCatalog(JSON.parse(readFileSync(join(root, "public/data/aircraft.json"), "utf8")));
+    for (const aircraft of catalog.aircraft.filter((item) => item.visual.ducts)) {
+      const model = createProceduralAircraft(aircraft);
+      for (const level of [0, 1, 2] as const) {
+        const lod = model.getObjectByName(`lod-${level}`)!;
+        for (const duct of ductMeshes(lod)) {
+          const report = outwardNormals(duct, aircraft);
+          expect(report.topInward, `${aircraft.id} lod-${level} top`).toBe(0);
+          expect(report.bottomInward, `${aircraft.id} lod-${level} bottom`).toBe(0);
+          expect(report.outerInward, `${aircraft.id} lod-${level} outer`).toBe(0);
+        }
+      }
+    }
+  });
+
+  it("keeps arms, LEDs, and cameras out of the propeller sweep", () => {
+    const catalog = parseAircraftCatalog(JSON.parse(readFileSync(join(root, "public/data/aircraft.json"), "utf8")));
+    for (const aircraft of catalog.aircraft.filter((item) => item.visual.ducts)) {
+      const model = createProceduralAircraft(aircraft);
+      for (const level of [0, 1, 2] as const) {
+        const lod = model.getObjectByName(`lod-${level}`)!;
+        expect(sweepIntrusions(lod, aircraft), `${aircraft.id} lod-${level}`).toEqual([]);
+      }
+    }
+  });
+
+  it("falls back to default ducts when ductGeometry is missing", () => {
+    const catalog = parseAircraftCatalog(JSON.parse(readFileSync(join(root, "public/data/aircraft.json"), "utf8")));
+    const aircraft = catalog.aircraft.find((item) => item.id === "dji-avata-2")!;
+    const fallback = {
+      ...aircraft,
+      visual: { ...aircraft.visual, ductGeometry: undefined },
+    };
+    const model = createProceduralAircraft(fallback);
+    const lod = model.getObjectByName("lod-0")!;
+    expect(ductMeshes(lod).length).toBeGreaterThan(0);
+  });
+
+  it("builds no degenerate shroud triangles", () => {
+    const catalog = parseAircraftCatalog(JSON.parse(readFileSync(join(root, "public/data/aircraft.json"), "utf8")));
+    const aircraft = catalog.aircraft.find((item) => item.id === "generic-3-cinewhoop")!;
+    const model = createProceduralAircraft(aircraft);
+    for (const level of [0, 1, 2] as const) {
+      const lod = model.getObjectByName(`lod-${level}`)!;
+      for (const duct of ductMeshes(lod)) {
+        expect(degenerateTriangles(duct), `${aircraft.id} lod-${level}`).toBe(0);
       }
     }
   });
@@ -110,6 +162,118 @@ describe("duct shrouds", () => {
     }
   });
 });
+
+function outwardNormals(
+  mesh: THREE.Mesh,
+  aircraft: ReturnType<typeof parseAircraftCatalog>["aircraft"][number],
+): { topInward: number; bottomInward: number; outerInward: number } {
+  mesh.updateMatrixWorld(true);
+  const position = mesh.geometry.getAttribute("position");
+  const index = mesh.geometry.getIndex()!;
+  let topInward = 0;
+  let bottomInward = 0;
+  let outerInward = 0;
+  const a = new THREE.Vector3();
+  const b = new THREE.Vector3();
+  const c = new THREE.Vector3();
+  mesh.geometry.computeBoundingBox();
+  const yMin = mesh.geometry.boundingBox!.min.y;
+  const yMax = mesh.geometry.boundingBox!.max.y;
+  for (let i = 0; i < index.count; i += 3) {
+    a.fromBufferAttribute(position, index.getX(i));
+    b.fromBufferAttribute(position, index.getX(i + 1));
+    c.fromBufferAttribute(position, index.getX(i + 2));
+    const normal = new THREE.Vector3().subVectors(b, a).cross(new THREE.Vector3().subVectors(c, a)).normalize();
+    const center = a.clone().add(b).add(c).multiplyScalar(1 / 3);
+    if (Math.abs(a.y - yMax) < 1e-6 && Math.abs(b.y - yMax) < 1e-6 && Math.abs(c.y - yMax) < 1e-6) {
+      if (normal.y <= 0) topInward += 1;
+    } else if (Math.abs(a.y - yMin) < 1e-6 && Math.abs(b.y - yMin) < 1e-6 && Math.abs(c.y - yMin) < 1e-6) {
+      if (normal.y >= 0) bottomInward += 1;
+    } else if (Math.abs(normal.y) < 0.5) {
+      const nearest = nearestMotor(aircraft, center.x, center.z);
+      const radial = new THREE.Vector3(center.x - nearest.x, 0, center.z - nearest.z);
+      const inner = aircraft.visual.ductGeometry?.innerRadiusM ?? aircraft.physics.geometry.propDiameterM / 2;
+      if (radial.length() > inner + 0.0004 && normal.dot(radial) <= 0) outerInward += 1;
+    }
+  }
+  return { topInward, bottomInward, outerInward };
+}
+
+function nearestMotor(
+  aircraft: ReturnType<typeof parseAircraftCatalog>["aircraft"][number],
+  x: number,
+  z: number,
+): { x: number; z: number } {
+  let best = aircraft.visual.propellers[0]!;
+  let bestD = Number.POSITIVE_INFINITY;
+  for (const prop of aircraft.visual.propellers) {
+    const d = Math.hypot(x - prop.positionM[0], z - prop.positionM[2]);
+    if (d < bestD) {
+      best = prop;
+      bestD = d;
+    }
+  }
+  return { x: best.positionM[0], z: best.positionM[2] };
+}
+
+function sweepIntrusions(lod: THREE.Object3D, aircraft: ReturnType<typeof parseAircraftCatalog>["aircraft"][number]): string[] {
+  lod.updateMatrixWorld(true);
+  const hits: string[] = [];
+  const names = [
+    ...aircraft.visual.propellers.map((prop) => `arm-${prop.node}`),
+    ...aircraft.visual.leds.map((led) => led.node),
+    aircraft.camera.node,
+    "airframe-body",
+  ];
+  let sweepMin = Number.POSITIVE_INFINITY;
+  let sweepMax = Number.NEGATIVE_INFINITY;
+  for (const prop of aircraft.visual.propellers) {
+    const pivot = lod.getObjectByName(prop.node);
+    pivot?.traverse((obj) => {
+      if (!(obj instanceof THREE.Mesh)) return;
+      if (!obj.name.includes("-blade-") && !obj.name.endsWith("-blur")) return;
+      const position = obj.geometry.getAttribute("position");
+      const vertex = new THREE.Vector3();
+      for (let i = 0; i < position.count; i++) {
+        vertex.fromBufferAttribute(position, i).applyMatrix4(obj.matrixWorld);
+        sweepMin = Math.min(sweepMin, vertex.y);
+        sweepMax = Math.max(sweepMax, vertex.y);
+      }
+    });
+  }
+  for (const name of names) {
+    const obj = lod.getObjectByName(name);
+    if (!(obj instanceof THREE.Mesh)) continue;
+    const box = new THREE.Box3().setFromObject(obj);
+    if (box.max.y < sweepMin - 1e-6 || box.min.y > sweepMax + 1e-6) continue;
+    for (const prop of aircraft.visual.propellers) {
+      const nearestX = Math.max(box.min.x, Math.min(prop.positionM[0], box.max.x));
+      const nearestZ = Math.max(box.min.z, Math.min(prop.positionM[2], box.max.z));
+      if (Math.hypot(nearestX - prop.positionM[0], nearestZ - prop.positionM[2]) < prop.diameterM / 2 - 1e-5) {
+        hits.push(name);
+        break;
+      }
+    }
+  }
+  return hits;
+}
+
+function degenerateTriangles(mesh: THREE.Mesh): number {
+  const position = mesh.geometry.getAttribute("position");
+  const index = mesh.geometry.getIndex()!;
+  let count = 0;
+  const a = new THREE.Vector3();
+  const b = new THREE.Vector3();
+  const c = new THREE.Vector3();
+  for (let i = 0; i < index.count; i += 3) {
+    a.fromBufferAttribute(position, index.getX(i));
+    b.fromBufferAttribute(position, index.getX(i + 1));
+    c.fromBufferAttribute(position, index.getX(i + 2));
+    const area = new THREE.Vector3().subVectors(b, a).cross(new THREE.Vector3().subVectors(c, a)).length() / 2;
+    if (area < 1e-12) count += 1;
+  }
+  return count;
+}
 
 function ductMeshes(lod: THREE.Object3D): THREE.Mesh[] {
   const meshes: THREE.Mesh[] = [];
