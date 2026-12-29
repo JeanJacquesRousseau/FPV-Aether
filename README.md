@@ -52,7 +52,7 @@ Mode 2 on a DualShock 4: left stick throttle (Y) and yaw (X), right stick pitch 
 
 Keyboard fallback: WASD or arrows for pitch/roll, Q/E yaw, R/F throttle, Space arm, Backspace reset, C camera, `` ` `` debug.
 
-Default pad buttons: Cross arm, Circle reset, Square camera, Triangle debug. Bindings, deadzone, expo, invert, and calibration persist in `localStorage`.
+Default pad buttons: Cross arm, Circle reset, Square camera, Triangle debug. Axis indices are not hardcoded: standard mapping is the default, known non-standard DualShock 4 Bluetooth profiles are selected from the pad id, and Settings → Bind axes can detect each stick. Bindings persist per gamepad id in `localStorage`, along with deadzone, expo, invert, and calibration.
 
 ## Maps and keys
 

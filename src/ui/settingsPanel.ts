@@ -17,6 +17,8 @@ export class SettingsPanel {
     private readonly calibration: CalibrationSession,
     private readonly readPad: () => RawGamepadSnapshot,
     private readonly onKeysSaved: () => void,
+    private readonly onBindAxes: () => void = () => undefined,
+    private readonly getBindings: () => import("../input/bindings").GamepadBindings = () => this.calibration.bindings,
   ) {
     this.settings = settings;
     this.buildAxisRows();
@@ -95,12 +97,16 @@ export class SettingsPanel {
       this.calibration.start();
       this.refreshCalibrationStatus();
     });
+    requireElement("cal-bind").addEventListener("click", () => {
+      this.onBindAxes();
+      this.refreshCalibrationStatus();
+    });
     requireElement("cal-center").addEventListener("click", () => {
-      this.calibration.captureCenter(this.readPad());
+      this.calibration.captureCenter(this.readPad(), this.getBindings());
       this.refreshCalibrationStatus();
     });
     requireElement("cal-range").addEventListener("click", () => {
-      this.calibration.observeRange(this.readPad());
+      this.calibration.observeRange(this.readPad(), this.getBindings());
       this.refreshCalibrationStatus();
     });
     requireElement("cal-save").addEventListener("click", () => {

@@ -7,6 +7,7 @@ export function readPreferredGamepad(): RawGamepadSnapshot {
     mapping: "",
     axes: [],
     buttons: [],
+    timestamp: 0,
   };
   if (typeof navigator === "undefined" || typeof navigator.getGamepads !== "function") {
     return empty;
@@ -40,5 +41,6 @@ function snapshot(pad: Gamepad): RawGamepadSnapshot {
     mapping: pad.mapping,
     axes: [...pad.axes],
     buttons: pad.buttons.map((button) => button.pressed || button.value > 0.5),
+    timestamp: pad.timestamp,
   };
 }

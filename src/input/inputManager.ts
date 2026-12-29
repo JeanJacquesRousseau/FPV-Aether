@@ -1,8 +1,17 @@
 import { PHYSICS_DT } from "../sim/loop";
+import {
+  cloneBindings,
+  defaultBindingsForPad,
+  readBoundAxis,
+  resolvePadBindings,
+  savePadBindings,
+  type GamepadBindings,
+} from "./bindings";
 import { CalibrationSession } from "./calibration";
 import { readPreferredGamepad } from "./gamepad";
 import { KeyboardInput } from "./keyboard";
-import { DS4_MODE2_AXES, processAxis, stepIncrementalThrottle, throttleFromAxis } from "./mapping";
+import { processAxis, stepIncrementalThrottle, throttleFromAxis } from "./mapping";
+import type { KeyValueStore } from "./settings";
 import type { InputSettings, ProcessedInput, RawGamepadSnapshot } from "./types";
 import { AXIS_NAMES } from "./types";
 
@@ -15,6 +24,11 @@ export interface PilotCommand {
   reset: boolean;
   cameraToggle: boolean;
   debugToggle: boolean;
+}
+
+export interface InputManagerOptions {
+  store?: KeyValueStore | null;
+  readPad?: () => RawGamepadSnapshot;
 }
 
 /**
@@ -31,10 +45,16 @@ export class InputManager {
   private prevButtons: boolean[] = [];
   private lastProcessed: ProcessedInput | null = null;
   private latched = { reset: false, cameraToggle: false, debugToggle: false };
+  private readonly store: KeyValueStore | null;
+  private readonly readPad: () => RawGamepadSnapshot;
+  private activePadId = "";
+  private bindings: GamepadBindings = defaultBindingsForPad({ id: "", mapping: "standard", axes: [0, 0, 0, 0] });
 
-  constructor(settings: InputSettings, target: Window = window) {
+  constructor(settings: InputSettings, target: Window = window, options: InputManagerOptions = {}) {
     this.settings = settings;
     this.keyboard = new KeyboardInput(target);
+    this.store = options.store ?? (typeof localStorage === "undefined" ? null : localStorage);
+    this.readPad = options.readPad ?? readPreferredGamepad;
   }
 
   setSettings(settings: InputSettings): void {
@@ -43,6 +63,10 @@ export class InputManager {
 
   getSettings(): InputSettings {
     return this.settings;
+  }
+
+  getBindings(): GamepadBindings {
+    return cloneBindings(this.bindings);
   }
 
   isArmed(): boolean {
@@ -65,10 +89,25 @@ export class InputManager {
     return this.lastProcessed;
   }
 
+  startBindAxes(): void {
+    const pad = this.readPad();
+    this.syncBindings(pad);
+    this.calibration.startBind(pad, this.bindings);
+  }
+
   /** Sample once per physics step. dt defaults to the fixed physics step. */
   sample(dt = PHYSICS_DT): PilotCommand {
-    const pad = readPreferredGamepad();
-    this.calibration.observeRange(pad);
+    const pad = this.readPad();
+    this.syncBindings(pad);
+    if (this.calibration.phase === "bind") {
+      const finished = this.calibration.observeBind(pad);
+      if (finished && pad.id) {
+        this.bindings = cloneBindings(this.calibration.bindings);
+        this.applyBindingInvert();
+        if (this.store) savePadBindings(this.store, pad.id, this.bindings);
+      }
+    }
+    this.calibration.observeRange(pad, this.bindings);
     const keys = this.keyboard.sample();
 
     const processedAxes = {
@@ -79,8 +118,11 @@ export class InputManager {
     };
     if (pad.connected) {
       for (const name of AXIS_NAMES) {
-        const raw = pad.axes[DS4_MODE2_AXES[name]] ?? 0;
-        processedAxes[name] = processAxis(raw, this.settings.calibration[name], this.settings.axes[name]);
+        const raw = readBoundAxis(pad, this.bindings, name);
+        processedAxes[name] = processAxis(raw, this.settings.calibration[name], {
+          ...this.settings.axes[name],
+          invert: this.bindings.invert[name],
+        });
       }
     }
 
@@ -122,10 +164,10 @@ export class InputManager {
       this.incrementalThrottle = throttle;
     }
 
-    const armToggle = this.buttonEdge(pad, this.settings.buttons.arm) || keys.armPressed;
-    const reset = this.buttonEdge(pad, this.settings.buttons.reset) || keys.resetPressed;
-    const cameraToggle = this.buttonEdge(pad, this.settings.buttons.camera) || keys.cameraPressed;
-    const debugToggle = this.buttonEdge(pad, this.settings.buttons.debug) || keys.debugPressed;
+    const armToggle = this.buttonEdge(pad, this.bindings.buttons.arm) || keys.armPressed;
+    const reset = this.buttonEdge(pad, this.bindings.buttons.reset) || keys.resetPressed;
+    const cameraToggle = this.buttonEdge(pad, this.bindings.buttons.camera) || keys.cameraPressed;
+    const debugToggle = this.buttonEdge(pad, this.bindings.buttons.debug) || keys.debugPressed;
     this.prevButtons = pad.buttons;
 
     if (armToggle) this.armed = !this.armed;
@@ -161,7 +203,7 @@ export class InputManager {
   }
 
   peekPad(): RawGamepadSnapshot {
-    return readPreferredGamepad();
+    return this.readPad();
   }
 
   /** UI events latched across the physics steps of one frame. */
@@ -169,6 +211,26 @@ export class InputManager {
     const events = { ...this.latched };
     this.latched = { reset: false, cameraToggle: false, debugToggle: false };
     return events;
+  }
+
+  persistCurrentBindings(): void {
+    if (this.store && this.activePadId) {
+      savePadBindings(this.store, this.activePadId, this.bindings);
+    }
+  }
+
+  private syncBindings(pad: RawGamepadSnapshot): void {
+    if (!pad.connected) return;
+    if (pad.id === this.activePadId) return;
+    this.activePadId = pad.id;
+    this.bindings = resolvePadBindings(this.store, pad);
+    this.applyBindingInvert();
+  }
+
+  private applyBindingInvert(): void {
+    for (const name of AXIS_NAMES) {
+      this.settings.axes[name].invert = this.bindings.invert[name];
+    }
   }
 
   private buttonEdge(pad: RawGamepadSnapshot, index: number): boolean {

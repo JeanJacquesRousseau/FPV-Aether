@@ -40,6 +40,7 @@ export interface RawGamepadSnapshot {
   mapping: string;
   axes: number[];
   buttons: boolean[];
+  timestamp: number;
 }
 
 export interface ProcessedInput {

@@ -60,6 +60,8 @@ export function stepIncrementalThrottle(current: number, axis: number, dt: numbe
   return clamp(current + axis * ratePerSecond * dt, 0, 1);
 }
 
+export { STANDARD_BINDINGS as DS4_MODE2_BINDINGS } from "./bindings";
+
 /** DualShock 4 / standard mapping, mode 2. Raw Gamepad axes: up is negative. */
 export const DS4_MODE2_AXES: Record<AxisName, number> = {
   yaw: 0,

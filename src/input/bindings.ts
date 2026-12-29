@@ -1,0 +1,214 @@
+import { AXIS_NAMES, type AxisName, type ButtonBindings, type RawGamepadSnapshot } from "./types";
+import type { KeyValueStore } from "./settings";
+
+export interface GamepadBindings {
+  axes: Record<AxisName, number>;
+  invert: Record<AxisName, boolean>;
+  buttons: ButtonBindings;
+}
+
+export const BINDINGS_KEY = "aether-fpv-gamepad-bindings-v1";
+
+const DEFAULT_BUTTONS: ButtonBindings = {
+  arm: 0,
+  reset: 1,
+  camera: 2,
+  debug: 3,
+};
+
+/** Standard Gamepad mapping, mode 2: LX yaw, LY throttle, RX roll, RY pitch. */
+export const STANDARD_BINDINGS: GamepadBindings = {
+  axes: { yaw: 0, throttle: 1, roll: 2, pitch: 3 },
+  invert: { throttle: true, yaw: false, pitch: true, roll: false },
+  buttons: { ...DEFAULT_BUTTONS },
+};
+
+/**
+ * DualShock 4 over Bluetooth on some stacks reports mapping "" and inserts
+ * analog triggers into the axis list: LX, LY, RX, L2, RY, R2.
+ */
+export const DS4_BT_RX_THEN_L2: GamepadBindings = {
+  axes: { yaw: 0, throttle: 1, roll: 2, pitch: 4 },
+  invert: { throttle: true, yaw: false, pitch: true, roll: false },
+  buttons: { ...DEFAULT_BUTTONS },
+};
+
+/**
+ * Alternate non-standard DS4 layout: LX, LY, L2, RX, RY, R2.
+ */
+export const DS4_BT_L2_THEN_RX: GamepadBindings = {
+  axes: { yaw: 0, throttle: 1, roll: 3, pitch: 4 },
+  invert: { throttle: true, yaw: false, pitch: true, roll: false },
+  buttons: { ...DEFAULT_BUTTONS },
+};
+
+export function isDualShock4Id(id: string): boolean {
+  const lower = id.toLowerCase();
+  return (
+    lower.includes("dualshock") ||
+    lower.includes("wireless controller") ||
+    lower.includes("054c") ||
+    lower.includes("sony")
+  );
+}
+
+export function isDualShock4Product(id: string): boolean {
+  const lower = id.toLowerCase();
+  return (
+    isDualShock4Id(id) &&
+    (lower.includes("05c4") || lower.includes("09cc") || lower.includes("0ba0") || lower.includes("dualshock"))
+  );
+}
+
+/**
+ * Choose a default profile from mapping and id. Standard mapping always wins.
+ * Non-standard DS4 ids with 6+ axes use the common Bluetooth trigger layout.
+ */
+export function defaultBindingsForPad(pad: Pick<RawGamepadSnapshot, "id" | "mapping" | "axes">): GamepadBindings {
+  if (pad.mapping === "standard") {
+    return cloneBindings(STANDARD_BINDINGS);
+  }
+  if (isDualShock4Product(pad.id) || (isDualShock4Id(pad.id) && pad.mapping === "")) {
+    if (pad.axes.length >= 6) {
+      return cloneBindings(DS4_BT_RX_THEN_L2);
+    }
+  }
+  return cloneBindings(STANDARD_BINDINGS);
+}
+
+export function cloneBindings(bindings: GamepadBindings): GamepadBindings {
+  return {
+    axes: { ...bindings.axes },
+    invert: { ...bindings.invert },
+    buttons: { ...bindings.buttons },
+  };
+}
+
+export function readBoundAxis(pad: RawGamepadSnapshot, bindings: GamepadBindings, name: AxisName): number {
+  return pad.axes[bindings.axes[name]] ?? 0;
+}
+
+export function loadPadBindings(store: KeyValueStore, padId: string): GamepadBindings | null {
+  if (!padId) return null;
+  const raw = store.getItem(BINDINGS_KEY);
+  if (!raw) return null;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!isRecord(parsed)) return null;
+    const entry = parsed[padId];
+    return parseBindings(entry);
+  } catch {
+    return null;
+  }
+}
+
+export function savePadBindings(store: KeyValueStore, padId: string, bindings: GamepadBindings): void {
+  if (!padId) return;
+  let all: Record<string, GamepadBindings> = {};
+  const raw = store.getItem(BINDINGS_KEY);
+  if (raw) {
+    try {
+      const parsed: unknown = JSON.parse(raw);
+      if (isRecord(parsed)) {
+        for (const [key, value] of Object.entries(parsed)) {
+          const bindingsValue = parseBindings(value);
+          if (bindingsValue) all[key] = bindingsValue;
+        }
+      }
+    } catch {
+      all = {};
+    }
+  }
+  all[padId] = cloneBindings(bindings);
+  store.setItem(BINDINGS_KEY, JSON.stringify(all));
+}
+
+export function resolvePadBindings(
+  store: KeyValueStore | null,
+  pad: RawGamepadSnapshot,
+): GamepadBindings {
+  if (store && pad.id) {
+    const saved = loadPadBindings(store, pad.id);
+    if (saved) return saved;
+  }
+  return defaultBindingsForPad(pad);
+}
+
+const BIND_THRESHOLD = 0.55;
+const REST_THRESHOLD = 0.25;
+
+export interface AxisDetectResult {
+  index: number;
+  invert: boolean;
+}
+
+/**
+ * Detect which axis moved and whether the prompted direction is negative.
+ * `used` skips axes already assigned to another control.
+ */
+export function detectMovedAxis(
+  rest: number[],
+  current: number[],
+  used: Iterable<number>,
+  threshold = BIND_THRESHOLD,
+): AxisDetectResult | null {
+  const taken = new Set(used);
+  let bestIndex = -1;
+  let bestDelta = 0;
+  const count = Math.max(rest.length, current.length);
+  for (let i = 0; i < count; i++) {
+    if (taken.has(i)) continue;
+    const delta = (current[i] ?? 0) - (rest[i] ?? 0);
+    if (Math.abs(delta) > Math.abs(bestDelta)) {
+      bestDelta = delta;
+      bestIndex = i;
+    }
+  }
+  if (bestIndex < 0 || Math.abs(bestDelta) < threshold) return null;
+  return { index: bestIndex, invert: bestDelta < 0 };
+}
+
+export function axesAreNearRest(rest: number[], current: number[], threshold = REST_THRESHOLD): boolean {
+  const count = Math.max(rest.length, current.length);
+  for (let i = 0; i < count; i++) {
+    if (Math.abs((current[i] ?? 0) - (rest[i] ?? 0)) > threshold) return false;
+  }
+  return true;
+}
+
+export function bindPrompt(name: AxisName): string {
+  switch (name) {
+    case "yaw":
+      return "Bind axes: move yaw fully right, then return to center.";
+    case "throttle":
+      return "Bind axes: move throttle fully up, then return to center.";
+    case "roll":
+      return "Bind axes: move roll fully right, then return to center.";
+    case "pitch":
+      return "Bind axes: move pitch fully back (nose up), then return to center.";
+  }
+}
+
+function parseBindings(value: unknown): GamepadBindings | null {
+  if (!isRecord(value) || !isRecord(value.axes) || !isRecord(value.buttons)) return null;
+  const axes = {} as Record<AxisName, number>;
+  const invert = { throttle: true, yaw: false, pitch: true, roll: false };
+  for (const name of AXIS_NAMES) {
+    const index = value.axes[name];
+    if (typeof index !== "number" || !Number.isInteger(index) || index < 0) return null;
+    axes[name] = index;
+    if (isRecord(value.invert) && typeof value.invert[name] === "boolean") {
+      invert[name] = value.invert[name];
+    }
+  }
+  const buttons = { ...DEFAULT_BUTTONS };
+  for (const key of ["arm", "reset", "camera", "debug"] as const) {
+    const index = value.buttons[key];
+    if (typeof index === "number" && Number.isFinite(index)) buttons[key] = index;
+  }
+  return { axes, invert, buttons };
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}

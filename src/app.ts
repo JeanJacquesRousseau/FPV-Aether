@@ -35,7 +35,7 @@ export async function startApp(): Promise<void> {
   settings = ensureSelections(settings, aircraftCatalog, locationsCatalog);
   saveSettings(store, settings);
 
-  const input = new InputManager(settings);
+  const input = new InputManager(settings, window, { store });
   const osd = new Osd();
   const debug = new DebugOverlay();
 
@@ -73,6 +73,8 @@ export async function startApp(): Promise<void> {
     () => {
       void reloadWorld();
     },
+    () => input.startBindAxes(),
+    () => input.getBindings(),
   );
 
   requireElement("settings-toggle").addEventListener("click", () => settingsPanel.toggle());
