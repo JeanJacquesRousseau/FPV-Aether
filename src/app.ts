@@ -176,6 +176,7 @@ export async function startApp(): Promise<void> {
       const renderPosition = nedToRender(state.position, world.renderBasis);
       const groundUp = world.getGroundHeight(renderPosition.x, renderPosition.z);
       if (flying) osd.update(state, -groundUp, aircraft.cellCount, frameDt, input.getOsdHint());
+      settingsPanel.refreshCalibrationStatus();
       const settingsOpen = settingsPanel.isOpen();
       const hideBanners = settingsOpen || !flying;
       const inputHint = requireElement("input-hint");

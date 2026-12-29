@@ -41,7 +41,7 @@ describe("F25 DS4 Bluetooth fingerprint", () => {
       expect(fingerprintDs4BtProfile(rest)?.axes.roll).toBe(2);
       expect(padNeedsBind(rest, null)).toBe(true);
       observeRestProof(rest, 0);
-      observeRestProof(rest, 500);
+      observeRestProof(pad(id, [0, 0, 0, 0, 0, -1]), 1);
       expect(defaultBindingsForPad(rest).axes.pitch).toBe(4);
       expect(padNeedsBind(rest, null)).toBe(false);
     });
@@ -53,7 +53,7 @@ describe("F25 DS4 Bluetooth fingerprint", () => {
       expect(fingerprintDs4BtProfile(rest)?.axes.roll).toBe(3);
       expect(padNeedsBind(rest, null)).toBe(true);
       observeRestProof(rest, 0);
-      observeRestProof(rest, 500);
+      observeRestProof(pad(id, [0, 0, 0, 0, 0, -1]), 1);
       expect(defaultBindingsForPad(rest).axes.roll).toBe(3);
       expect(padNeedsBind(rest, null)).toBe(false);
 
@@ -65,7 +65,9 @@ describe("F25 DS4 Bluetooth fingerprint", () => {
         now: () => now,
       });
       input.sample(0.001);
-      now = 500;
+      live = pad(id, [0, 0, 0, 0, 0, -1]);
+      input.sample(0.001);
+      live = pad(id, [0, 0, -1, 0, 0, -1]);
       input.sample(0.001);
       live = pad(id, [0, 0, -1, 0, 0, -1], { buttons: [true, false, false, false] });
       const command = input.sample(0.001);

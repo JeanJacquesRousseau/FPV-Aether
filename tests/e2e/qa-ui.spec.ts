@@ -79,6 +79,54 @@ test("F32: menu shows Gamepad API unavailable", async ({ page }) => {
   await expect(page.getByTestId("menu-input-status")).toContainText("GAMEPAD API UNAVAILABLE");
 });
 
+test("F37: Bind axes prompt advances as the wizard observes each axis", async ({ page }) => {
+  await page.addInitScript(() => {
+    const pad = {
+      id: "054c-09cc-Wireless Controller",
+      index: 0,
+      connected: true,
+      mapping: "",
+      timestamp: 1,
+      axes: [0, 0, -1, 0, 0, 0],
+      buttons: Array.from({ length: 4 }, () => ({ pressed: false, touched: false, value: 0 })),
+    };
+    Object.defineProperty(navigator, "getGamepads", {
+      configurable: true,
+      value: () => [pad],
+    });
+    (window as unknown as { __pad: typeof pad }).__pad = pad;
+  });
+  await page.goto("/");
+  await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
+  await page.getByTestId("fly-button").click();
+  await page.locator("#settings-toggle-flight").click();
+  await page.locator("#cal-bind").click();
+  await expect(page.locator("#cal-status")).toContainText("yaw fully right");
+
+  const move = async (axes: number[]) => {
+    await page.evaluate((next) => {
+      const pad = (window as unknown as { __pad: { axes: number[]; timestamp: number } }).__pad;
+      pad.axes = next;
+      pad.timestamp += 1;
+    }, axes);
+  };
+
+  await move([1, 0, -1, 0, 0, 0]);
+  await expect(page.locator("#cal-status")).toContainText("Return sticks to center");
+  await move([0, 0, -1, 0, 0, 0]);
+  await expect(page.locator("#cal-status")).toContainText("throttle fully up");
+  await move([0, -1, -1, 0, 0, 0]);
+  await expect(page.locator("#cal-status")).toContainText("Return sticks to center");
+  await move([0, 0, -1, 0, 0, 0]);
+  await expect(page.locator("#cal-status")).toContainText("roll fully right");
+  await move([0, 0, -1, 1, 0, 0]);
+  await expect(page.locator("#cal-status")).toContainText("Return sticks to center");
+  await move([0, 0, -1, 0, 0, 0]);
+  await expect(page.locator("#cal-status")).toContainText("pitch fully back");
+  await move([0, 0, -1, 0, -1, 0]);
+  await expect(page.locator("#cal-status")).toContainText("Capture center");
+});
+
 test("Settings Close stays visible at 390x844 without scrolling", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");

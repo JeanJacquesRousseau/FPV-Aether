@@ -61,7 +61,7 @@ describe("gamepad bindings", () => {
     setMappingLocked(false);
     forgetFingerprintedProfile(rest.id);
     observeRestProof(rest, 0);
-    observeRestProof(rest, 500);
+    observeRestProof(swappedPad({ axes: [0, 0, 0, 0, 0, -1] }), 1);
     const bindings = defaultBindingsForPad(rest);
     const pad = swappedPad({
       axes: [0, 0, 0, -1, 0.7, -1],
