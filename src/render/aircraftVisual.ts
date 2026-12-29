@@ -108,7 +108,9 @@ function createBladeGeometry(
     for (const side of [1, -1] as const) {
       const sampleAngle = angleRad + leadSign * side * halfAngle;
       const radial = new THREE.Vector3(Math.cos(sampleAngle) * radius, 0, Math.sin(sampleAngle) * radius);
-      const lift = side * Math.sin(pitch) * (chord / 2);
+      // side +1 is the trailing edge for this spin. Raise the leading edge so
+      // pitch is positive and the blade pushes air down.
+      const lift = -side * Math.sin(pitch) * (chord / 2);
       corners.push(radial.clone().add(new THREE.Vector3(0, lift + thickness / 2, 0)));
       corners.push(radial.clone().add(new THREE.Vector3(0, lift - thickness / 2, 0)));
     }
