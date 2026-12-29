@@ -334,7 +334,7 @@ export async function startApp(): Promise<void> {
     }
     if (!hasGoogleMapsKey(keys)) {
       googleEnabled = false;
-      showBanner(GOOGLE_MESSAGES.missingKey);
+      showMapBanner(GOOGLE_MESSAGES.missingKey);
       syncGoogleToggle();
       return;
     }
@@ -349,7 +349,7 @@ export async function startApp(): Promise<void> {
       googleEnabled = false;
       layer.hide();
       if (world instanceof GeodataWorld) world.setOpenDataVisible(true);
-      showBanner(result.message ?? GOOGLE_MESSAGES.load);
+      showMapBanner(result.message ?? GOOGLE_MESSAGES.load);
     }
     syncGoogleToggle();
   }
@@ -391,12 +391,13 @@ export async function startApp(): Promise<void> {
   function syncCameraButton(): void {
     requireElement("camera-toggle").textContent = rig.mode === "fpv" ? "Chase cam" : "FPV cam";
   }
-}
 
-function showBanner(message: string): void {
-  const banner = requireElement("map-banner");
-  banner.textContent = message;
-  banner.classList.remove("hidden");
+  function showMapBanner(message: string): void {
+    mapBannerText = message;
+    const banner = requireElement("map-banner");
+    banner.textContent = message;
+    banner.classList.remove("hidden");
+  }
 }
 
 function renderAttributions(open: Attribution[], google: Attribution[]): void {
