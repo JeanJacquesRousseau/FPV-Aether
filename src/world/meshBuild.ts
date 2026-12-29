@@ -36,10 +36,37 @@ export function normalizeRingCcw(ring: Array<[number, number]>): Array<[number, 
 }
 
 export function buildTerrainChunk(grid: TerrainGrid, minN: number, minE: number, size: number): THREE.Mesh {
+  const mesh = terrainMeshFromIndices(grid, minN, minE, size, null, "land");
+  if (!mesh) throw new Error("terrain chunk produced no triangles");
+  return mesh;
+}
+
+export function buildTerrainSurfaces(
+  grid: TerrainGrid,
+  minN: number,
+  minE: number,
+  size: number,
+  isWater: (north: number, east: number, elevationM: number) => boolean,
+): { land: THREE.Mesh | null; water: THREE.Mesh | null } {
+  return {
+    land: terrainMeshFromIndices(grid, minN, minE, size, isWater, "land"),
+    water: terrainMeshFromIndices(grid, minN, minE, size, isWater, "water"),
+  };
+}
+
+function terrainMeshFromIndices(
+  grid: TerrainGrid,
+  minN: number,
+  minE: number,
+  size: number,
+  isWater: ((north: number, east: number, elevationM: number) => boolean) | null,
+  surface: "land" | "water",
+): THREE.Mesh | null {
   const cell = grid.cellM;
   const cols = Math.ceil(size / cell) + 1;
   const rows = Math.ceil(size / cell) + 1;
   const positions: number[] = [];
+  const waterAt: boolean[] = [];
   const indices: number[] = [];
   for (let r = 0; r < rows; r++) {
     const north = minN + r * cell;
@@ -47,6 +74,7 @@ export function buildTerrainChunk(grid: TerrainGrid, minN: number, minE: number,
       const east = minE + c * cell;
       const height = sampleTerrainHeight(grid, north, east) ?? grid.originElev;
       positions.push(north, east, grid.originElev - height);
+      waterAt.push(isWater ? isWater(north, east, height) : false);
     }
   }
   // Winding chosen so the NED normal points toward -Down (up). After the NED
@@ -54,16 +82,26 @@ export function buildTerrainChunk(grid: TerrainGrid, minN: number, minE: number,
   for (let r = 0; r < rows - 1; r++) {
     for (let c = 0; c < cols - 1; c++) {
       const i = r * cols + c;
+      const corners = [i, i + 1, i + cols, i + cols + 1];
+      const waterCount = corners.filter((index) => waterAt[index]).length;
+      const triangleWater = waterCount >= 2;
+      if (isWater && surface === "water" && !triangleWater) continue;
+      if (isWater && surface === "land" && triangleWater) continue;
       indices.push(i, i + 1, i + cols, i + 1, i + cols + 1, i + cols);
     }
   }
+  if (indices.length === 0) return null;
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
-  const material = new THREE.MeshStandardMaterial({ color: 0x6d7f58, roughness: 0.95, metalness: 0 });
+  const material =
+    surface === "water"
+      ? new THREE.MeshStandardMaterial({ color: 0x2f6f8f, roughness: 0.18, metalness: 0.04, name: "water" })
+      : new THREE.MeshStandardMaterial({ color: 0x6d7f58, roughness: 0.95, metalness: 0, name: "terrain" });
   const mesh = new THREE.Mesh(geometry, material);
   mesh.receiveShadow = true;
+  mesh.userData.surface = surface === "water" ? "water" : "terrain";
   return mesh;
 }
 

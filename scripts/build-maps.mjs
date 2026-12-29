@@ -500,16 +500,32 @@ async function buildLocation(location) {
     heights,
   });
   writeFileSync(join(dir, "buildings.json"), JSON.stringify({ buildings }));
+  if (water.length === 0) {
+    throw new Error(`OSM water fetch returned no elements for ${location.id}`);
+  }
   const waterPolygons = [];
   for (const el of water) {
-    const ring = el.type === "way" ? ringFromGeometry(el.geometry) : null;
-    if (!ring || el.tags?.natural !== "water") continue;
-    waterPolygons.push({
-      ring: ring.map(([lat, lon]) => {
-        const ned = geoToNed(origin, lat, lon, origin.elevationM);
-        return [round2(ned.north), round2(ned.east)];
-      }),
-    });
+    const waterTagged = el.tags?.natural === "water" || el.tags?.waterway === "riverbank" || Boolean(el.tags?.water);
+    if (!waterTagged) continue;
+    const rings = [];
+    if (el.type === "way") {
+      const ring = ringFromGeometry(el.geometry);
+      if (ring) rings.push(ring);
+    } else if (el.type === "relation" && Array.isArray(el.members)) {
+      for (const member of el.members) {
+        if (member.role && member.role !== "outer") continue;
+        const ring = ringFromGeometry(member.geometry);
+        if (ring) rings.push(ring);
+      }
+    }
+    for (const ring of rings) {
+      waterPolygons.push({
+        ring: ring.map(([lat, lon]) => {
+          const ned = geoToNed(origin, lat, lon, origin.elevationM);
+          return [round2(ned.north), round2(ned.east)];
+        }),
+      });
+    }
   }
   writeFileSync(join(dir, "water.json"), JSON.stringify({ polygons: waterPolygons }));
   const manifest = {

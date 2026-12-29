@@ -67,7 +67,15 @@ export function raycastNedLocal(
   if (!hit || !hit.face) return null;
   const normal = hit.face.normal.clone().normalize();
   const name = `${hit.object.name} ${hit.object.parent?.name ?? ""}`;
-  const surface = name.includes("landmark") ? "landmark" : name.includes("building") ? "building" : "terrain";
+  const tagged = hit.object.userData.surface;
+  const surface =
+    tagged === "water" || name.includes("water")
+      ? "water"
+      : name.includes("landmark")
+        ? "landmark"
+        : name.includes("building")
+          ? "building"
+          : "terrain";
   return {
     point: { x: hit.point.x, y: hit.point.y, z: hit.point.z },
     normal: { x: normal.x, y: normal.y, z: normal.z },
