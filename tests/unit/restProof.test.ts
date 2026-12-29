@@ -1,8 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { fingerprintCacheKey, forgetFingerprintedProfile, setMappingLocked } from "../../src/input/bindings";
 import { defaultSettings } from "../../src/input/settings";
 import { InputManager } from "../../src/input/inputManager";
 import type { RawGamepadSnapshot } from "../../src/input/types";
+import { resetInputState } from "../../src/input/bindings";
 
 const ID = "Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 09cc)";
 
@@ -27,6 +28,8 @@ function manager(readPad: () => RawGamepadSnapshot, now: () => number): InputMan
     now,
   });
 }
+
+beforeEach(() => resetInputState());
 
 describe("F4-19 rest proof before fingerprint", () => {
   const cases = [

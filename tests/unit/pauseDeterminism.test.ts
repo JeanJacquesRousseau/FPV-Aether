@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
+import { resetInputState } from "../../src/input/bindings";
 import { parseAircraftCatalog } from "../../src/data/aircraftCatalog";
 import { EnvironmentModel } from "../../src/environment/environment";
 import { configForPreset } from "../../src/environment/presetsUi";
@@ -73,11 +74,19 @@ function standardMapping(): string {
   return "standard";
 }
 
+beforeEach(() => resetInputState());
+
 describe("pause failsafe", () => {
   it("does not enter RX-loss failsafe while intentionally paused", () => {
     let current = pad({ timestamp: 1 });
     let now = 0;
-    const target = { addEventListener() {}, removeEventListener() {} } as unknown as Window;
+    const listeners: Record<string, (event: { gamepad: { id: string; index: number } }) => void> = {};
+    const target = {
+      addEventListener(type: string, listener: (event: { gamepad: { id: string; index: number } }) => void) {
+        listeners[type] = listener;
+      },
+      removeEventListener() {},
+    } as unknown as Window;
     const input = new InputManager(defaultSettings(), target, {
       store: null,
       readPad: () => current,
@@ -93,6 +102,7 @@ describe("pause failsafe", () => {
 
     input.setPaused(true);
     input.setMenuCaptured(true);
+    const lostId = current.id;
     current = {
       connected: false,
       id: "",
@@ -102,6 +112,7 @@ describe("pause failsafe", () => {
       timestamp: 0,
       index: -1,
     };
+    listeners.gamepaddisconnected?.({ gamepad: { id: lostId, index: 0 } });
     for (let i = 0; i < 500; i++) {
       now += 1;
       input.sample(0.001);

@@ -217,6 +217,32 @@ export function resetRestProof(): void {
   restProof = null;
 }
 
+/** Clear fingerprint cache, rest proof, and the armed mapping lock. Tests call this between cases. */
+export function resetInputState(): void {
+  fingerprintedProfiles.clear();
+  restProof = null;
+  mappingLocked = false;
+}
+
+export function mappingReadable(
+  pad: Pick<RawGamepadSnapshot, "axes" | "buttons">,
+  bindings: GamepadBindings,
+): boolean {
+  const axesFit = AXIS_NAMES.every((name) => bindings.axes[name] < pad.axes.length);
+  const buttonsFit = (["arm", "reset", "camera", "debug"] as const).every(
+    (name) => bindings.buttons[name] < pad.buttons.length,
+  );
+  return axesFit && buttonsFit;
+}
+
+function shapeMatches(
+  pad: Pick<RawGamepadSnapshot, "axes" | "buttons" | "mapping">,
+  shape: unknown,
+): boolean {
+  if (!isRecord(shape)) return true;
+  return shape.axes === pad.axes.length && shape.buttons === pad.buttons.length && shape.mapping === pad.mapping;
+}
+
 function resolveFingerprintedProfile(pad: FingerprintPad): GamepadBindings | null {
   const key = pad.id ? fingerprintCacheKey(pad) : "";
   if (key && fingerprintedProfiles.has(key) && pad.mapping !== "standard") {
@@ -238,7 +264,11 @@ export function readBoundAxis(pad: RawGamepadSnapshot, bindings: GamepadBindings
   return pad.axes[bindings.axes[name]] ?? 0;
 }
 
-export function loadPadBindings(store: KeyValueStore, padId: string): GamepadBindings | null {
+export function loadPadBindings(
+  store: KeyValueStore,
+  padId: string,
+  pad?: Pick<RawGamepadSnapshot, "axes" | "buttons" | "mapping">,
+): GamepadBindings | null {
   if (!padId) return null;
   const raw = store.getItem(BINDINGS_KEY);
   if (!raw) return null;
@@ -246,7 +276,13 @@ export function loadPadBindings(store: KeyValueStore, padId: string): GamepadBin
     const parsed: unknown = JSON.parse(raw);
     if (!isRecord(parsed)) return null;
     const entry = parsed[padId];
-    return parseBindings(entry);
+    const bindings = parseBindings(entry);
+    if (!bindings) return null;
+    if (pad) {
+      if (isRecord(entry) && !shapeMatches(pad, entry.shape)) return null;
+      if (!mappingReadable(pad, bindings)) return null;
+    }
+    return bindings;
   } catch {
     return null;
   }
@@ -270,24 +306,29 @@ export function clearAllPadBindings(store: KeyValueStore): void {
   store.setItem(BINDINGS_KEY, "{}");
 }
 
-export function savePadBindings(store: KeyValueStore, padId: string, bindings: GamepadBindings): void {
+export function savePadBindings(
+  store: KeyValueStore,
+  padId: string,
+  bindings: GamepadBindings,
+  pad?: Pick<RawGamepadSnapshot, "axes" | "buttons" | "mapping">,
+): void {
   if (!padId) return;
-  let all: Record<string, GamepadBindings> = {};
+  let all: Record<string, unknown> = {};
   const raw = store.getItem(BINDINGS_KEY);
   if (raw) {
     try {
       const parsed: unknown = JSON.parse(raw);
-      if (isRecord(parsed)) {
-        for (const [key, value] of Object.entries(parsed)) {
-          const bindingsValue = parseBindings(value);
-          if (bindingsValue) all[key] = bindingsValue;
-        }
-      }
+      if (isRecord(parsed)) all = { ...parsed };
     } catch {
       all = {};
     }
   }
-  all[padId] = cloneBindings(bindings);
+  all[padId] = {
+    ...cloneBindings(bindings),
+    ...(pad
+      ? { shape: { axes: pad.axes.length, buttons: pad.buttons.length, mapping: pad.mapping } }
+      : {}),
+  };
   store.setItem(BINDINGS_KEY, JSON.stringify(all));
 }
 
@@ -296,7 +337,7 @@ export function resolvePadBindings(
   pad: RawGamepadSnapshot,
 ): GamepadBindings {
   if (store && pad.id) {
-    const saved = loadPadBindings(store, pad.id);
+    const saved = loadPadBindings(store, pad.id, pad);
     if (saved) return saved;
   }
   return defaultBindingsForPad(pad);

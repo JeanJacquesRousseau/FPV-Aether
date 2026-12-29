@@ -45,7 +45,13 @@ async function attributionOverlaps(page: Page): Promise<string[]> {
         if (hits(attribution, rect)) names.push(child.id || child.className || child.tagName);
       }
     }
-    for (const selector of ["[data-testid=input-hint]", "[data-testid=storage-notice]", "[data-testid=map-banner]", "[data-testid=status-line]"]) {
+    for (const selector of [
+      "[data-testid=input-hint]",
+      "[data-testid=storage-notice]",
+      "[data-testid=map-banner]",
+      "[data-testid=status-line]",
+      "[data-testid=menu-input-status]",
+    ]) {
       const node = document.querySelector(selector);
       if (!node || node.classList.contains("hidden")) continue;
       if (hits(attribution, node.getBoundingClientRect())) names.push(selector);
@@ -68,6 +74,11 @@ for (const viewport of VIEWPORTS) {
         await page.getByTestId("location-selector").selectOption("mtl-olympic-stadium");
         await expect(page.getByTestId("location-selector")).toHaveValue("mtl-olympic-stadium");
         await page.waitForTimeout(1500);
+        if (!controller) {
+          await expect(page.getByTestId("menu-input-status")).toBeVisible();
+          const menuOverlaps = await attributionOverlaps(page);
+          expect(menuOverlaps, menuOverlaps.join(", ")).toEqual([]);
+        }
         await page.getByTestId("fly-button").click();
         await expect(page.getByTestId("osd")).toBeVisible();
         await expect(page.getByTestId("attribution")).toBeVisible();

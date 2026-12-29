@@ -320,6 +320,14 @@ export async function startApp(): Promise<void> {
       }
       debug.update(input.getLastProcessed(), loop.getStats());
       requireElement("loading-map").classList.toggle("hidden", worldReady);
+      const menuStatus = requireElement("menu-input-status");
+      if (!flying && (hint === "CONNECT CONTROLLER / PRESS ANY BUTTON" || hint === "GAMEPAD API UNAVAILABLE")) {
+        menuStatus.textContent = hint;
+        menuStatus.classList.remove("hidden");
+      } else {
+        menuStatus.textContent = "";
+        menuStatus.classList.add("hidden");
+      }
       const status = requireElement("status-line");
       status.textContent = flying
         ? `${aircraft.name} · ${location.name} · ${rig.mode === "fpv" ? "FPV" : "Chase"}`
@@ -483,6 +491,7 @@ export async function startApp(): Promise<void> {
 
   function setFlying(next: boolean): void {
     flying = next;
+    document.body.classList.toggle("flying", flying);
     menu.classList.toggle("hidden", flying);
     flightBar.classList.toggle("hidden", !flying);
     osdRoot.classList.toggle("hidden", !flying);
@@ -552,6 +561,8 @@ export async function startApp(): Promise<void> {
     input.setMenuCaptured(true);
     const panel = await loadWeatherPanel();
     if (!paused) return;
+    document.body.classList.add("weather-open");
+    document.body.classList.toggle("flying", flying);
     panel.show({
       presetId: currentPresetId(),
       quality: weatherSettings.quality,
@@ -581,6 +592,7 @@ export async function startApp(): Promise<void> {
   function closeWeather(applied: boolean): void {
     if (!applied) cancelWeatherPreview();
     weatherPanel?.hide();
+    document.body.classList.remove("weather-open");
     previewConfig = null;
     paused = false;
     input.setPaused(false);

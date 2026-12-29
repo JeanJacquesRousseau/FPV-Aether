@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
+import { resetInputState } from "../../src/input/bindings";
 import { defaultSettings } from "../../src/input/settings";
 import { InputManager } from "../../src/input/inputManager";
 import type { RawGamepadSnapshot } from "../../src/input/types";
@@ -14,6 +15,8 @@ function pad(buttons: boolean[], axes = [0, 0, 0, 0], timestamp = 1): RawGamepad
     index: 0,
   };
 }
+
+beforeEach(() => resetInputState());
 
 describe("weather menu pad edges", () => {
   it("fires Cross and Circle once on press and keeps menu buttons out of the RC frame", () => {
