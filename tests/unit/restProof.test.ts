@@ -29,7 +29,7 @@ describe("F35 discriminating layout confirmation", () => {
       name: "layout A",
       held: [0, 0, -1, 0, 0, -1],
       rest: [0, 0, 0, -1, 0, -1],
-      l2: [0, 0, 0, 0, 0, -1],
+      l2: [0, 0, 0, 0.5, 0, -1],
       rollRight: [0, 0, 0.5, -1, 0, -1],
       rollAxis: 2,
     },
@@ -37,7 +37,7 @@ describe("F35 discriminating layout confirmation", () => {
       name: "layout B",
       held: [0, 0, 0, -1, 0, -1],
       rest: [0, 0, -1, 0, 0, -1],
-      l2: [0, 0, 0, 0, 0, -1],
+      l2: [0, 0, 0.5, 0, 0, -1],
       rollRight: [0, 0, -1, 0.5, 0, -1],
       rollAxis: 3,
     },
@@ -69,13 +69,8 @@ describe("F35 discriminating layout confirmation", () => {
         input.sample(0.001);
         current = pad(id, fixture.rest, [true, false, false, false]);
         input.sample(0.001);
-        // Release from the held pose returns a stick that only one layout owns, so this may confirm.
-        // The held pose itself must not have cached the other layout.
-        if (input.needsBind()) {
-          expect(input.isArmed()).toBe(false);
-        } else {
-          expect(input.getBindings().axes.roll).toBe(fixture.rollAxis);
-        }
+        expect(input.needsBind()).toBe(true);
+        expect(input.isArmed()).toBe(false);
       });
 
       it(`confirms ${fixture.name} on ${id} after one L2 press`, () => {
@@ -119,7 +114,8 @@ describe("F36 bind banner clears when the layout is confirmed", () => {
 
     current = pad(id, [0, 0, 0, -1, 0, -1]);
     input.sample(0.001);
-    current = pad(id, [0, 0, 0, 0, 0, -1]);
+    input.sample(0.001);
+    current = pad(id, [0, 0, 0, 0.5, 0, -1]);
     input.sample(0.001);
     expect(input.needsBind()).toBe(false);
     expect(input.getArmBlockReason()).toBeNull();

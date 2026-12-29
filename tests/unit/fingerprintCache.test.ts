@@ -34,7 +34,7 @@ describe("F27 fingerprint cache key", () => {
         now: () => now,
       });
       input.sample(0.001);
-      current = { ...current, axes: [0, 0, 0, 0, 0, -1] };
+      current = { ...current, axes: [0, 0, 0, 0.5, 0, -1] };
       input.sample(0.001);
       current = { ...current, axes: [0, 0, 0, -1, 0, -1] };
       input.sample(0.001);

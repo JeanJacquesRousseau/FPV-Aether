@@ -99,12 +99,26 @@ let mappingLocked = false;
 
 type FingerprintPad = Pick<RawGamepadSnapshot, "id" | "mapping" | "axes"> & {
   buttons?: RawGamepadSnapshot["buttons"];
+  index?: number;
 };
 
-/** Cache identity includes the live pad shape so two devices that share an id cannot reuse a layout. */
+/** Cache identity includes slot and shape so two pads that share an id cannot reuse a layout. */
 export function fingerprintCacheKey(pad: FingerprintPad): string {
   const buttons = pad.buttons?.length ?? 0;
-  return `${pad.id}|${pad.axes.length}|${buttons}|${pad.mapping}`;
+  const index = pad.index ?? 0;
+  return `${index}|${pad.id}|${pad.axes.length}|${buttons}|${pad.mapping}`;
+}
+
+function keyMatchesSlot(key: string, padId: string, index?: number): boolean {
+  const parts = key.split("|");
+  if (parts.length < 2 || parts[1] !== padId) return false;
+  if (index === undefined) return true;
+  return parts[0] === String(index);
+}
+
+function clearProofKey(key: string): void {
+  lastAxesByKey.delete(key);
+  proofByKey.delete(key);
 }
 
 /** While armed, mapping must not be re-detected or replaced. */
@@ -113,20 +127,28 @@ export function setMappingLocked(locked: boolean): void {
 }
 
 /** Forget a cached layout so a later disarmed connect can fingerprint again. */
-export function forgetFingerprintedProfile(padId: string): void {
+export function forgetFingerprintedProfile(padId: string, index?: number): void {
   if (mappingLocked || !padId) return;
+  dropPadSlot(padId, index);
+}
+
+/** Drop the cached layout and proof for one pad slot, or for every slot with this id. */
+export function dropPadSlot(padId: string, index?: number): void {
+  if (!padId) return;
   for (const key of [...fingerprintedProfiles.keys()]) {
-    if (key === padId || key.startsWith(`${padId}|`)) fingerprintedProfiles.delete(key);
+    if (keyMatchesSlot(key, padId, index)) fingerprintedProfiles.delete(key);
   }
-  if (restProof && (restProof.key === padId || restProof.key.startsWith(`${padId}|`))) restProof = null;
+  for (const key of [...proofByKey.keys()]) {
+    if (keyMatchesSlot(key, padId, index)) clearProofKey(key);
+  }
   for (const key of [...lastAxesByKey.keys()]) {
-    if (key === padId || key.startsWith(`${padId}|`)) lastAxesByKey.delete(key);
+    if (keyMatchesSlot(key, padId, index)) lastAxesByKey.delete(key);
   }
 }
 
-/** Drop cached layouts for this pad so the next disarmed rest sample fingerprints again. */
-export function beginFingerprintConnect(padId: string): void {
-  forgetFingerprintedProfile(padId);
+/** Drop cached layouts for this pad slot so the next disarmed connect fingerprints again. */
+export function beginFingerprintConnect(padId: string, index?: number): void {
+  forgetFingerprintedProfile(padId, index);
 }
 
 export function padHasKnownProfile(pad: FingerprintPad): boolean {
@@ -146,98 +168,126 @@ export function defaultBindingsForPad(pad: FingerprintPad): GamepadBindings {
 export const REST_PROOF_MS = 500;
 const PROOF_STICK_REST = 0.1;
 const PROOF_TRIGGER_REST = 0.1;
-const PROOF_FULL_DEFLECT = 0.99;
 
 const CANDIDATE_PROFILES = [
   { id: "rx-then-l2", bindings: DS4_BT_RX_THEN_L2, sticks: [0, 1, 2, 4], triggers: [3, 5] },
   { id: "l2-then-rx", bindings: DS4_BT_L2_THEN_RX, sticks: [0, 1, 3, 4], triggers: [2, 5] },
 ] as const;
 
-let restProof: { key: string; profileId: string; startedMs: number } | null = null;
 const lastAxesByKey = new Map<string, number[]>();
+
+interface PadProof {
+  /** Unique rest layout observed as the first pose of this connection, if any. */
+  originRest: string | null;
+  /** Unique rest held across two samples after the connection started elsewhere. */
+  stableRest: string | null;
+  /** Profile whose trigger travel began from that origin rest. */
+  travelProfile: string | null;
+  anchors: Array<number | null>;
+}
+
+const proofByKey = new Map<string, PadProof>();
 
 export const IDENTIFY_HINT = "BIND AXES — press L2 / R2 once to identify your controller";
 
-function triggerMovedOffRest(previous: number[], axes: number[], profile: (typeof CANDIDATE_PROFILES)[number]): boolean {
+function profileAtRest(axes: number[], profile: (typeof CANDIDATE_PROFILES)[number]): boolean {
   const sticksRest = profile.sticks.every((index) => near(axes[index], 0, PROOF_STICK_REST));
-  if (!sticksRest) return false;
-  return profile.triggers.some((index) => {
-    const before = previous[index];
-    const after = axes[index];
-    return typeof before === "number" && typeof after === "number" && near(before, -1, PROOF_TRIGGER_REST) && after > before + 0.15;
-  });
+  const triggersRest = profile.triggers.every((index) => near(axes[index], -1, PROOF_TRIGGER_REST));
+  return sticksRest && triggersRest;
 }
 
-function stickReturnedToCenter(previous: number[], axes: number[], axis: number): boolean {
-  const before = previous[axis];
-  const after = axes[axis];
-  return typeof before === "number" && typeof after === "number" && Math.abs(before) >= PROOF_FULL_DEFLECT && Math.abs(after) <= PROOF_STICK_REST;
+function uniqueRestProfile(axes: number[]): (typeof CANDIDATE_PROFILES)[number] | null {
+  const matched = CANDIDATE_PROFILES.filter((profile) => profileAtRest(axes, profile));
+  return matched.length === 1 ? matched[0]! : null;
+}
+
+function sticksCentered(axes: number[], profile: (typeof CANDIDATE_PROFILES)[number]): boolean {
+  return profile.sticks.every((index) => near(axes[index], 0, PROOF_STICK_REST));
 }
 
 /**
- * Confirm a mapping "" layout only after a discriminating change.
- * A still pose can match either layout, so rest alone never confirms.
+ * Confirm a mapping "" layout only after a trigger press that started from the
+ * unique rest pose seen when this pad connected.
+ * A stick leaving −1, a trigger crossing 0, or a stick and trigger moving together
+ * can match the other layout, so those poses stay on Bind axes.
  */
 export function observeRestProof(pad: FingerprintPad, _nowMs: number, hasSavedBinding = false): void {
   if (mappingLocked || hasSavedBinding) return;
-  if (!pad.id || pad.mapping !== "") {
-    restProof = null;
-    return;
-  }
-  if (!(isDualShock4Product(pad.id) || isDualShock4Id(pad.id))) {
-    restProof = null;
-    return;
-  }
+  if (!pad.id || pad.mapping !== "") return;
+  if (!(isDualShock4Product(pad.id) || isDualShock4Id(pad.id))) return;
   const key = fingerprintCacheKey(pad);
   if (fingerprintedProfiles.has(key)) return;
   if (pad.axes.length < 6) {
-    restProof = null;
+    clearProofKey(key);
     return;
   }
 
   const previous = lastAxesByKey.get(key);
   lastAxesByKey.set(key, [...pad.axes]);
-  if (!previous) return;
+  const proof = proofByKey.get(key) ?? {
+    originRest: null,
+    stableRest: null,
+    travelProfile: null,
+    anchors: [null, null, null, null, null, null],
+  };
+  for (const index of [2, 3, 5]) {
+    if (near(pad.axes[index], -1, PROOF_TRIGGER_REST)) proof.anchors[index] = pad.axes[index] ?? -1;
+  }
 
-  const explained = CANDIDATE_PROFILES.filter((profile) => triggerMovedOffRest(previous, pad.axes, profile));
-  const explainedProfile = explained[0];
-  if (explained.length === 1 && explainedProfile) {
-    fingerprintedProfiles.set(key, cloneBindings(explainedProfile.bindings));
+  if (!previous) {
+    proof.originRest = uniqueRestProfile(pad.axes)?.id ?? null;
+    proof.travelProfile = null;
+    proofByKey.set(key, proof);
     return;
   }
 
-  const returned = [2, 3].filter((axis) => stickReturnedToCenter(previous, pad.axes, axis));
-  const axis = returned[0];
-  if (returned.length !== 1 || axis === undefined) return;
-  const owners = CANDIDATE_PROFILES.filter((profile) => (profile.sticks as readonly number[]).includes(axis));
-  const owner = owners[0];
-  if (owners.length === 1 && owner) {
-    fingerprintedProfiles.set(key, cloneBindings(owner.bindings));
+  const currentRest = uniqueRestProfile(pad.axes);
+  const previousRest = uniqueRestProfile(previous);
+  if (currentRest && previousRest?.id === currentRest.id) proof.stableRest = currentRest.id;
+  const restReady = proof.originRest ?? proof.stableRest;
+  if (restReady && previousRest?.id === restReady) {
+    proof.travelProfile = restReady;
   }
+
+  const origin = CANDIDATE_PROFILES.find((profile) => profile.id === proof.travelProfile);
+  if (origin && sticksCentered(pad.axes, origin)) {
+    const moved = origin.triggers.some((index) => {
+      const anchor = proof.anchors[index];
+      const after = pad.axes[index];
+      return typeof anchor === "number" && typeof after === "number" && after - anchor > 0.15 && after > 0.05;
+    });
+    const onlyThis = CANDIDATE_PROFILES.filter((profile) => {
+      if (profile.id !== origin.id) return false;
+      return sticksCentered(pad.axes, profile);
+    });
+    if (moved && onlyThis.length === 1) {
+      fingerprintedProfiles.set(key, cloneBindings(origin.bindings));
+      clearProofKey(key);
+      return;
+    }
+  } else if (origin && !sticksCentered(pad.axes, origin)) {
+    // A stick moved with the trigger. That pose can match the other layout.
+    proof.travelProfile = null;
+  }
+
+  proofByKey.set(key, proof);
 }
 
 export function resetRestProof(): void {
-  restProof = null;
   lastAxesByKey.clear();
+  proofByKey.clear();
 }
 
 /** Drop a confirmed layout even while the mapping is locked, so the next arm needs a fresh confirmation. */
-export function dropConfirmedLayout(padId: string): void {
-  if (!padId) return;
-  for (const key of [...fingerprintedProfiles.keys()]) {
-    if (key === padId || key.startsWith(`${padId}|`)) fingerprintedProfiles.delete(key);
-  }
-  if (restProof && (restProof.key === padId || restProof.key.startsWith(`${padId}|`))) restProof = null;
-  for (const key of [...lastAxesByKey.keys()]) {
-    if (key === padId || key.startsWith(`${padId}|`)) lastAxesByKey.delete(key);
-  }
+export function dropConfirmedLayout(padId: string, index?: number): void {
+  dropPadSlot(padId, index);
 }
 
 /** Clear fingerprint cache, rest proof, and the armed mapping lock. Tests call this between cases. */
 export function resetInputState(): void {
   fingerprintedProfiles.clear();
-  restProof = null;
   lastAxesByKey.clear();
+  proofByKey.clear();
   mappingLocked = false;
 }
 
