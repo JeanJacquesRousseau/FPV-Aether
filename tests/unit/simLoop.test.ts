@@ -58,4 +58,35 @@ describe("simulation loop", () => {
     expect(steps).toBeGreaterThanOrEqual(499);
     expect(steps).toBeLessThanOrEqual(500);
   });
+
+  it("P-INT-06: caps substeps at 50 and drops excess accumulated time", () => {
+    const catalog = parseAircraftCatalog(JSON.parse(readFileSync(join(root, "public/data/aircraft.json"), "utf8")));
+    const aircraft = catalog.aircraft[0]!;
+    const model = new PlaceholderQuadModel();
+    model.init(aircraft, { position: { x: 0, y: 1, z: 0 }, yawRad: 0 });
+    const loop = new SimulationLoop(model, new FlatWorld());
+    const steps = loop.advance(2, () => ({
+      throttle: 0,
+      roll: 0,
+      pitch: 0,
+      yaw: 0,
+      armed: false,
+      environment: CALM_ENVIRONMENT,
+    }));
+    expect(steps).toBe(50);
+    expect(loop.getCurrentState().time).toBeCloseTo(50 * PHYSICS_DT, 10);
+    expect(loop.getStats().droppedTimeS).toBeCloseTo(2 - 50 * PHYSICS_DT, 10);
+
+    const configurable = new SimulationLoop(model, new FlatWorld(), { maxStepsPerFrame: 10 });
+    const limited = configurable.advance(0.05, () => ({
+      throttle: 0,
+      roll: 0,
+      pitch: 0,
+      yaw: 0,
+      armed: false,
+      environment: CALM_ENVIRONMENT,
+    }));
+    expect(limited).toBe(10);
+    expect(configurable.getStats().droppedTimeS).toBeGreaterThan(0);
+  });
 });

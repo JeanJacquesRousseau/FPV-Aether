@@ -5,17 +5,22 @@ import { lerpVec3, slerp } from "../physics/math";
 export const DEFAULT_PHYSICS_HZ = 1000;
 export const PHYSICS_HZ = DEFAULT_PHYSICS_HZ;
 export const PHYSICS_DT = 1 / PHYSICS_HZ;
-const MAX_FRAME_DT = 0.1;
+/** Acceptance criterion P-INT-06: cap physics substeps after a stall. */
+export const DEFAULT_MAX_STEPS_PER_FRAME = 50;
 
 export interface SimLoopStats {
   stepsLastSecond: number;
   physicsHz: number;
   alpha: number;
+  droppedTimeS: number;
+  droppedTimeTotalS: number;
 }
 
 export interface SimulationLoopOptions {
   /** Physics rate in Hz. Defaults to 1000 (1 ms step). */
   physicsHz?: number;
+  /** Maximum fixed steps advanced in one render frame. Defaults to 50. */
+  maxStepsPerFrame?: number;
 }
 
 /**
@@ -25,7 +30,7 @@ export interface SimulationLoopOptions {
 export class SimulationLoop {
   readonly physicsHz: number;
   readonly physicsDt: number;
-  private readonly maxStepsPerFrame: number;
+  readonly maxStepsPerFrame: number;
   private accumulator = 0;
   private previous: RigidBodyState;
   private current: RigidBodyState;
@@ -33,6 +38,8 @@ export class SimulationLoop {
   private windowTime = 0;
   private stepsLastSecond = 0;
   private lastAlpha = 0;
+  private droppedTimeS = 0;
+  private droppedTimeTotalS = 0;
 
   constructor(
     private readonly model: FlightModel,
@@ -43,9 +50,13 @@ export class SimulationLoop {
     if (!Number.isFinite(hz) || hz <= 0) {
       throw new Error(`physicsHz must be a positive number, got ${String(hz)}`);
     }
+    const maxSteps = options.maxStepsPerFrame ?? DEFAULT_MAX_STEPS_PER_FRAME;
+    if (!Number.isFinite(maxSteps) || maxSteps < 1) {
+      throw new Error(`maxStepsPerFrame must be >= 1, got ${String(maxSteps)}`);
+    }
     this.physicsHz = hz;
     this.physicsDt = 1 / hz;
-    this.maxStepsPerFrame = Math.max(1, Math.ceil(MAX_FRAME_DT * hz));
+    this.maxStepsPerFrame = Math.floor(maxSteps);
     this.current = model.getState();
     this.previous = cloneState(this.current);
   }
@@ -56,6 +67,7 @@ export class SimulationLoop {
     this.previous = cloneState(this.current);
     this.accumulator = 0;
     this.lastAlpha = 0;
+    this.droppedTimeS = 0;
   }
 
   /**
@@ -64,8 +76,9 @@ export class SimulationLoop {
    * frameDt may come from the wall clock; the physics step itself must not.
    */
   advance(frameDt: number, sampleInputs: () => FlightInputs): number {
-    const dt = Math.min(Math.max(frameDt, 0), MAX_FRAME_DT);
+    const dt = Math.max(frameDt, 0);
     this.accumulator += dt;
+    this.droppedTimeS = 0;
     let steps = 0;
     while (this.accumulator >= this.physicsDt && steps < this.maxStepsPerFrame) {
       this.previous = cloneState(this.current);
@@ -74,7 +87,9 @@ export class SimulationLoop {
       this.accumulator -= this.physicsDt;
       steps += 1;
     }
-    if (steps === this.maxStepsPerFrame) {
+    if (this.accumulator >= this.physicsDt) {
+      this.droppedTimeS = this.accumulator;
+      this.droppedTimeTotalS += this.accumulator;
       this.accumulator = 0;
     }
     this.stepsInWindow += steps;
@@ -84,7 +99,7 @@ export class SimulationLoop {
       this.stepsInWindow = 0;
       this.windowTime = 0;
     }
-    this.lastAlpha = this.accumulator / this.physicsDt;
+    this.lastAlpha = this.physicsDt > 0 ? this.accumulator / this.physicsDt : 0;
     return steps;
   }
 
@@ -113,6 +128,8 @@ export class SimulationLoop {
       stepsLastSecond: this.stepsLastSecond,
       physicsHz: this.physicsHz,
       alpha: this.lastAlpha,
+      droppedTimeS: this.droppedTimeS,
+      droppedTimeTotalS: this.droppedTimeTotalS,
     };
   }
 }
