@@ -24,10 +24,14 @@ describe("F27 fingerprint cache key", () => {
         timestamp: 1,
         index: 0,
       };
+      let now = 0;
       const input = new InputManager(defaultSettings(), { addEventListener() {}, removeEventListener() {} } as unknown as Window, {
         store: null,
         readPad: () => current,
+        now: () => now,
       });
+      input.sample(0.001);
+      now = 500;
       input.sample(0.001);
       expect(input.needsBind()).toBe(false);
 
