@@ -14,17 +14,18 @@ import {
   sub,
   type Vec3,
 } from "./math";
+import { renderQuatToNedFrd } from "./frames";
 import { axisRateRad } from "./rates";
 import type { CollisionWorld, FlightInputs, RigidBodyState, SpawnPose } from "./types";
 
 /**
  * Placeholder quad step.
  *
- * Body frame: +Y thrust/up, -Z nose/forward, +X right.
- * Stick signs expected by this step:
- * - roll +1 = roll right
- * - pitch +1 = nose up (stick back)
- * - yaw +1 = yaw right
+ * Physics frame: world NED, body FRD. Quaternion is body FRD to world NED.
+ * Canonical RC frame:
+ * - roll +1 = stick right = roll right = positive rotation about body +X
+ * - pitch +1 = stick forward = nose down = negative rotation about body +Y
+ * - yaw +1 = stick right = yaw right = positive rotation about body +Z
  *
  * This is intentionally simple. A later FlightModel can replace it without
  * changing the sim loop.
@@ -53,10 +54,9 @@ export function paramsFromAircraft(aircraft: AircraftDefinition): PlaceholderPar
   const dragQuadratic = physics?.aero.quadDrag.x ?? aircraft.dragQuadratic;
   const inertia = physics
     ? {
-        // Render/placeholder body is +Y up. FRD ixx→X, izz→Y, iyy→Z.
         x: physics.inertia.ixx,
-        y: physics.inertia.izz,
-        z: physics.inertia.iyy,
+        y: physics.inertia.iyy,
+        z: physics.inertia.izz,
       }
     : {
         x: mass * arm * arm * 0.35,
@@ -76,15 +76,15 @@ export function paramsFromAircraft(aircraft: AircraftDefinition): PlaceholderPar
   };
 }
 
-export function createSpawnState(spawn: SpawnPose, groundHeight: number, radius: number): RigidBodyState {
+export function createSpawnState(spawn: SpawnPose, groundDown: number, radius: number): RigidBodyState {
   return {
     position: {
       x: spawn.position.x,
-      y: Math.max(spawn.position.y, groundHeight + radius),
-      z: spawn.position.z,
+      y: spawn.position.y,
+      z: Math.min(spawn.position.z, groundDown - radius),
     },
     velocity: { x: 0, y: 0, z: 0 },
-    orientation: quatFromYaw(spawn.yawRad),
+    orientation: renderQuatToNedFrd(quatFromYaw(spawn.yawRad)),
     angularVelocity: { x: 0, y: 0, z: 0 },
     armed: false,
     throttle: 0,
@@ -97,13 +97,11 @@ function targetBodyRates(inputs: FlightInputs, params: PlaceholderParams): Vec3 
   if (!inputs.armed) {
     return { x: 0, y: 0, z: 0 };
   }
-  // Positive pitch stick (nose up) is negative rotation about +X.
+  // FRD: roll about +X, pitch about +Y, yaw about +Z.
+  const rollRate = axisRateRad(inputs.roll, params.rates, 0);
   const pitchRate = -axisRateRad(inputs.pitch, params.rates, 1);
-  // Positive yaw stick (yaw right) is negative rotation about +Y in this frame.
-  const yawRate = -axisRateRad(inputs.yaw, params.rates, 2);
-  // Positive roll stick (roll right) is negative rotation about +Z.
-  const rollRate = -axisRateRad(inputs.roll, params.rates, 0);
-  return { x: pitchRate, y: yawRate, z: rollRate };
+  const yawRate = axisRateRad(inputs.yaw, params.rates, 2);
+  return { x: rollRate, y: pitchRate, z: yawRate };
 }
 
 /**
@@ -140,21 +138,17 @@ export function stepPlaceholderQuad(
 
   const orientation = integrateOrientation(state.orientation, omega, dt);
 
-  const thrustBody = { x: 0, y: throttle * params.maxThrustN, z: 0 };
+  const thrustBody = { x: 0, y: 0, z: -throttle * params.maxThrustN };
   const thrustWorld = quatRotate(orientation, thrustBody);
-  const env = inputs.environment.sample(state.time, {
-    x: -state.position.z,
-    y: state.position.x,
-    z: -state.position.y,
-  });
-  const wind = { x: env.windNed.y, y: -env.windNed.z, z: -env.windNed.x };
+  const env = inputs.environment.sample(state.time, state.position);
+  const wind = env.windNed;
   const airVelocity = sub(state.velocity, wind);
   const speed = length(airVelocity);
   const drag = add(
     scale(airVelocity, -params.dragLinear),
     scale(airVelocity, -params.dragQuadratic * speed),
   );
-  const gravity = { x: 0, y: -GRAVITY * params.massKg, z: 0 };
+  const gravity = { x: 0, y: 0, z: GRAVITY * params.massKg };
   const force = add(add(thrustWorld, drag), gravity);
   const accel = scale(force, 1 / params.massKg);
 
@@ -170,14 +164,14 @@ export function stepPlaceholderQuad(
   };
 
   const radius = params.collisionRadius;
-  const ground = world.getGroundHeight(position.x, position.z);
+  const ground = world.getGroundHeight(position.x, position.y);
   let onGround = false;
-  if (position.y < ground + radius) {
-    position = { ...position, y: ground + radius };
-    if (velocity.y < 0) velocity.y = 0;
+  if (position.z > ground - radius) {
+    position = { ...position, z: ground - radius };
+    if (velocity.z > 0) velocity.z = 0;
     const friction = Math.exp(-8 * dt);
     velocity.x *= friction;
-    velocity.z *= friction;
+    velocity.y *= friction;
     omega.x *= friction;
     omega.y *= friction;
     omega.z *= friction;
@@ -205,10 +199,10 @@ export function stepPlaceholderQuad(
   }
 
   // Keep a resting craft from sinking if the ground query changes under it.
-  const groundAfter = world.getGroundHeight(position.x, position.z);
-  if (position.y < groundAfter + radius) {
-    position.y = groundAfter + radius;
-    if (velocity.y < 0) velocity.y = 0;
+  const groundAfter = world.getGroundHeight(position.x, position.y);
+  if (position.z > groundAfter - radius) {
+    position.z = groundAfter - radius;
+    if (velocity.z > 0) velocity.z = 0;
     onGround = true;
   }
 

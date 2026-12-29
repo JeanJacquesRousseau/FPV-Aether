@@ -1,7 +1,7 @@
 import { DEFAULT_INVERT } from "./mapping";
 import { AXIS_NAMES, type AxisName, type InputSettings } from "./types";
 
-export const SETTINGS_KEY = "aether-fpv-settings-v1";
+export const SETTINGS_KEY = "aether-fpv-settings-v2";
 
 export interface KeyValueStore {
   getItem(key: string): string | null;
@@ -17,6 +17,7 @@ export function defaultSettings(): InputSettings {
   }
   return {
     throttleMode: "center-zero",
+    incrementalRate: 0.8,
     axes,
     calibration,
     buttons: {
@@ -64,6 +65,9 @@ function mergeSettings(defaults: InputSettings, parsed: Record<string, unknown>)
     parsed.throttleMode === "incremental"
   ) {
     next.throttleMode = parsed.throttleMode;
+  }
+  if (typeof parsed.incrementalRate === "number" && Number.isFinite(parsed.incrementalRate) && parsed.incrementalRate > 0) {
+    next.incrementalRate = parsed.incrementalRate;
   }
   if (typeof parsed.selectedAircraftId === "string") next.selectedAircraftId = parsed.selectedAircraftId;
   if (typeof parsed.selectedLocationId === "string") next.selectedLocationId = parsed.selectedLocationId;

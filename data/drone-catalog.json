@@ -12,13 +12,14 @@
     "geometry": "Symmetric quad-X. Use published motor diagonals where available. For other DJI aircraft, estimate diagonal as sqrt((L-D)^2+(W-D)^2) when published dimensions include propellers or ducts, or 0.85*sqrt(L^2+W^2) when unfolded dimensions exclude propellers (approximately the Mavic 3 ratio).",
     "thrust": "Thrust-to-weight ratios are engineering estimates by aircraft class. Maximum total thrust = T/W * m * g. They are not measurements.",
     "inertia": "20% of all-up mass represents motors, propellers and outer arms, distributed as four equal point masses at (±a, ±a), where a = wheelbase/(2*sqrt(2)). The battery and remaining mass are uniform boxes centered at the center of gravity. With L = wheelbase, battery box = 0.40L × 0.22L × 0.15L and central body = 0.55L × 0.40L × 0.20L. In FRD, Ixx=m(w²+h²)/12, Iyy=m(l²+h²)/12, Izz=m(l²+w²)/12.",
-    "drag": "Original catalog calibration for existing aircraft other than Mavic 3. Still air, rho=1.225 kg/m³, g=9.81 m/s². Assume steady horizontal flight at the reference top speed and a reference nose-down pitch: published maximum pitch for GPS camera drones, otherwise an assumed high-speed pitch. Use the schema drag law F_i=-kQuad_i*v_i*abs(v_i)-kLin_i*v_i. Set ky=1.15*kx, kz=2*kx, ly=lx, lz=0. Set lx so the linear drag's horizontal contribution at top speed equals 15% of m*g*tan(pitch), then solve horizontal and vertical force balance for kx and thrust. Effective CdA = horizontal drag/(0.5*rho*v²). Dimensionless Cd = CdA/Aref with assumed reference area Aref=0.35*wheelbase²; Cd depends on this convention. Under the current physics equations this calibration leaves a vertical force imbalance; see gaps.",
+    "drag": "All aircraft now use the balanced calibration described in assumptions.correctedDrag. Hobby 5-inch aircraft additionally use assumptions.fullThrottleDrag.",
     "motors": "Hobby maximum loaded rotor speed = 0.8*KV*nominal pack voltage. DJI specifications collected here do not give motor models or KV; estimate DJI maximum rotor speed from propeller tip speed of 130 m/s (DJI FPV types) or 110 m/s (camera drones), and back-calculate effective KV. kT=(max thrust/4)/omegaMax²; kQ/kT=0.10*propeller diameter. Motor time constants are class estimates of the time to reach 63% of a speed change; spin-down is 1.25 times spin-up.",
     "battery": "DJI cell counts are inferred from voltage where not stated. Full-charge voltages not found in the collected data, battery resistance, and generic OCV curves are estimated. Resistance is chosen to give about 10% sag at an estimated momentum-theory full-thrust current.",
     "controls": "Rates, PID gains, yaw limits and unspecified mode limits are simulation defaults. The physics schema v1 has no Horizon mode; the application can add Horizon for hobby aircraft.",
     "marker": "Derived values in every entry are estimates unless a field-level source states otherwise.",
-    "correctedDrag": "Used for the five generic classes, DJI Mini 3 and DJI Mavic 3. rho=1.225 kg/m3, g=9.81 m/s2. At reference speed v and nose-down pitch theta: H=m*g*tan(theta), thrust=m*g/cos(theta), vx=v*cos(theta), body vz=-v*sin(theta). Required drag magnitudes are H*cos(theta) on body x and H*sin(theta) on body z. lx=0.15*H/v; kx=0.85*H*cos(theta)/vx^2; kz=H*sin(theta)/vz^2; lz=0; ky=1.15*kx; ly=lx. Linear drag does not scale with RPM. CdA=H/(0.5*rho*v^2); Cd=CdA/(0.35*wheelbase^2).",
-    "genericInertia": "Generic classes: 30% of mass at four motor positions; remaining 70% in a central box. See each field provenance."
+    "correctedDrag": "Used for all aircraft. rho=1.225 kg/m3, g=9.81 m/s2. At reference speed v and nose-down pitch theta: H=m*g*tan(theta), required thrust=m*g/cos(theta), vx=v*cos(theta), body vz=-v*sin(theta). Drag opposes the horizontal motion: required body drag magnitudes are H*cos(theta) on x and H*sin(theta) on z. lx=0.15*H/v; kx=0.85*H*cos(theta)/vx^2; kz=H*sin(theta)/vz^2; lz=0; ky=1.15*kx; ly=lx. Linear drag does not scale with RPM. CdA=H/(0.5*rho*v^2); Cd=CdA/(0.35*wheelbase^2). All classes except hobby 5-inch freestyle and race retain their previous reference tilt.",
+    "genericInertia": "Generic classes: 30% of mass at four motor positions; remaining 70% in a central box. See each field provenance.",
+    "fullThrottleDrag": "Applies to freestyle5 and race5: iflight-nazgul-evoque-f5-v3, geprc-mark5, emax-hawk-apex, generic-5-freestyle and generic-5-race. Keep each reference speed v. Use full-throttle thrust at full charge, including battery sag. With omega=maxOmegaRadS*V/referenceVoltageV, P_e=4*kQ*omega^3/electricalEfficiency+auxiliaryPowerW. Solve V=OCV_full-internalResistanceOhm*P_e/V for the high-voltage solution. Then T=4*kT*omega^2, and the derived reference tilt is theta=acos(m*g/T). Apply correctedDrag with this theta; the resulting required thrust equals T. This places steady full-throttle level flight at the catalog reference speed."
   },
   "aircraft": [
     {
@@ -55,9 +56,9 @@
       },
       "aero": {
         "quadDrag": {
-          "x": 0.0038038,
-          "y": 0.0043744,
-          "z": 0.0076076
+          "x": 0.010737,
+          "y": 0.012348,
+          "z": 0.0088449
         },
         "linRotorDrag": {
           "x": 0.029343,
@@ -179,10 +180,6 @@
           "provenance": "estimate",
           "source": "Simulation estimate; see top-level catalog assumptions. More specific field entries override this group."
         },
-        "aero": {
-          "provenance": "estimate",
-          "source": "Simulation estimate; see top-level catalog assumptions. More specific field entries override this group."
-        },
         "battery": {
           "provenance": "estimate",
           "source": "Simulation estimate; see top-level catalog assumptions. More specific field entries override this group."
@@ -279,6 +276,11 @@
         "control.modes.1.maxYawRateDps": {
           "provenance": "estimate",
           "source": "Simulation default; no published value used for this per-mode limit."
+        },
+        "aero": {
+          "provenance": "derived",
+          "source": "Steady level flight at the existing reference speed and tilt; see top-level assumptions.correctedDrag.",
+          "note": "Derived from estimated calibration conditions; not a measured drag value."
         }
       },
       "catalog": {
@@ -375,21 +377,22 @@
           "drag": {
             "referenceTopSpeedMps": 27.0,
             "referenceTiltDeg": 55,
-            "requiredThrustN": 4.6784,
-            "horizontalDragForceN": 3.8323,
-            "effectiveDragAreaM2": 0.0085827,
+            "requiredThrustN": 6.4479,
+            "horizontalDragForceN": 5.2818,
+            "effectiveDragAreaM2": 0.011829,
             "assumedReferenceAreaM2": 0.010598,
-            "dimensionlessCd": 0.80987,
+            "dimensionlessCd": 1.1162,
             "quadDrag": {
-              "x": 0.0038038,
-              "y": 0.0043744,
-              "z": 0.0076076
+              "x": 0.010737,
+              "y": 0.012348,
+              "z": 0.0088449
             },
             "linRotorDrag": {
               "x": 0.029343,
               "y": 0.029343,
               "z": 0
-            }
+            },
+            "calibration": "reference-trim"
           },
           "motorTimeConstantUpS": 0.03,
           "motorTimeConstantDownS": 0.0375,
@@ -645,12 +648,12 @@
           "thrust_to_weight": 4,
           "thrustMethod": "Maximum total thrust = assumed thrust-to-weight × mass × g = 4 × 0.377 kg × g.",
           "drag": {
-            "effectiveCd": 0.80987,
-            "effectiveCdA_m2": 0.0085827,
+            "effectiveCd": 1.1162,
+            "effectiveCdA_m2": 0.011829,
             "quadratic": {
-              "x": 0.0038038,
-              "y": 0.0043744,
-              "z": 0.0076076
+              "x": 0.010737,
+              "y": 0.012348,
+              "z": 0.0088449
             },
             "linear": {
               "x": 0.029343,
@@ -954,9 +957,9 @@
       },
       "aero": {
         "quadDrag": {
-          "x": 0.0044552,
-          "y": 0.0051235,
-          "z": 0.0089104
+          "x": 0.022116,
+          "y": 0.025433,
+          "z": 0.012133
         },
         "linRotorDrag": {
           "x": 0.064327,
@@ -1078,10 +1081,6 @@
           "provenance": "estimate",
           "source": "Simulation estimate; see top-level catalog assumptions. More specific field entries override this group."
         },
-        "aero": {
-          "provenance": "estimate",
-          "source": "Simulation estimate; see top-level catalog assumptions. More specific field entries override this group."
-        },
         "battery": {
           "provenance": "estimate",
           "source": "Simulation estimate; see top-level catalog assumptions. More specific field entries override this group."
@@ -1178,6 +1177,11 @@
         "control.modes.1.maxYawRateDps": {
           "provenance": "estimate",
           "source": "Simulation default; no published value used for this per-mode limit."
+        },
+        "aero": {
+          "provenance": "derived",
+          "source": "Steady level flight at the existing reference speed and tilt; see top-level assumptions.correctedDrag.",
+          "note": "Derived from estimated calibration conditions; not a measured drag value."
         }
       },
       "catalog": {
@@ -1274,21 +1278,22 @@
           "drag": {
             "referenceTopSpeedMps": 39.0,
             "referenceTiltDeg": 65,
-            "requiredThrustN": 12.191,
-            "horizontalDragForceN": 11.049,
-            "effectiveDragAreaM2": 0.01186,
+            "requiredThrustN": 18.454,
+            "horizontalDragForceN": 16.725,
+            "effectiveDragAreaM2": 0.017953,
             "assumedReferenceAreaM2": 0.021009,
-            "dimensionlessCd": 0.56452,
+            "dimensionlessCd": 0.85453,
             "quadDrag": {
-              "x": 0.0044552,
-              "y": 0.0051235,
-              "z": 0.0089104
+              "x": 0.022116,
+              "y": 0.025433,
+              "z": 0.012133
             },
             "linRotorDrag": {
               "x": 0.064327,
               "y": 0.064327,
               "z": 0
-            }
+            },
+            "calibration": "reference-trim"
           },
           "motorTimeConstantUpS": 0.03,
           "motorTimeConstantDownS": 0.0375,
@@ -1577,12 +1582,12 @@
           "thrust_to_weight": 5.5,
           "thrustMethod": "Maximum total thrust = assumed thrust-to-weight × mass × g = 5.5 × 0.795 kg × g.",
           "drag": {
-            "effectiveCd": 0.56452,
-            "effectiveCdA_m2": 0.01186,
+            "effectiveCd": 0.85453,
+            "effectiveCdA_m2": 0.017953,
             "quadratic": {
-              "x": 0.0044552,
-              "y": 0.0051235,
-              "z": 0.0089104
+              "x": 0.022116,
+              "y": 0.025433,
+              "z": 0.012133
             },
             "linear": {
               "x": 0.064327,
@@ -1896,9 +1901,9 @@
       },
       "aero": {
         "quadDrag": {
-          "x": 0.0037508,
-          "y": 0.0043134,
-          "z": 0.0075016
+          "x": 0.0081527,
+          "y": 0.0093756,
+          "z": 0.0080481
         },
         "linRotorDrag": {
           "x": 0.014797,
@@ -2028,10 +2033,6 @@
           "provenance": "estimate",
           "source": "Simulation estimate; see top-level catalog assumptions. More specific field entries override this group."
         },
-        "aero": {
-          "provenance": "estimate",
-          "source": "Simulation estimate; see top-level catalog assumptions. More specific field entries override this group."
-        },
         "battery": {
           "provenance": "estimate",
           "source": "Simulation estimate; see top-level catalog assumptions. More specific field entries override this group."
@@ -2148,6 +2149,11 @@
         "control.modes.2.maxYawRateDps": {
           "provenance": "estimate",
           "source": "Simulation default; no published value used for this per-mode limit."
+        },
+        "aero": {
+          "provenance": "derived",
+          "source": "Steady level flight at the existing reference speed and tilt; see top-level assumptions.correctedDrag.",
+          "note": "Derived from estimated calibration conditions; not a measured drag value."
         }
       },
       "catalog": {
@@ -2253,21 +2259,22 @@
           "drag": {
             "referenceTopSpeedMps": 16.0,
             "referenceTiltDeg": 50,
-            "requiredThrustN": 1.5875,
-            "horizontalDragForceN": 1.2161,
-            "effectiveDragAreaM2": 0.0077559,
-            "assumedReferenceAreaM2": 0.0061429,
-            "dimensionlessCd": 1.2626,
+            "requiredThrustN": 2.0603,
+            "horizontalDragForceN": 1.5783,
+            "effectiveDragAreaM2": 0.010066,
+            "assumedReferenceAreaM2": 0.0061428,
+            "dimensionlessCd": 1.6386,
             "quadDrag": {
-              "x": 0.0037508,
-              "y": 0.0043134,
-              "z": 0.0075016
+              "x": 0.0081527,
+              "y": 0.0093756,
+              "z": 0.0080481
             },
             "linRotorDrag": {
               "x": 0.014797,
               "y": 0.014797,
               "z": 0
-            }
+            },
+            "calibration": "reference-trim"
           },
           "motorTimeConstantUpS": 0.028,
           "motorTimeConstantDownS": 0.035,
@@ -2518,12 +2525,12 @@
           "thrust_to_weight": 2.8,
           "thrustMethod": "Maximum total thrust = assumed thrust-to-weight × mass × g = 2.8 × 0.135 kg × g.",
           "drag": {
-            "effectiveCd": 1.2626,
-            "effectiveCdA_m2": 0.0077559,
+            "effectiveCd": 1.6386,
+            "effectiveCdA_m2": 0.010066,
             "quadratic": {
-              "x": 0.0037508,
-              "y": 0.0043134,
-              "z": 0.0075016
+              "x": 0.0081527,
+              "y": 0.0093756,
+              "z": 0.0080481
             },
             "linear": {
               "x": 0.014797,
@@ -3812,9 +3819,9 @@
       },
       "aero": {
         "quadDrag": {
-          "x": 0.0061243,
-          "y": 0.0070429,
-          "z": 0.012249
+          "x": 0.0069328,
+          "y": 0.0079727,
+          "z": 0.011648
         },
         "linRotorDrag": {
           "x": 0.016035,
@@ -3941,10 +3948,6 @@
           "provenance": "estimate",
           "source": "Simulation estimate; see top-level catalog assumptions. More specific field entries override this group."
         },
-        "aero": {
-          "provenance": "estimate",
-          "source": "Simulation estimate; see top-level catalog assumptions. More specific field entries override this group."
-        },
         "battery": {
           "provenance": "estimate",
           "source": "Simulation estimate; see top-level catalog assumptions. More specific field entries override this group."
@@ -4061,6 +4064,11 @@
         "control.modes.2.maxYawRateDps": {
           "provenance": "estimate",
           "source": "Simulation default; no published value used for this per-mode limit."
+        },
+        "aero": {
+          "provenance": "derived",
+          "source": "Steady level flight at the existing reference speed and tilt; see top-level assumptions.correctedDrag.",
+          "note": "Derived from estimated calibration conditions; not a measured drag value."
         }
       },
       "catalog": {
@@ -4157,21 +4165,22 @@
           "drag": {
             "referenceTopSpeedMps": 16.0,
             "referenceTiltDeg": 35,
-            "requiredThrustN": 2.8342,
-            "horizontalDragForceN": 1.6256,
-            "effectiveDragAreaM2": 0.010367,
-            "assumedReferenceAreaM2": 0.024452,
-            "dimensionlessCd": 0.42399,
+            "requiredThrustN": 2.982,
+            "horizontalDragForceN": 1.7104,
+            "effectiveDragAreaM2": 0.010908,
+            "assumedReferenceAreaM2": 0.024453,
+            "dimensionlessCd": 0.44609,
             "quadDrag": {
-              "x": 0.0061243,
-              "y": 0.0070429,
-              "z": 0.012249
+              "x": 0.0069328,
+              "y": 0.0079727,
+              "z": 0.011648
             },
             "linRotorDrag": {
               "x": 0.016035,
               "y": 0.016035,
               "z": 0
-            }
+            },
+            "calibration": "reference-trim"
           },
           "motorTimeConstantUpS": 0.04,
           "motorTimeConstantDownS": 0.05,
@@ -4451,12 +4460,12 @@
           "thrust_to_weight": 2.2,
           "thrustMethod": "Maximum total thrust = assumed thrust-to-weight × mass × g = 2.2 × 0.249 kg × g.",
           "drag": {
-            "effectiveCd": 0.42399,
-            "effectiveCdA_m2": 0.010367,
+            "effectiveCd": 0.44609,
+            "effectiveCdA_m2": 0.010908,
             "quadratic": {
-              "x": 0.0061243,
-              "y": 0.0070429,
-              "z": 0.012249
+              "x": 0.0069328,
+              "y": 0.0079727,
+              "z": 0.011648
             },
             "linear": {
               "x": 0.016035,
@@ -4780,9 +4789,9 @@
       },
       "aero": {
         "quadDrag": {
-          "x": 0.01028,
-          "y": 0.011822,
-          "z": 0.02056
+          "x": 0.011637,
+          "y": 0.013383,
+          "z": 0.019552
         },
         "linRotorDrag": {
           "x": 0.035326,
@@ -4909,10 +4918,6 @@
           "provenance": "estimate",
           "source": "Simulation estimate; see top-level catalog assumptions. More specific field entries override this group."
         },
-        "aero": {
-          "provenance": "estimate",
-          "source": "Simulation estimate; see top-level catalog assumptions. More specific field entries override this group."
-        },
         "battery": {
           "provenance": "estimate",
           "source": "Simulation estimate; see top-level catalog assumptions. More specific field entries override this group."
@@ -5029,6 +5034,11 @@
         "control.modes.2.maxYawRateDps": {
           "provenance": "estimate",
           "source": "Simulation default; no published value used for this per-mode limit."
+        },
+        "aero": {
+          "provenance": "derived",
+          "source": "Steady level flight at the existing reference speed and tilt; see top-level assumptions.correctedDrag.",
+          "note": "Derived from estimated calibration conditions; not a measured drag value."
         }
       },
       "catalog": {
@@ -5137,21 +5147,22 @@
           "drag": {
             "referenceTopSpeedMps": 21.0,
             "referenceTiltDeg": 35,
-            "requiredThrustN": 8.1952,
-            "horizontalDragForceN": 4.7006,
-            "effectiveDragAreaM2": 0.017402,
+            "requiredThrustN": 8.6226,
+            "horizontalDragForceN": 4.9457,
+            "effectiveDragAreaM2": 0.01831,
             "assumedReferenceAreaM2": 0.043811,
-            "dimensionlessCd": 0.39721,
+            "dimensionlessCd": 0.41793,
             "quadDrag": {
-              "x": 0.01028,
-              "y": 0.011822,
-              "z": 0.02056
+              "x": 0.011637,
+              "y": 0.013383,
+              "z": 0.019552
             },
             "linRotorDrag": {
               "x": 0.035326,
               "y": 0.035326,
               "z": 0
-            }
+            },
+            "calibration": "reference-trim"
           },
           "motorTimeConstantUpS": 0.055,
           "motorTimeConstantDownS": 0.06875,
@@ -5447,12 +5458,12 @@
           "thrust_to_weight": 2.2,
           "thrustMethod": "Maximum total thrust = assumed thrust-to-weight × mass × g = 2.2 × 0.72 kg × g.",
           "drag": {
-            "effectiveCd": 0.39721,
-            "effectiveCdA_m2": 0.017402,
+            "effectiveCd": 0.41793,
+            "effectiveCdA_m2": 0.01831,
             "quadratic": {
-              "x": 0.01028,
-              "y": 0.011822,
-              "z": 0.02056
+              "x": 0.011637,
+              "y": 0.013383,
+              "z": 0.019552
             },
             "linear": {
               "x": 0.035326,
@@ -5769,9 +5780,9 @@
       },
       "aero": {
         "quadDrag": {
-          "x": 0.010504,
-          "y": 0.01208,
-          "z": 0.021009
+          "x": 0.012294,
+          "y": 0.014138,
+          "z": 0.019907
         },
         "linRotorDrag": {
           "x": 0.036859,
@@ -5898,10 +5909,6 @@
           "provenance": "estimate",
           "source": "Simulation estimate; see top-level catalog assumptions. More specific field entries override this group."
         },
-        "aero": {
-          "provenance": "estimate",
-          "source": "Simulation estimate; see top-level catalog assumptions. More specific field entries override this group."
-        },
         "battery": {
           "provenance": "estimate",
           "source": "Simulation estimate; see top-level catalog assumptions. More specific field entries override this group."
@@ -6018,6 +6025,11 @@
         "control.modes.2.maxYawRateDps": {
           "provenance": "estimate",
           "source": "Simulation default; no published value used for this per-mode limit."
+        },
+        "aero": {
+          "provenance": "derived",
+          "source": "Steady level flight at the existing reference speed and tilt; see top-level assumptions.correctedDrag.",
+          "note": "Derived from estimated calibration conditions; not a measured drag value."
         }
       },
       "catalog": {
@@ -6127,21 +6139,22 @@
           "drag": {
             "referenceTopSpeedMps": 21.0,
             "referenceTiltDeg": 36,
-            "requiredThrustN": 8.236,
-            "horizontalDragForceN": 4.841,
-            "effectiveDragAreaM2": 0.017922,
-            "assumedReferenceAreaM2": 0.044694,
-            "dimensionlessCd": 0.40099,
+            "requiredThrustN": 8.7791,
+            "horizontalDragForceN": 5.1602,
+            "effectiveDragAreaM2": 0.019104,
+            "assumedReferenceAreaM2": 0.044695,
+            "dimensionlessCd": 0.42743,
             "quadDrag": {
-              "x": 0.010504,
-              "y": 0.01208,
-              "z": 0.021009
+              "x": 0.012294,
+              "y": 0.014138,
+              "z": 0.019907
             },
             "linRotorDrag": {
               "x": 0.036859,
               "y": 0.036859,
               "z": 0
-            }
+            },
+            "calibration": "reference-trim"
           },
           "motorTimeConstantUpS": 0.055,
           "motorTimeConstantDownS": 0.06875,
@@ -6429,12 +6442,12 @@
           "thrust_to_weight": 2.2,
           "thrustMethod": "Maximum total thrust = assumed thrust-to-weight × mass × g = 2.2 × 0.724 kg × g.",
           "drag": {
-            "effectiveCd": 0.40099,
-            "effectiveCdA_m2": 0.017922,
+            "effectiveCd": 0.42743,
+            "effectiveCdA_m2": 0.019104,
             "quadratic": {
-              "x": 0.010504,
-              "y": 0.01208,
-              "z": 0.021009
+              "x": 0.012294,
+              "y": 0.014138,
+              "z": 0.019907
             },
             "linear": {
               "x": 0.036859,
@@ -7258,9 +7271,9 @@
       },
       "aero": {
         "quadDrag": {
-          "x": 0.013678,
-          "y": 0.01573,
-          "z": 0.027356
+          "x": 0.015484,
+          "y": 0.017806,
+          "z": 0.026015
         },
         "linRotorDrag": {
           "x": 0.047004,
@@ -7387,10 +7400,6 @@
           "provenance": "estimate",
           "source": "Simulation estimate; see top-level catalog assumptions. More specific field entries override this group."
         },
-        "aero": {
-          "provenance": "estimate",
-          "source": "Simulation estimate; see top-level catalog assumptions. More specific field entries override this group."
-        },
         "battery": {
           "provenance": "estimate",
           "source": "Simulation estimate; see top-level catalog assumptions. More specific field entries override this group."
@@ -7507,6 +7516,11 @@
         "control.modes.2.maxYawRateDps": {
           "provenance": "estimate",
           "source": "Simulation default; no published value used for this per-mode limit."
+        },
+        "aero": {
+          "provenance": "derived",
+          "source": "Steady level flight at the existing reference speed and tilt; see top-level assumptions.correctedDrag.",
+          "note": "Derived from estimated calibration conditions; not a measured drag value."
         }
       },
       "catalog": {
@@ -7620,21 +7634,22 @@
           "drag": {
             "referenceTopSpeedMps": 21.0,
             "referenceTiltDeg": 35,
-            "requiredThrustN": 10.904,
-            "horizontalDragForceN": 6.2544,
-            "effectiveDragAreaM2": 0.023155,
-            "assumedReferenceAreaM2": 0.051921,
-            "dimensionlessCd": 0.44596,
+            "requiredThrustN": 11.473,
+            "horizontalDragForceN": 6.5805,
+            "effectiveDragAreaM2": 0.024362,
+            "assumedReferenceAreaM2": 0.051919,
+            "dimensionlessCd": 0.46923,
             "quadDrag": {
-              "x": 0.013678,
-              "y": 0.01573,
-              "z": 0.027356
+              "x": 0.015484,
+              "y": 0.017806,
+              "z": 0.026015
             },
             "linRotorDrag": {
               "x": 0.047004,
               "y": 0.047004,
               "z": 0
-            }
+            },
+            "calibration": "reference-trim"
           },
           "motorTimeConstantUpS": 0.065,
           "motorTimeConstantDownS": 0.08125,
@@ -7936,12 +7951,12 @@
           "thrust_to_weight": 2.2,
           "thrustMethod": "Maximum total thrust = assumed thrust-to-weight × mass × g = 2.2 × 0.958 kg × g.",
           "drag": {
-            "effectiveCd": 0.44596,
-            "effectiveCdA_m2": 0.023155,
+            "effectiveCd": 0.46923,
+            "effectiveCdA_m2": 0.024362,
             "quadratic": {
-              "x": 0.013678,
-              "y": 0.01573,
-              "z": 0.027356
+              "x": 0.015484,
+              "y": 0.017806,
+              "z": 0.026015
             },
             "linear": {
               "x": 0.047004,
@@ -8265,9 +8280,9 @@
       },
       "aero": {
         "quadDrag": {
-          "x": 0.010709,
-          "y": 0.012315,
-          "z": 0.021418
+          "x": 0.012123,
+          "y": 0.013941,
+          "z": 0.020368
         },
         "linRotorDrag": {
           "x": 0.043811,
@@ -8391,10 +8406,6 @@
           "source": "Simulation estimate; see top-level catalog assumptions. More specific field entries override this group."
         },
         "propulsion": {
-          "provenance": "estimate",
-          "source": "Simulation estimate; see top-level catalog assumptions. More specific field entries override this group."
-        },
-        "aero": {
           "provenance": "estimate",
           "source": "Simulation estimate; see top-level catalog assumptions. More specific field entries override this group."
         },
@@ -8526,6 +8537,11 @@
         "control.modes.2.maxYawRateDps": {
           "provenance": "estimate",
           "source": "Simulation default; no published value used for this per-mode limit."
+        },
+        "aero": {
+          "provenance": "derived",
+          "source": "Steady level flight at the existing reference speed and tilt; see top-level assumptions.correctedDrag.",
+          "note": "Derived from estimated calibration conditions; not a measured drag value."
         }
       },
       "catalog": {
@@ -8636,21 +8652,22 @@
           "drag": {
             "referenceTopSpeedMps": 25.0,
             "referenceTiltDeg": 35,
-            "requiredThrustN": 12.099,
-            "horizontalDragForceN": 6.9399,
-            "effectiveDragAreaM2": 0.018129,
-            "assumedReferenceAreaM2": 0.065883,
-            "dimensionlessCd": 0.27517,
+            "requiredThrustN": 12.73,
+            "horizontalDragForceN": 7.3018,
+            "effectiveDragAreaM2": 0.019074,
+            "assumedReferenceAreaM2": 0.065882,
+            "dimensionlessCd": 0.28952,
             "quadDrag": {
-              "x": 0.010709,
-              "y": 0.012315,
-              "z": 0.021418
+              "x": 0.012123,
+              "y": 0.013941,
+              "z": 0.020368
             },
             "linRotorDrag": {
               "x": 0.043811,
               "y": 0.043811,
               "z": 0
-            }
+            },
+            "calibration": "reference-trim"
           },
           "motorTimeConstantUpS": 0.07,
           "motorTimeConstantDownS": 0.0875,
@@ -8939,12 +8956,12 @@
           "thrust_to_weight": 2.3,
           "thrustMethod": "Maximum total thrust = assumed thrust-to-weight × mass × g = 2.3 × 1.063 kg × g.",
           "drag": {
-            "effectiveCd": 0.27517,
-            "effectiveCdA_m2": 0.018129,
+            "effectiveCd": 0.28952,
+            "effectiveCdA_m2": 0.019074,
             "quadratic": {
-              "x": 0.010709,
-              "y": 0.012315,
-              "z": 0.021418
+              "x": 0.012123,
+              "y": 0.013941,
+              "z": 0.020368
             },
             "linear": {
               "x": 0.043811,
@@ -9064,13 +9081,13 @@
       },
       "aero": {
         "quadDrag": {
-          "x": 0.0030636,
-          "y": 0.0035231,
-          "z": 0.0061271
+          "x": 0.12975,
+          "y": 0.14921,
+          "z": 0.01944
         },
         "linRotorDrag": {
-          "x": 0.072567,
-          "y": 0.072567,
+          "x": 0.15267,
+          "y": 0.15267,
           "z": 0
         },
         "rotorDragScalesWithRpm": false
@@ -9176,10 +9193,6 @@
           "provenance": "estimate",
           "source": "Simulation estimate; see top-level catalog assumptions. More specific field entries override this group."
         },
-        "aero": {
-          "provenance": "estimate",
-          "source": "Simulation estimate; see top-level catalog assumptions. More specific field entries override this group."
-        },
         "battery": {
           "provenance": "estimate",
           "source": "Simulation estimate; see top-level catalog assumptions. More specific field entries override this group."
@@ -9241,6 +9254,11 @@
         "control.modes.1.maxTiltDeg": {
           "provenance": "estimate",
           "source": "Simulation default; no published value used for this per-mode limit."
+        },
+        "aero": {
+          "provenance": "derived",
+          "source": "Full-throttle calibration including full-battery voltage sag; see top-level assumptions.fullThrottleDrag and correctedDrag.",
+          "note": "Derived from estimated calibration conditions; not a measured drag value."
         }
       },
       "catalog": {
@@ -9331,22 +9349,24 @@
           },
           "drag": {
             "referenceTopSpeedMps": 52.778,
-            "referenceTiltDeg": 75,
-            "requiredThrustN": 16.343,
-            "horizontalDragForceN": 15.786,
-            "effectiveDragAreaM2": 0.0092524,
+            "referenceTiltDeg": 82.74187794549513,
+            "requiredThrustN": 54.152,
+            "horizontalDragForceN": 53.718,
+            "effectiveDragAreaM2": 0.031485,
             "assumedReferenceAreaM2": 0.019494,
-            "dimensionlessCd": 0.47464,
+            "dimensionlessCd": 1.6152,
             "quadDrag": {
-              "x": 0.0030636,
-              "y": 0.0035231,
-              "z": 0.0061271
+              "x": 0.12975,
+              "y": 0.14921,
+              "z": 0.01944
             },
             "linRotorDrag": {
-              "x": 0.072567,
-              "y": 0.072567,
+              "x": 0.15267,
+              "y": 0.15267,
               "z": 0
-            }
+            },
+            "calibration": "full-throttle",
+            "fullThrottleVoltageV": 22.082
           },
           "motorTimeConstantUpS": 0.025,
           "motorTimeConstantDownS": 0.03125,
@@ -9619,20 +9639,20 @@
           "thrust_to_weight": 8,
           "thrustMethod": "Maximum total thrust = assumed thrust-to-weight × mass × g = 8 × 0.6974 kg × g.",
           "drag": {
-            "effectiveCd": 0.47464,
-            "effectiveCdA_m2": 0.0092524,
+            "effectiveCd": 1.6152,
+            "effectiveCdA_m2": 0.031485,
             "quadratic": {
-              "x": 0.0030636,
-              "y": 0.0035231,
-              "z": 0.0061271
+              "x": 0.12975,
+              "y": 0.14921,
+              "z": 0.01944
             },
             "linear": {
-              "x": 0.072567,
-              "y": 0.072567,
+              "x": 0.15267,
+              "y": 0.15267,
               "z": 0
             },
             "referenceTopSpeedMps": 52.778,
-            "referenceTiltDeg": 75
+            "referenceTiltDeg": 82.74187794549513
           },
           "max_speed_ms": 52.778,
           "maxSpeedEstimated": false,
@@ -9708,13 +9728,13 @@
       },
       "aero": {
         "quadDrag": {
-          "x": 0.0034225,
-          "y": 0.0039359,
-          "z": 0.006845
+          "x": 0.17454,
+          "y": 0.20072,
+          "z": 0.023816
         },
         "linRotorDrag": {
-          "x": 0.069122,
-          "y": 0.069122,
+          "x": 0.15969,
+          "y": 0.15969,
           "z": 0
         },
         "rotorDragScalesWithRpm": false
@@ -9820,10 +9840,6 @@
           "provenance": "estimate",
           "source": "Simulation estimate; see top-level catalog assumptions. More specific field entries override this group."
         },
-        "aero": {
-          "provenance": "estimate",
-          "source": "Simulation estimate; see top-level catalog assumptions. More specific field entries override this group."
-        },
         "battery": {
           "provenance": "estimate",
           "source": "Simulation estimate; see top-level catalog assumptions. More specific field entries override this group."
@@ -9885,6 +9901,11 @@
         "control.modes.1.maxTiltDeg": {
           "provenance": "estimate",
           "source": "Simulation default; no published value used for this per-mode limit."
+        },
+        "aero": {
+          "provenance": "derived",
+          "source": "Full-throttle calibration including full-battery voltage sag; see top-level assumptions.fullThrottleDrag and correctedDrag.",
+          "note": "Derived from estimated calibration conditions; not a measured drag value."
         }
       },
       "catalog": {
@@ -9977,22 +9998,24 @@
           },
           "drag": {
             "referenceTopSpeedMps": 45.0,
-            "referenceTiltDeg": 75,
-            "requiredThrustN": 13.273,
-            "horizontalDragForceN": 12.82,
-            "effectiveDragAreaM2": 0.010336,
+            "referenceTiltDeg": 83.38415193933912,
+            "requiredThrustN": 48.228,
+            "horizontalDragForceN": 47.906,
+            "effectiveDragAreaM2": 0.038624,
             "assumedReferenceAreaM2": 0.017719,
-            "dimensionlessCd": 0.58337,
+            "dimensionlessCd": 2.1799,
             "quadDrag": {
-              "x": 0.0034225,
-              "y": 0.0039359,
-              "z": 0.006845
+              "x": 0.17454,
+              "y": 0.20072,
+              "z": 0.023816
             },
             "linRotorDrag": {
-              "x": 0.069122,
-              "y": 0.069122,
+              "x": 0.15969,
+              "y": 0.15969,
               "z": 0
-            }
+            },
+            "calibration": "full-throttle",
+            "fullThrottleVoltageV": 21.801
           },
           "motorTimeConstantUpS": 0.025,
           "motorTimeConstantDownS": 0.03125,
@@ -10266,20 +10289,20 @@
           "thrust_to_weight": 9,
           "thrustMethod": "Maximum total thrust = assumed thrust-to-weight × mass × g = 9 × 0.5664 kg × g.",
           "drag": {
-            "effectiveCd": 0.58337,
-            "effectiveCdA_m2": 0.010336,
+            "effectiveCd": 2.1799,
+            "effectiveCdA_m2": 0.038624,
             "quadratic": {
-              "x": 0.0034225,
-              "y": 0.0039359,
-              "z": 0.006845
+              "x": 0.17454,
+              "y": 0.20072,
+              "z": 0.023816
             },
             "linear": {
-              "x": 0.069122,
-              "y": 0.069122,
+              "x": 0.15969,
+              "y": 0.15969,
               "z": 0
             },
             "referenceTopSpeedMps": 45.0,
-            "referenceTiltDeg": 75
+            "referenceTiltDeg": 83.38415193933912
           },
           "max_speed_ms": 45.0,
           "maxSpeedEstimated": true,
@@ -10355,13 +10378,13 @@
       },
       "aero": {
         "quadDrag": {
-          "x": 0.001713,
-          "y": 0.00197,
-          "z": 0.0034261
+          "x": 0.12975,
+          "y": 0.14921,
+          "z": 0.013204
         },
         "linRotorDrag": {
-          "x": 0.040153,
-          "y": 0.040153,
+          "x": 0.098663,
+          "y": 0.098663,
           "z": 0
         },
         "rotorDragScalesWithRpm": false
@@ -10467,10 +10490,6 @@
           "provenance": "estimate",
           "source": "Simulation estimate; see top-level catalog assumptions. More specific field entries override this group."
         },
-        "aero": {
-          "provenance": "estimate",
-          "source": "Simulation estimate; see top-level catalog assumptions. More specific field entries override this group."
-        },
         "battery": {
           "provenance": "estimate",
           "source": "Simulation estimate; see top-level catalog assumptions. More specific field entries override this group."
@@ -10533,6 +10552,11 @@
         "control.modes.1.maxTiltDeg": {
           "provenance": "estimate",
           "source": "Simulation default; no published value used for this per-mode limit."
+        },
+        "aero": {
+          "provenance": "derived",
+          "source": "Full-throttle calibration including full-battery voltage sag; see top-level assumptions.fullThrottleDrag and correctedDrag.",
+          "note": "Derived from estimated calibration conditions; not a measured drag value."
         }
       },
       "catalog": {
@@ -10625,22 +10649,24 @@
           },
           "drag": {
             "referenceTopSpeedMps": 50.0,
-            "referenceTiltDeg": 78,
-            "requiredThrustN": 8.323,
-            "horizontalDragForceN": 8.1411,
-            "effectiveDragAreaM2": 0.0053166,
+            "referenceTiltDeg": 85.05600193101897,
+            "requiredThrustN": 33.01,
+            "horizontalDragForceN": 32.888,
+            "effectiveDragAreaM2": 0.021478,
             "assumedReferenceAreaM2": 0.015435,
-            "dimensionlessCd": 0.34445,
+            "dimensionlessCd": 1.3915,
             "quadDrag": {
-              "x": 0.001713,
-              "y": 0.00197,
-              "z": 0.0034261
+              "x": 0.12975,
+              "y": 0.14921,
+              "z": 0.013204
             },
             "linRotorDrag": {
-              "x": 0.040153,
-              "y": 0.040153,
+              "x": 0.098663,
+              "y": 0.098663,
               "z": 0
-            }
+            },
+            "calibration": "full-throttle",
+            "fullThrottleVoltageV": 21.83
           },
           "motorTimeConstantUpS": 0.02,
           "motorTimeConstantDownS": 0.025,
@@ -10910,20 +10936,20 @@
           "thrust_to_weight": 12,
           "thrustMethod": "Maximum total thrust = assumed thrust-to-weight × mass × g = 12 × 0.29 kg × g.",
           "drag": {
-            "effectiveCd": 0.34445,
-            "effectiveCdA_m2": 0.0053166,
+            "effectiveCd": 1.3915,
+            "effectiveCdA_m2": 0.021478,
             "quadratic": {
-              "x": 0.001713,
-              "y": 0.00197,
-              "z": 0.0034261
+              "x": 0.12975,
+              "y": 0.14921,
+              "z": 0.013204
             },
             "linear": {
-              "x": 0.040153,
-              "y": 0.040153,
+              "x": 0.098663,
+              "y": 0.098663,
               "z": 0
             },
             "referenceTopSpeedMps": 50.0,
-            "referenceTiltDeg": 78
+            "referenceTiltDeg": 85.05600193101897
           },
           "max_speed_ms": 50.0,
           "maxSpeedEstimated": true,
@@ -10999,9 +11025,9 @@
       },
       "aero": {
         "quadDrag": {
-          "x": 0.0041316,
-          "y": 0.0047514,
-          "z": 0.0082632
+          "x": 0.015342,
+          "y": 0.017643,
+          "z": 0.010421
         },
         "linRotorDrag": {
           "x": 0.037903,
@@ -11111,10 +11137,6 @@
           "provenance": "estimate",
           "source": "Simulation estimate; see top-level catalog assumptions. More specific field entries override this group."
         },
-        "aero": {
-          "provenance": "estimate",
-          "source": "Simulation estimate; see top-level catalog assumptions. More specific field entries override this group."
-        },
         "battery": {
           "provenance": "estimate",
           "source": "Simulation estimate; see top-level catalog assumptions. More specific field entries override this group."
@@ -11176,6 +11198,11 @@
         "control.modes.1.maxTiltDeg": {
           "provenance": "estimate",
           "source": "Simulation default; no published value used for this per-mode limit."
+        },
+        "aero": {
+          "provenance": "derived",
+          "source": "Steady level flight at the existing reference speed and tilt; see top-level assumptions.correctedDrag.",
+          "note": "Derived from estimated calibration conditions; not a measured drag value."
         }
       },
       "catalog": {
@@ -11269,21 +11296,22 @@
           "drag": {
             "referenceTopSpeedMps": 28.0,
             "referenceTiltDeg": 60,
-            "requiredThrustN": 5.6327,
-            "horizontalDragForceN": 4.8781,
-            "effectiveDragAreaM2": 0.010158,
+            "requiredThrustN": 8.1698,
+            "horizontalDragForceN": 7.0752,
+            "effectiveDragAreaM2": 0.014734,
             "assumedReferenceAreaM2": 0.0070574,
-            "dimensionlessCd": 1.4394,
+            "dimensionlessCd": 2.0877,
             "quadDrag": {
-              "x": 0.0041316,
-              "y": 0.0047514,
-              "z": 0.0082632
+              "x": 0.015342,
+              "y": 0.017643,
+              "z": 0.010421
             },
             "linRotorDrag": {
               "x": 0.037903,
               "y": 0.037903,
               "z": 0
-            }
+            },
+            "calibration": "reference-trim"
           },
           "motorTimeConstantUpS": 0.03,
           "motorTimeConstantDownS": 0.0375,
@@ -11555,12 +11583,12 @@
           "thrust_to_weight": 4.5,
           "thrustMethod": "Maximum total thrust = assumed thrust-to-weight × mass × g = 4.5 × 0.4164 kg × g.",
           "drag": {
-            "effectiveCd": 1.4394,
-            "effectiveCdA_m2": 0.010158,
+            "effectiveCd": 2.0877,
+            "effectiveCdA_m2": 0.014734,
             "quadratic": {
-              "x": 0.0041316,
-              "y": 0.0047514,
-              "z": 0.0082632
+              "x": 0.015342,
+              "y": 0.017643,
+              "z": 0.010421
             },
             "linear": {
               "x": 0.037903,
@@ -11644,9 +11672,9 @@
       },
       "aero": {
         "quadDrag": {
-          "x": 0.0053097,
-          "y": 0.0061061,
-          "z": 0.010619
+          "x": 0.019716,
+          "y": 0.022673,
+          "z": 0.013392
         },
         "linRotorDrag": {
           "x": 0.043491,
@@ -11756,10 +11784,6 @@
           "provenance": "estimate",
           "source": "Simulation estimate; see top-level catalog assumptions. More specific field entries override this group."
         },
-        "aero": {
-          "provenance": "estimate",
-          "source": "Simulation estimate; see top-level catalog assumptions. More specific field entries override this group."
-        },
         "battery": {
           "provenance": "estimate",
           "source": "Simulation estimate; see top-level catalog assumptions. More specific field entries override this group."
@@ -11821,6 +11845,11 @@
         "control.modes.1.maxTiltDeg": {
           "provenance": "estimate",
           "source": "Simulation default; no published value used for this per-mode limit."
+        },
+        "aero": {
+          "provenance": "derived",
+          "source": "Steady level flight at the existing reference speed and tilt; see top-level assumptions.correctedDrag.",
+          "note": "Derived from estimated calibration conditions; not a measured drag value."
         }
       },
       "catalog": {
@@ -11914,21 +11943,22 @@
           "drag": {
             "referenceTopSpeedMps": 25.0,
             "referenceTiltDeg": 60,
-            "requiredThrustN": 5.7707,
-            "horizontalDragForceN": 4.9975,
-            "effectiveDragAreaM2": 0.013055,
+            "requiredThrustN": 8.3699,
+            "horizontalDragForceN": 7.2485,
+            "effectiveDragAreaM2": 0.018935,
             "assumedReferenceAreaM2": 0.0076664,
-            "dimensionlessCd": 1.7029,
+            "dimensionlessCd": 2.4699,
             "quadDrag": {
-              "x": 0.0053097,
-              "y": 0.0061061,
-              "z": 0.010619
+              "x": 0.019716,
+              "y": 0.022673,
+              "z": 0.013392
             },
             "linRotorDrag": {
               "x": 0.043491,
               "y": 0.043491,
               "z": 0
-            }
+            },
+            "calibration": "reference-trim"
           },
           "motorTimeConstantUpS": 0.032,
           "motorTimeConstantDownS": 0.04,
@@ -12199,12 +12229,12 @@
           "thrust_to_weight": 4,
           "thrustMethod": "Maximum total thrust = assumed thrust-to-weight × mass × g = 4 × 0.4266 kg × g.",
           "drag": {
-            "effectiveCd": 1.7029,
-            "effectiveCdA_m2": 0.013055,
+            "effectiveCd": 2.4699,
+            "effectiveCdA_m2": 0.018935,
             "quadratic": {
-              "x": 0.0053097,
-              "y": 0.0061061,
-              "z": 0.010619
+              "x": 0.019716,
+              "y": 0.022673,
+              "z": 0.013392
             },
             "linear": {
               "x": 0.043491,
@@ -12288,9 +12318,9 @@
       },
       "aero": {
         "quadDrag": {
-          "x": 0.00080383,
-          "y": 0.00092441,
-          "z": 0.0016077
+          "x": 0.0029848,
+          "y": 0.0034325,
+          "z": 0.0020274
         },
         "linRotorDrag": {
           "x": 0.0039505,
@@ -12300,7 +12330,7 @@
         "rotorDragScalesWithRpm": false
       },
       "battery": {
-        "chemistry": "lipo",
+        "chemistry": "lihv",
         "cells": 1,
         "capacityMah": 300,
         "internalResistanceOhm": 0.078383,
@@ -12400,10 +12430,6 @@
           "provenance": "estimate",
           "source": "Simulation estimate; see top-level catalog assumptions. More specific field entries override this group."
         },
-        "aero": {
-          "provenance": "estimate",
-          "source": "Simulation estimate; see top-level catalog assumptions. More specific field entries override this group."
-        },
         "battery": {
           "provenance": "estimate",
           "source": "Simulation estimate; see top-level catalog assumptions. More specific field entries override this group."
@@ -12465,6 +12491,16 @@
         "control.modes.1.maxTiltDeg": {
           "provenance": "estimate",
           "source": "Simulation default; no published value used for this per-mode limit."
+        },
+        "battery.chemistry": {
+          "provenance": "manufacturer",
+          "source": "https://oscarliang.com/betafpv-air65/",
+          "note": "Recommended BETAFPV LAVA 1S LiHV battery; full charge 4.35 V."
+        },
+        "aero": {
+          "provenance": "derived",
+          "source": "Steady level flight at the existing reference speed and tilt; see top-level assumptions.correctedDrag.",
+          "note": "Derived from estimated calibration conditions; not a measured drag value."
         }
       },
       "catalog": {
@@ -12558,21 +12594,22 @@
           "drag": {
             "referenceTopSpeedMps": 15.0,
             "referenceTiltDeg": 60,
-            "requiredThrustN": 0.31451,
-            "horizontalDragForceN": 0.27237,
-            "effectiveDragAreaM2": 0.0019764,
+            "requiredThrustN": 0.45616,
+            "horizontalDragForceN": 0.39505,
+            "effectiveDragAreaM2": 0.0028666,
             "assumedReferenceAreaM2": 0.0014788,
-            "dimensionlessCd": 1.3365,
+            "dimensionlessCd": 1.9385,
             "quadDrag": {
-              "x": 0.00080383,
-              "y": 0.00092441,
-              "z": 0.0016077
+              "x": 0.0029848,
+              "y": 0.0034325,
+              "z": 0.0020274
             },
             "linRotorDrag": {
               "x": 0.0039505,
               "y": 0.0039505,
               "z": 0
-            }
+            },
+            "calibration": "reference-trim"
           },
           "motorTimeConstantUpS": 0.015,
           "motorTimeConstantDownS": 0.01875,
@@ -12844,12 +12881,12 @@
           "thrust_to_weight": 4,
           "thrustMethod": "Maximum total thrust = assumed thrust-to-weight × mass × g = 4 × 0.02325 kg × g.",
           "drag": {
-            "effectiveCd": 1.3365,
-            "effectiveCdA_m2": 0.0019764,
+            "effectiveCd": 1.9385,
+            "effectiveCdA_m2": 0.0028666,
             "quadratic": {
-              "x": 0.00080383,
-              "y": 0.00092441,
-              "z": 0.0016077
+              "x": 0.0029848,
+              "y": 0.0034325,
+              "z": 0.0020274
             },
             "linear": {
               "x": 0.0039505,
@@ -12886,7 +12923,7 @@
             "default": 30
           },
           "battery": {
-            "chemistry": "lipo",
+            "chemistry": "lihv",
             "cells": 1,
             "capacityMah": 300,
             "nominalVoltageV": 3.8,
@@ -12933,9 +12970,9 @@
       },
       "aero": {
         "quadDrag": {
-          "x": 0.0010396,
-          "y": 0.0011955,
-          "z": 0.0020792
+          "x": 0.0038603,
+          "y": 0.0044393,
+          "z": 0.0026221
         },
         "linRotorDrag": {
           "x": 0.0061311,
@@ -13045,10 +13082,6 @@
           "provenance": "estimate",
           "source": "Simulation estimate; see top-level catalog assumptions. More specific field entries override this group."
         },
-        "aero": {
-          "provenance": "estimate",
-          "source": "Simulation estimate; see top-level catalog assumptions. More specific field entries override this group."
-        },
         "battery": {
           "provenance": "estimate",
           "source": "Simulation estimate; see top-level catalog assumptions. More specific field entries override this group."
@@ -13111,6 +13144,11 @@
         "control.modes.1.maxTiltDeg": {
           "provenance": "estimate",
           "source": "Simulation default; no published value used for this per-mode limit."
+        },
+        "aero": {
+          "provenance": "derived",
+          "source": "Steady level flight at the existing reference speed and tilt; see top-level assumptions.correctedDrag.",
+          "note": "Derived from estimated calibration conditions; not a measured drag value."
         }
       },
       "catalog": {
@@ -13204,21 +13242,22 @@
           "drag": {
             "referenceTopSpeedMps": 18.0,
             "referenceTiltDeg": 60,
-            "requiredThrustN": 0.58572,
-            "horizontalDragForceN": 0.50725,
-            "effectiveDragAreaM2": 0.0025561,
+            "requiredThrustN": 0.84955,
+            "horizontalDragForceN": 0.73573,
+            "effectiveDragAreaM2": 0.0037074,
             "assumedReferenceAreaM2": 0.002285,
-            "dimensionlessCd": 1.1186,
+            "dimensionlessCd": 1.6225,
             "quadDrag": {
-              "x": 0.0010396,
-              "y": 0.0011955,
-              "z": 0.0020792
+              "x": 0.0038603,
+              "y": 0.0044393,
+              "z": 0.0026221
             },
             "linRotorDrag": {
               "x": 0.0061311,
               "y": 0.0061311,
               "z": 0
-            }
+            },
+            "calibration": "reference-trim"
           },
           "motorTimeConstantUpS": 0.018,
           "motorTimeConstantDownS": 0.0225,
@@ -13489,12 +13528,12 @@
           "thrust_to_weight": 3.8,
           "thrustMethod": "Maximum total thrust = assumed thrust-to-weight × mass × g = 3.8 × 0.0433 kg × g.",
           "drag": {
-            "effectiveCd": 1.1186,
-            "effectiveCdA_m2": 0.0025561,
+            "effectiveCd": 1.6225,
+            "effectiveCdA_m2": 0.0037074,
             "quadratic": {
-              "x": 0.0010396,
-              "y": 0.0011955,
-              "z": 0.0020792
+              "x": 0.0038603,
+              "y": 0.0044393,
+              "z": 0.0026221
             },
             "linear": {
               "x": 0.0061311,
@@ -13578,9 +13617,9 @@
       },
       "aero": {
         "quadDrag": {
-          "x": 0.0064349,
-          "y": 0.0074001,
-          "z": 0.01287
+          "x": 0.031943,
+          "y": 0.036735,
+          "z": 0.017524
         },
         "linRotorDrag": {
           "x": 0.095292,
@@ -13690,10 +13729,6 @@
           "provenance": "estimate",
           "source": "Simulation estimate; see top-level catalog assumptions. More specific field entries override this group."
         },
-        "aero": {
-          "provenance": "estimate",
-          "source": "Simulation estimate; see top-level catalog assumptions. More specific field entries override this group."
-        },
         "battery": {
           "provenance": "estimate",
           "source": "Simulation estimate; see top-level catalog assumptions. More specific field entries override this group."
@@ -13755,6 +13790,11 @@
         "control.modes.1.maxTiltDeg": {
           "provenance": "estimate",
           "source": "Simulation default; no published value used for this per-mode limit."
+        },
+        "aero": {
+          "provenance": "derived",
+          "source": "Steady level flight at the existing reference speed and tilt; see top-level assumptions.correctedDrag.",
+          "note": "Derived from estimated calibration conditions; not a measured drag value."
         }
       },
       "catalog": {
@@ -13848,21 +13888,22 @@
           "drag": {
             "referenceTopSpeedMps": 40.0,
             "referenceTiltDeg": 65,
-            "requiredThrustN": 18.523,
-            "horizontalDragForceN": 16.787,
-            "effectiveDragAreaM2": 0.01713,
+            "requiredThrustN": 28.038,
+            "horizontalDragForceN": 25.411,
+            "effectiveDragAreaM2": 0.02593,
             "assumedReferenceAreaM2": 0.039514,
-            "dimensionlessCd": 0.43351,
+            "dimensionlessCd": 0.65623,
             "quadDrag": {
-              "x": 0.0064349,
-              "y": 0.0074001,
-              "z": 0.01287
+              "x": 0.031943,
+              "y": 0.036735,
+              "z": 0.017524
             },
             "linRotorDrag": {
               "x": 0.095292,
               "y": 0.095292,
               "z": 0
-            }
+            },
+            "calibration": "reference-trim"
           },
           "motorTimeConstantUpS": 0.045,
           "motorTimeConstantDownS": 0.05625,
@@ -14136,12 +14177,12 @@
           "thrust_to_weight": 4.5,
           "thrustMethod": "Maximum total thrust = assumed thrust-to-weight × mass × g = 4.5 × 1.2079 kg × g.",
           "drag": {
-            "effectiveCd": 0.43351,
-            "effectiveCdA_m2": 0.01713,
+            "effectiveCd": 0.65623,
+            "effectiveCdA_m2": 0.02593,
             "quadratic": {
-              "x": 0.0064349,
-              "y": 0.0074001,
-              "z": 0.01287
+              "x": 0.031943,
+              "y": 0.036735,
+              "z": 0.017524
             },
             "linear": {
               "x": 0.095292,
@@ -14226,13 +14267,13 @@
       },
       "aero": {
         "quadDrag": {
-          "x": 0.0083699,
-          "y": 0.0096254,
-          "z": 0.0068949
+          "x": 0.13725,
+          "y": 0.15784,
+          "z": 0.025425
         },
         "linRotorDrag": {
-          "x": 0.035303,
-          "y": 0.035303,
+          "x": 0.15699,
+          "y": 0.15699,
           "z": 0
         },
         "rotorDragScalesWithRpm": false
@@ -14472,8 +14513,9 @@
           "note": "Not a measured aircraft value."
         },
         "aero": {
-          "provenance": "estimate",
-          "source": "Balanced steady flight at 41.67 m/s and 55 degrees nose-down; see assumptions.correctedDrag."
+          "provenance": "derived",
+          "source": "Full-throttle calibration including full-battery voltage sag; see top-level assumptions.fullThrottleDrag and correctedDrag.",
+          "note": "Derived from estimated calibration conditions; not a measured drag value."
         }
       },
       "catalog": {
@@ -14564,22 +14606,24 @@
           },
           "drag": {
             "referenceTopSpeedMps": 41.67,
-            "referenceTiltDeg": 55,
-            "requiredThrustN": 11.972,
-            "horizontalDragForceN": 9.8071,
-            "effectiveDragAreaM2": 0.0092212,
+            "referenceTiltDeg": 81.05160122690292,
+            "requiredThrustN": 44.148,
+            "horizontalDragForceN": 43.611,
+            "effectiveDragAreaM2": 0.041005,
             "assumedReferenceAreaM2": 0.017719,
-            "dimensionlessCd": 0.52042,
+            "dimensionlessCd": 2.3142,
             "quadDrag": {
-              "x": 0.0083699,
-              "y": 0.0096254,
-              "z": 0.0068949
+              "x": 0.13725,
+              "y": 0.15784,
+              "z": 0.025425
             },
             "linRotorDrag": {
-              "x": 0.035303,
-              "y": 0.035303,
+              "x": 0.15699,
+              "y": 0.15699,
               "z": 0
-            }
+            },
+            "calibration": "full-throttle",
+            "fullThrottleVoltageV": 19.197
           },
           "motorTimeConstantUpS": 0.025,
           "motorTimeConstantDownS": 0.0325,
@@ -14861,20 +14905,20 @@
           "thrust_to_weight": 8.6,
           "thrustMethod": "Maximum total thrust = assumed thrust-to-weight × mass × g = 8.6 × 0.7 kg × g.",
           "drag": {
-            "effectiveCd": 0.52042,
-            "effectiveCdA_m2": 0.0092212,
+            "effectiveCd": 2.3142,
+            "effectiveCdA_m2": 0.041005,
             "quadratic": {
-              "x": 0.0083699,
-              "y": 0.0096254,
-              "z": 0.0068949
+              "x": 0.13725,
+              "y": 0.15784,
+              "z": 0.025425
             },
             "linear": {
-              "x": 0.035303,
-              "y": 0.035303,
+              "x": 0.15699,
+              "y": 0.15699,
               "z": 0
             },
             "referenceTopSpeedMps": 41.67,
-            "referenceTiltDeg": 55
+            "referenceTiltDeg": 81.05160122690292
           },
           "max_speed_ms": 41.67,
           "maxSpeedEstimated": false,
@@ -15161,13 +15205,13 @@
       },
       "aero": {
         "quadDrag": {
-          "x": 0.008124,
-          "y": 0.0093426,
-          "z": 0.0044568
+          "x": 0.087248,
+          "y": 0.10033,
+          "z": 0.013968
         },
         "linRotorDrag": {
-          "x": 0.030294,
-          "y": 0.030294,
+          "x": 0.10381,
+          "y": 0.10381,
           "z": 0
         },
         "rotorDragScalesWithRpm": false
@@ -15406,8 +15450,9 @@
           "note": "Not a measured aircraft value."
         },
         "aero": {
-          "provenance": "estimate",
-          "source": "Balanced steady flight at 50 m/s and 65 degrees nose-down; see assumptions.correctedDrag."
+          "provenance": "derived",
+          "source": "Full-throttle calibration including full-battery voltage sag; see top-level assumptions.fullThrottleDrag and correctedDrag.",
+          "note": "Derived from estimated calibration conditions; not a measured drag value."
         }
       },
       "catalog": {
@@ -15500,22 +15545,24 @@
           },
           "drag": {
             "referenceTopSpeedMps": 50.0,
-            "referenceTiltDeg": 65,
-            "requiredThrustN": 11.142,
-            "horizontalDragForceN": 10.098,
-            "effectiveDragAreaM2": 0.0065946,
+            "referenceTiltDeg": 82.25050876812793,
+            "requiredThrustN": 34.921,
+            "horizontalDragForceN": 34.602,
+            "effectiveDragAreaM2": 0.022597,
             "assumedReferenceAreaM2": 0.015435,
-            "dimensionlessCd": 0.42725,
+            "dimensionlessCd": 1.464,
             "quadDrag": {
-              "x": 0.008124,
-              "y": 0.0093426,
-              "z": 0.0044568
+              "x": 0.087248,
+              "y": 0.10033,
+              "z": 0.013968
             },
             "linRotorDrag": {
-              "x": 0.030294,
-              "y": 0.030294,
+              "x": 0.10381,
+              "y": 0.10381,
               "z": 0
-            }
+            },
+            "calibration": "full-throttle",
+            "fullThrottleVoltageV": 19.119
           },
           "motorTimeConstantUpS": 0.02,
           "motorTimeConstantDownS": 0.026,
@@ -15798,20 +15845,20 @@
           "thrust_to_weight": 10,
           "thrustMethod": "Maximum total thrust = assumed thrust-to-weight × mass × g = 10 × 0.48 kg × g.",
           "drag": {
-            "effectiveCd": 0.42725,
-            "effectiveCdA_m2": 0.0065946,
+            "effectiveCd": 1.464,
+            "effectiveCdA_m2": 0.022597,
             "quadratic": {
-              "x": 0.008124,
-              "y": 0.0093426,
-              "z": 0.0044568
+              "x": 0.087248,
+              "y": 0.10033,
+              "z": 0.013968
             },
             "linear": {
-              "x": 0.030294,
-              "y": 0.030294,
+              "x": 0.10381,
+              "y": 0.10381,
               "z": 0
             },
             "referenceTopSpeedMps": 50.0,
-            "referenceTiltDeg": 65
+            "referenceTiltDeg": 82.25050876812793
           },
           "max_speed_ms": 50.0,
           "maxSpeedEstimated": true,
@@ -17044,7 +17091,7 @@
         "rotorDragScalesWithRpm": false
       },
       "battery": {
-        "chemistry": "lipo",
+        "chemistry": "lihv",
         "cells": 1,
         "capacityMah": 450,
         "internalResistanceOhm": 0.25,
@@ -17253,8 +17300,8 @@
           "source": "Enabled for aircraft offering Acro/Manual mode."
         },
         "battery.chemistry": {
-          "provenance": "measured",
-          "source": "https://oscarliang.com/betafpv-air75/"
+          "provenance": "estimate",
+          "source": "Generic simulation choice based on the recommended LAVA 1S 450 mAh battery in https://oscarliang.com/betafpv-air75/. That review calls its test battery 1S 450 mAh LiPo. The catalog retains the existing 3.7 V reference voltage and 4.35 V full-charge endpoint."
         },
         "battery.cells": {
           "provenance": "measured",
@@ -17309,7 +17356,7 @@
             "kvEstimated": false
           },
           "battery": {
-            "description": "1S LiPo 450 mAh",
+            "description": "1S LiHV 450 mAh",
             "nominalVoltageV": 3.7,
             "energyWh": 1.665,
             "massG": null,
@@ -17406,7 +17453,8 @@
           "https://oscarliang.com/camera-angle/"
         ],
         "notes": [
-          "Typical class values. The simulated default is based on a 75 mm 1S whoop."
+          "Typical class values. The simulated default is based on a 75 mm 1S whoop.",
+          "Battery modeled as 1S LiHV with a 4.35 V full-charge endpoint. The cited Air75 review recommends a LAVA 1S 450 mAh battery and describes its test battery as 1S 450 mAh LiPo."
         ],
         "rendering": {
           "approach": "procedural_threejs",
@@ -17706,7 +17754,7 @@
             "default": 15
           },
           "battery": {
-            "chemistry": "lipo",
+            "chemistry": "lihv",
             "cells": 1,
             "capacityMah": 450,
             "nominalVoltageV": 3.7,
@@ -19104,10 +19152,8 @@
     "BETAFPV's current Meteor75 Pro listing (21000 KV, 580 mAh) differs from the retailer listing used for the catalog variant (22000 KV, 550 mAh).",
     "DJI Mavic 4 Pro official specifications URL redirected to a 404 page and was removed.",
     "DJI Avata 2 hover time: official specifications page 21 min; official v1.0 manual 23 min.",
-    "Existing aircraft other than DJI Mavic 3 retain their original drag calibration. With the current physics equations, vertical forces do not balance at their reference speed and tilt. FPV Physics should review and recalibrate them using assumptions.correctedDrag.",
     "DJI Mavic 4 Pro remains active outside the main lineup, but its third-party specifications are an exception to the official-DJI-only sourcing requirement.",
-    "Battery validation mismatch: betafpv-air65 and generic-tiny-whoop use 4.35 V at full charge. aircraft-params.schema.md documents 3.0–4.35 V, but physics/src/validate.ts limits chemistry lipo to 4.25 V. Air65 uses a 1S LiHV battery; the generic whoop is stored as a 1S LiPo with an estimated 4.35 V endpoint.",
-    "Battery voltage ranges conflict between physics documents: the schema documentation lists 3.0–4.35 V, while the runtime validator allows up to 4.4 V for liion. Mavic 3 and Mavic 3 Pro store 4.4 V per full cell (Mavic 3 official charging voltage is 17.6 V for 4 cells). Archived Mini 4 Pro also stores 4.4 V, above its published 8.6 V / 2 = 4.3 V per cell; its estimated curve is unchanged in the archive."
+    "Archived DJI Mini 4 Pro stores an estimated full-charge voltage of 4.4 V per cell, above its published 8.6 V / 2 = 4.3 V per cell. This archived battery value is unchanged."
   ],
   "reviewChanges": [
     {
@@ -19197,6 +19243,14 @@
     {
       "scope": "All aircraft",
       "change": "Added rendering anchors: scale and origin, LOD settings, propeller spin axes and directions, camera mount offsets, and LED positions. These anchor positions are visual estimates."
+    },
+    {
+      "scope": "betafpv-air65, generic-tiny-whoop",
+      "change": "Changed battery chemistry from lipo to lihv, now supported by the physics schema. Retained the 4.35 V full-charge endpoints."
+    },
+    {
+      "scope": "Drag calibration",
+      "change": "Recalibrated drag and required trim thrust for 16 aircraft that failed the trim check, including the archived Mini 4 Pro, and also the two previously balanced generic 5-inch aircraft. All five hobby 5-inch aircraft now use full-throttle thrust and a derived full-throttle reference tilt. Published mass, top speed and flight-mode tilt limits are unchanged."
     }
   ],
   "djiEquivalent": {

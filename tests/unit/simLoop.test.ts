@@ -15,7 +15,7 @@ describe("simulation loop", () => {
     const catalog = parseAircraftCatalog(JSON.parse(readFileSync(join(root, "public/data/aircraft.json"), "utf8")));
     const aircraft = catalog.aircraft[0]!;
     const model = new PlaceholderQuadModel();
-    model.init(aircraft, { position: { x: 0, y: 1, z: 0 }, yawRad: 0 });
+    model.init(aircraft, { position: { x: 0, y: 0, z: -1 }, yawRad: 0 });
     const loop = new SimulationLoop(model, new FlatWorld());
     let steps = 0;
     // One second of 60 Hz frames should produce about PHYSICS_HZ steps.
@@ -40,7 +40,7 @@ describe("simulation loop", () => {
     const catalog = parseAircraftCatalog(JSON.parse(readFileSync(join(root, "public/data/aircraft.json"), "utf8")));
     const aircraft = catalog.aircraft[0]!;
     const model = new PlaceholderQuadModel();
-    model.init(aircraft, { position: { x: 0, y: 1, z: 0 }, yawRad: 0 });
+    model.init(aircraft, { position: { x: 0, y: 0, z: -1 }, yawRad: 0 });
     const loop = new SimulationLoop(model, new FlatWorld(), { physicsHz: 500 });
     let steps = 0;
     for (let i = 0; i < 60; i++) {
@@ -59,11 +59,11 @@ describe("simulation loop", () => {
     expect(steps).toBeLessThanOrEqual(500);
   });
 
-  it("caps a stall at 50 substeps and drops the backlog", () => {
+  it("P-INT-06: caps substeps at 50 and drops excess accumulated time", () => {
     const catalog = parseAircraftCatalog(JSON.parse(readFileSync(join(root, "public/data/aircraft.json"), "utf8")));
     const aircraft = catalog.aircraft[0]!;
     const model = new PlaceholderQuadModel();
-    model.init(aircraft, { position: { x: 0, y: 1, z: 0 }, yawRad: 0 });
+    model.init(aircraft, { position: { x: 0, y: 0, z: -1 }, yawRad: 0 });
     const loop = new SimulationLoop(model, new FlatWorld());
     const steps = loop.advance(2, () => ({
       throttle: 0,
@@ -74,6 +74,19 @@ describe("simulation loop", () => {
       environment: CALM_ENVIRONMENT,
     }));
     expect(steps).toBe(50);
-    expect(Number.isFinite(loop.getCurrentState().position.y)).toBe(true);
+    expect(loop.getCurrentState().time).toBeCloseTo(50 * PHYSICS_DT, 10);
+    expect(loop.getStats().droppedTimeS).toBeCloseTo(2 - 50 * PHYSICS_DT, 10);
+
+    const configurable = new SimulationLoop(model, new FlatWorld(), { maxStepsPerFrame: 10 });
+    const limited = configurable.advance(0.05, () => ({
+      throttle: 0,
+      roll: 0,
+      pitch: 0,
+      yaw: 0,
+      armed: false,
+      environment: CALM_ENVIRONMENT,
+    }));
+    expect(limited).toBe(10);
+    expect(configurable.getStats().droppedTimeS).toBeGreaterThan(0);
   });
 });

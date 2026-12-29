@@ -1,80 +1,87 @@
+import type { Quat, Vec3 } from "./math";
+import { quatNormalize } from "./math";
+
 /**
- * Frame conversion between the physics reference (world NED, body FRD) and the
- * app / Three.js render frame (+Y up, -Z north/forward at yaw 0, +X east/right).
+ * Frame conversion lives at the physics/render boundary.
+ * Physics: world NED, body FRD, quaternion body→world.
+ * Render / glTF: +Y up, -Z forward, +X right, origin at the CG.
  *
- *   render = [east, up, -north] = [ned.y, -ned.z, -ned.x]
- *   ned    = [-render.z, render.x, -render.y]
- *
- * The same linear map sends body FRD [forward, right, down] to render body
- * [right, up, -forward], which is the catalog asset frame.
+ * three.x = east, three.y = -down, three.z = -north
  */
-import type { Quat as RenderQuat, Vec3 as RenderVec3 } from "./math";
-import { qFromEuler, qmul, qnormalize, type Quat as NedQuat, type Vec3 as NedVec3 } from "./ref/math";
-
-/** Rotation that takes NED (or FRD) vectors into the render frame: [y, -z, -x]. */
-const NED_TO_RENDER: NedQuat = matrixToQuat([
-  [0, 1, 0],
-  [0, 0, -1],
-  [-1, 0, 0],
-]);
-const RENDER_TO_NED = conjugate(NED_TO_RENDER);
-
-export function nedToRenderVec(v: NedVec3): RenderVec3 {
-  return { x: v.y, y: -v.z, z: -v.x };
+export function nedToRender(ned: Vec3): Vec3 {
+  return { x: ned.y, y: -ned.z, z: -ned.x };
 }
 
-export function renderToNedVec(v: RenderVec3): NedVec3 {
-  return { x: -v.z, y: v.x, z: -v.y };
+export function renderToNed(render: Vec3): Vec3 {
+  return { x: -render.z, y: render.x, z: -render.y };
 }
 
-export function nedBodyToRender(qBodyToNed: NedQuat): RenderQuat {
-  const q = qmul(qmul(NED_TO_RENDER, qBodyToNed), RENDER_TO_NED);
-  return { w: q.w, x: q.x, y: q.y, z: q.z };
+/** Body FRD vector to the glTF body frame: [right, up, -forward] = [y, -z, -x]. */
+export function frdToRenderBody(frd: Vec3): Vec3 {
+  return { x: frd.y, y: -frd.z, z: -frd.x };
 }
 
-export function renderBodyToNed(q: RenderQuat): NedQuat {
-  return qmul(qmul(RENDER_TO_NED, { w: q.w, x: q.x, y: q.y, z: q.z }), NED_TO_RENDER);
+type Mat3 = [number, number, number, number, number, number, number, number, number];
+
+const NED_TO_RENDER: Mat3 = [0, 1, 0, 0, 0, -1, -1, 0, 0];
+
+function quatToMat(q: Quat): Mat3 {
+  const { x, y, z, w } = q;
+  return [
+    1 - 2 * (y * y + z * z),
+    2 * (x * y - z * w),
+    2 * (x * z + y * w),
+    2 * (x * y + z * w),
+    1 - 2 * (x * x + z * z),
+    2 * (y * z - x * w),
+    2 * (x * z - y * w),
+    2 * (y * z + x * w),
+    1 - 2 * (x * x + y * y),
+  ];
 }
 
-/** Spawn yaw is about render +Y, 0 faces -Z (north). NED yaw 0 faces +X (north). */
-export function spawnOrientationNed(yawRad: number): NedQuat {
-  return qnormalize(qFromEuler(0, 0, yawRad));
+function matMul(a: Mat3, b: Mat3): Mat3 {
+  const out = [0, 0, 0, 0, 0, 0, 0, 0, 0] as unknown as Mat3;
+  for (let row = 0; row < 3; row++) {
+    for (let col = 0; col < 3; col++) {
+      out[row * 3 + col] =
+        a[row * 3]! * b[col]! + a[row * 3 + 1]! * b[3 + col]! + a[row * 3 + 2]! * b[6 + col]!;
+    }
+  }
+  return out;
 }
 
-function conjugate(q: NedQuat): NedQuat {
-  return { w: q.w, x: -q.x, y: -q.y, z: -q.z };
+function transpose(m: Mat3): Mat3 {
+  return [m[0], m[3], m[6], m[1], m[4], m[7], m[2], m[5], m[8]];
 }
 
-function matrixToQuat(m: number[][]): NedQuat {
-  const m00 = m[0]![0]!, m01 = m[0]![1]!, m02 = m[0]![2]!;
-  const m10 = m[1]![0]!, m11 = m[1]![1]!, m12 = m[1]![2]!;
-  const m20 = m[2]![0]!, m21 = m[2]![1]!, m22 = m[2]![2]!;
-  const trace = m00 + m11 + m22;
-  let w: number, x: number, y: number, z: number;
+function matToQuat(m: Mat3): Quat {
+  const trace = m[0] + m[4] + m[8];
   if (trace > 0) {
     const s = Math.sqrt(trace + 1) * 2;
-    w = 0.25 * s;
-    x = (m21 - m12) / s;
-    y = (m02 - m20) / s;
-    z = (m10 - m01) / s;
-  } else if (m00 > m11 && m00 > m22) {
-    const s = Math.sqrt(1 + m00 - m11 - m22) * 2;
-    w = (m21 - m12) / s;
-    x = 0.25 * s;
-    y = (m01 + m10) / s;
-    z = (m02 + m20) / s;
-  } else if (m11 > m22) {
-    const s = Math.sqrt(1 + m11 - m00 - m22) * 2;
-    w = (m02 - m20) / s;
-    x = (m01 + m10) / s;
-    y = 0.25 * s;
-    z = (m12 + m21) / s;
-  } else {
-    const s = Math.sqrt(1 + m22 - m00 - m11) * 2;
-    w = (m10 - m01) / s;
-    x = (m02 + m20) / s;
-    y = (m12 + m21) / s;
-    z = 0.25 * s;
+    return quatNormalize({ w: 0.25 * s, x: (m[7] - m[5]) / s, y: (m[2] - m[6]) / s, z: (m[3] - m[1]) / s });
   }
-  return qnormalize({ w, x, y, z });
+  if (m[0] > m[4] && m[0] > m[8]) {
+    const s = Math.sqrt(1 + m[0] - m[4] - m[8]) * 2;
+    return quatNormalize({ w: (m[7] - m[5]) / s, x: 0.25 * s, y: (m[1] + m[3]) / s, z: (m[2] + m[6]) / s });
+  }
+  if (m[4] > m[8]) {
+    const s = Math.sqrt(1 + m[4] - m[0] - m[8]) * 2;
+    return quatNormalize({ w: (m[2] - m[6]) / s, x: (m[1] + m[3]) / s, y: 0.25 * s, z: (m[5] + m[7]) / s });
+  }
+  const s = Math.sqrt(1 + m[8] - m[0] - m[4]) * 2;
+  return quatNormalize({ w: (m[3] - m[1]) / s, x: (m[2] + m[6]) / s, y: (m[5] + m[7]) / s, z: 0.25 * s });
+}
+
+/** Convert a body-FRD→world-NED quaternion into a render-body→render-world quaternion. */
+export function nedFrdQuatToRender(q: Quat): Quat {
+  const renderFromNed = NED_TO_RENDER;
+  const nedFromRender = transpose(NED_TO_RENDER);
+  return matToQuat(matMul(renderFromNed, matMul(quatToMat(q), nedFromRender)));
+}
+
+export function renderQuatToNedFrd(q: Quat): Quat {
+  const renderFromNed = NED_TO_RENDER;
+  const nedFromRender = transpose(NED_TO_RENDER);
+  return matToQuat(matMul(nedFromRender, matMul(quatToMat(q), renderFromNed)));
 }

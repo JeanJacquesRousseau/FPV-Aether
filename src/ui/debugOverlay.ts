@@ -50,6 +50,7 @@ export class DebugOverlay {
       `  axis pitch ${input.processedAxes.pitch.toFixed(3)} roll ${input.processedAxes.roll.toFixed(3)}`,
       `armed: ${input.armed ? "yes" : "no"}`,
       `physics: ${stats.stepsLastSecond} steps/s (target ${stats.physicsHz} Hz)`,
+      `dropped: ${stats.droppedTimeS.toFixed(3)}s this frame, ${stats.droppedTimeTotalS.toFixed(3)}s total`,
       telemetry
         ? `battery: ${telemetry.batteryVoltage.toFixed(2)} V  sag ${telemetry.batterySag.toFixed(2)} V  I ${telemetry.batteryCurrent.toFixed(1)} A  SoC ${(telemetry.soc * 100).toFixed(1)}%`
         : "battery: n/a",

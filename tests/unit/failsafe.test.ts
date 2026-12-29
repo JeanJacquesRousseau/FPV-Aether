@@ -12,6 +12,7 @@ function pad(partial: Partial<RawGamepadSnapshot> = {}): RawGamepadSnapshot {
     axes: [0, 0, 0, 0],
     buttons: [false, false, false, false],
     timestamp: 1,
+    index: 0,
     ...partial,
   };
 }
@@ -24,6 +25,7 @@ function disconnected(): RawGamepadSnapshot {
     axes: [],
     buttons: [],
     timestamp: 0,
+    index: -1,
   };
 }
 
@@ -36,12 +38,21 @@ describe("gamepad watch", () => {
     expect(lost.lost).toBe(true);
   });
 
-  it("detects a timestamp that stops updating", () => {
+  it("does not treat a frozen timestamp as RX loss", () => {
     const watch = new GamepadWatch();
     watch.observe(pad({ timestamp: 1 }), 0);
     watch.observe(pad({ timestamp: 2 }), 16);
-    const stale = watch.observe(pad({ timestamp: 2 }), 2100);
-    expect(stale.justLost).toBe(true);
+    const held = watch.observe(pad({ timestamp: 2 }), 2300);
+    expect(held.lost).toBe(false);
+    expect(held.justLost).toBe(false);
+  });
+
+  it("warns only after a timestamp stays frozen for 10 s", () => {
+    const watch = new GamepadWatch();
+    watch.observe(pad({ timestamp: 1 }), 0);
+    watch.observe(pad({ timestamp: 2 }), 16);
+    expect(watch.observe(pad({ timestamp: 2 }), 2300).timestampWarning).toBe(false);
+    expect(watch.observe(pad({ timestamp: 2 }), 10_020).timestampWarning).toBe(true);
   });
 });
 
@@ -56,15 +67,26 @@ describe("RX loss failsafe", () => {
       now: () => now,
     });
 
-    current = pad({ timestamp: 2, axes: [0, -1, 0, 0], buttons: [true, false, false, false] });
+    current = pad({ timestamp: 2, axes: [0, 1, 0, 0], buttons: [true, false, false, false] });
     now = 16;
     let command = input.sample(0.001);
     expect(input.isArmed()).toBe(true);
+
+    current = pad({ timestamp: 3, axes: [0, -1, 0, 0], buttons: [false, false, false, false] });
+    now = 32;
+    command = input.sample(0.001);
     expect(command.throttle).toBeGreaterThan(0.5);
 
     current = disconnected();
-    now = 32;
+    now = 48;
     command = input.sample(0.001);
+    expect(input.isArmed()).toBe(true);
+    expect(command.throttle).toBeGreaterThan(0.5);
+
+    for (let i = 0; i < 400; i++) {
+      now += 1;
+      command = input.sample(0.001);
+    }
     expect(input.isFailsafe()).toBe(true);
     expect(input.isArmed()).toBe(false);
     expect(command.throttle).toBe(0);

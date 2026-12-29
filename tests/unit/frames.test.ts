@@ -1,24 +1,21 @@
 import { describe, expect, it } from "vitest";
-import { nedBodyToRender, nedToRenderVec, renderToNedVec, spawnOrientationNed } from "../../src/physics/frames";
-import { qrotate } from "../../src/physics/ref/math";
+import { nedFrdQuatToRender, nedToRender, renderToNed } from "../../src/physics/frames";
+import { quatFromYaw, quatRotate } from "../../src/physics/math";
+import { renderQuatToNedFrd } from "../../src/physics/frames";
 
-describe("NED / render frames", () => {
-  it("maps north to render -Z and altitude to render +Y", () => {
-    expect(nedToRenderVec({ x: 10, y: 0, z: 0 })).toEqual({ x: 0, y: -0, z: -10 });
-    expect(nedToRenderVec({ x: 0, y: 4, z: -50 })).toEqual({ x: 4, y: 50, z: -0 });
-    const back = renderToNedVec({ x: 4, y: 50, z: -10 });
-    expect(back.x).toBeCloseTo(10);
-    expect(back.y).toBeCloseTo(4);
-    expect(back.z).toBeCloseTo(-50);
+describe("NED / FRD render conversion", () => {
+  it("maps NED position into the glTF frame and back", () => {
+    const ned = { x: 4, y: -2, z: -3 };
+    expect(nedToRender(ned)).toEqual({ x: -2, y: 3, z: -4 });
+    expect(renderToNed(nedToRender(ned))).toEqual(ned);
   });
 
-  it("keeps spawn yaw 0 facing render -Z", () => {
-    const q = spawnOrientationNed(0);
-    const forwardNed = qrotate(q, { x: 1, y: 0, z: 0 });
-    const forwardRender = nedToRenderVec(forwardNed);
-    expect(forwardRender.z).toBeCloseTo(-1);
-    expect(forwardRender.x).toBeCloseTo(0);
-    const rendered = nedBodyToRender(q);
-    expect(rendered.w).toBeCloseTo(1, 5);
+  it("keeps a north-facing level craft facing render -Z", () => {
+    const nedQuat = renderQuatToNedFrd(quatFromYaw(0));
+    const renderQuat = nedFrdQuatToRender(nedQuat);
+    const forward = quatRotate(renderQuat, { x: 0, y: 0, z: -1 });
+    expect(forward.z).toBeLessThan(-0.99);
+    expect(Math.abs(forward.x)).toBeLessThan(1e-6);
+    expect(Math.abs(forward.y)).toBeLessThan(1e-6);
   });
 });

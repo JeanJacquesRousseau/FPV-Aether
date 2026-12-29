@@ -11,16 +11,20 @@ export function loadParams(rel: string): AircraftParams {
   return JSON.parse(readFileSync(join(root, rel), "utf8")) as AircraftParams;
 }
 
-/**
- * P-* fixtures are physics extracts from the current drone-models catalog.
- * The PR #2 branch still has the pre-trim snapshot; this PR does not replace
- * data/drone-catalog.json. After that branch lands the trimmed file, these
- * extracts can be refreshed from data/drone-catalog.json.
- */
-export const P5 = loadParams("tests/fixtures/ref-5in-freestyle.json");
-export const PAV = loadParams("tests/fixtures/ref-dji-avata-2.json");
-export const PMINI = loadParams("tests/fixtures/ref-dji-mini-3.json");
-export const PRACE = loadParams("tests/fixtures/ref-5in-race.json");
+export function loadCatalogCraft(id: string): AircraftParams {
+  const cat = JSON.parse(readFileSync(join(root, "data/drone-catalog.json"), "utf8")) as {
+    aircraft: Array<AircraftParams & { catalog?: unknown }>;
+  };
+  const found = cat.aircraft.find((item) => item.id === id);
+  if (!found) throw new Error(`missing catalog craft ${id}`);
+  const { catalog: _catalog, ...physics } = found;
+  return physics;
+}
+
+export const P5 = loadCatalogCraft("iflight-nazgul-evoque-f5-v3");
+export const PAV = loadCatalogCraft("dji-avata-2");
+export const PMINI = loadCatalogCraft("dji-mini-3");
+export const PRACE = loadCatalogCraft("generic-5-race");
 
 export const ZERO: PilotInput = { roll: 0, pitch: 0, yaw: 0, throttle: 0 };
 export const inp = (o: Partial<PilotInput>): PilotInput => ({ ...ZERO, ...o });

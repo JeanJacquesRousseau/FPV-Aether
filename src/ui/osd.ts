@@ -21,12 +21,15 @@ export class Osd {
     groundHeight: number,
     cellCount: number,
     dt: number,
-    failsafe = false,
+    hint: string | null = null,
     telemetry?: FlightTelemetry,
   ): void {
     if (state.armed) this.flightTime += dt;
-    if (failsafe) {
-      this.armed.textContent = "RX LOSS / FAILSAFE";
+    if (hint === "RX LOSS / FAILSAFE") {
+      this.armed.textContent = hint;
+      this.armed.className = "failsafe";
+    } else if (hint && !state.armed) {
+      this.armed.textContent = hint;
       this.armed.className = "failsafe";
     } else {
       this.armed.textContent = state.armed ? "ARMED" : "DISARMED";
@@ -37,7 +40,7 @@ export class Osd {
     const volts = telemetry ? telemetry.batteryVoltage : cellCount * 4.2;
     this.voltage.textContent = `${volts.toFixed(1)}V`;
     this.throttle.textContent = `THR ${Math.round(state.throttle * 100)}%`;
-    const agl = state.position.y - groundHeight;
+    const agl = groundHeight - state.position.z;
     this.alt.textContent = `ALT ${agl.toFixed(1)}m`;
     this.speed.textContent = `SPD ${length(state.velocity).toFixed(1)}m/s`;
   }

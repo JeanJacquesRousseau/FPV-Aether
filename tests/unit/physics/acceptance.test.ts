@@ -402,11 +402,11 @@ describe("integration, environment, GPS", () => {
     if (!craft) throw new Error("missing nazgul");
     craft.physics = P5 as typeof craft.physics;
     const model = new AetherPhysicsV1Model();
-    model.init(craft, { position: { x: 0, y: 50, z: 0 }, yawRad: 0 });
+    model.init(craft, { position: { x: 0, y: 0, z: -50 }, yawRad: 0 });
     const sim = model.getSimulator();
     sim.battery.infinite = true;
     sim.armed = true;
-    const world = new FlatWorld(-1000);
+    const world = new FlatWorld(0);
     const thin = {
       sample: () => ({ windNed: { x: 0, y: 0, z: 0 }, density: 1.0 }),
     };
@@ -422,7 +422,7 @@ describe("integration, environment, GPS", () => {
       m.omega = craft.physics.propulsion.maxOmegaRadS;
     });
     const tSea = sea.motorThrustSum();
-    model.init(craft, { position: { x: 0, y: 50, z: 0 }, yawRad: 0 });
+    model.init(craft, { position: { x: 0, y: 0, z: -50 }, yawRad: 0 });
     model.getSimulator().battery.infinite = true;
     for (let i = 0; i < 1000; i++) {
       model.step({ throttle: 1, roll: 0, pitch: 0, yaw: 0, armed: true, environment: thin }, 0.001, world);
@@ -464,6 +464,29 @@ describe("integration, environment, GPS", () => {
     const sport = Math.hypot(av.body.s.v.x, av.body.s.v.y);
     expect(Math.abs(sport / 16 - 1), failMsg("P-GPS-01 avata sport", sport.toFixed(2), "16 ±5%")).toBeLessThanOrEqual(0.05);
   }, 90_000);
+
+  it("stick-forward on aether-physics-v1 pitches nose down and accelerates north", () => {
+    const catalog = parseAircraftCatalog(JSON.parse(readFileSync(join(root, "public/data/aircraft.json"), "utf8")));
+    const craft = catalog.aircraft.find((item) => item.id === "iflight-nazgul-evoque-f5-v3");
+    if (!craft) throw new Error("missing nazgul");
+    const model = new AetherPhysicsV1Model();
+    model.init(craft, { position: { x: 0, y: 0, z: -50 }, yawRad: 0 });
+    const world = new FlatWorld(0);
+    const hover = 0.27;
+    for (let i = 0; i < 2000; i++) {
+      model.step({ throttle: hover, roll: 0, pitch: 0, yaw: 0, armed: true, environment: CALM_ENVIRONMENT }, 0.001, world);
+    }
+    const before = model.getState();
+    for (let i = 0; i < 250; i++) {
+      model.step({ throttle: hover, roll: 0, pitch: 1, yaw: 0, armed: true, environment: CALM_ENVIRONMENT }, 0.001, world);
+    }
+    const after = model.getState();
+    const sim = model.getSimulator();
+    expect(sim.bfRates()[1], "pitch +1 must command a nose-down rate").toBeGreaterThan(50);
+    expect(after.angularVelocity.y, "FRD pitch rate is negative when the nose drops").toBeLessThan(0);
+    expect(sim.telemetry().pitchDeg, "nose-down pitch angle").toBeLessThan(-2);
+    expect(after.velocity.x, "forward acceleration in NED north").toBeGreaterThan(before.velocity.x + 0.5);
+  }, 30_000);
 
   it("physics step stays free of wall clock and Math.random", () => {
     const s = newSim(P5, "acro");

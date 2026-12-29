@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
  * Build public/data/aircraft.json from the drone-models source catalog.
- * The research file stays the numerical source of truth; this script only
- * adds the app catalog fields the runtime schema requires.
+ * The research file stays the numerical source of truth. App fields are added
+ * on top of the source objects so unknown keys survive the round trip.
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -60,20 +60,17 @@ function mapAircraft(entry) {
   }
   const physics = physicsFrom(entry);
   const maxThrustN = 4 * physics.propulsion.kT * physics.propulsion.maxOmegaRadS ** 2;
-  const lenses = (rendering.lenses ?? []).map((lens) => ({
-    name: lens.name,
-    publishedFovDeg: lens.publishedFovDeg,
-    fovHorizontalDeg: lens.publishedFovDeg,
+  const sourceLenses = rendering.lenses ?? [];
+  const lenses = (sourceLenses.length > 0 ? sourceLenses : [{
+    name: "Main",
+    publishedFovDeg: mount.publishedFovDeg,
+  }]).map((lens) => ({
+    ...lens,
+    fovHorizontalDeg: lens.fovHorizontalDeg ?? lens.publishedFovDeg ?? mount.renderFovHorizontalDeg,
   }));
-  if (lenses.length === 0) {
-    lenses.push({
-      name: "Main",
-      publishedFovDeg: mount.publishedFovDeg,
-      fovHorizontalDeg: mount.renderFovHorizontalDeg,
-    });
-  }
 
   return {
+    ...entry.catalog,
     id: entry.id,
     name: entry.displayName,
     category: CATEGORY[entry.class] ?? entry.class,
@@ -90,6 +87,7 @@ function mapAircraft(entry) {
     dragQuadratic: physics.aero.quadDrag.x,
     rates: physics.control.rates,
     camera: {
+      ...mount,
       node: mount.node,
       positionM: mount.positionM,
       uptiltDeg: mount.defaultUpTiltDeg,
@@ -110,6 +108,7 @@ function mapAircraft(entry) {
     physics,
     sources: sourcesFrom(entry),
     visual: {
+      ...rendering,
       fallback: "procedural",
       proceduralShape: rendering.shape,
       primaryColor: rendering.primaryColor,
@@ -117,14 +116,12 @@ function mapAircraft(entry) {
       transform: rendering.transform,
       envelopeM: rendering.envelopeM,
       lods: rendering.lods.map((lod) => ({
-        level: lod.level,
-        distanceM: lod.distanceM,
+        ...lod,
         assetPath: lod.assetPath ?? null,
-        maxTriangles: lod.maxTriangles,
-        castShadow: Boolean(lod.castShadow),
       })),
-      license: null,
+      license: rendering.license ?? null,
       propellers: rendering.motorPositionsM.map((motor) => ({
+        ...motor,
         motorIndex: motor.motorIndex,
         node: motor.node,
         positionM: [motor.x, motor.y, motor.z],
@@ -141,6 +138,7 @@ function mapAircraft(entry) {
 
 const aircraft = source.aircraft.map(mapAircraft);
 const catalog = {
+  ...source,
   version: 2,
   mainLineup: source.mainLineup,
   djiEquivalent: source.djiEquivalent,
