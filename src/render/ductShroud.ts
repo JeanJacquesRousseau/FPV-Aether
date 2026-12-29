@@ -31,8 +31,6 @@ export function defaultDuctGeometry(aircraft: AircraftDefinition): DuctGeometryS
   const diameter = aircraft.physics.geometry.propDiameterM;
   const clearance = Math.max(0.001, 0.015 * diameter);
   const innerRadiusM = diameter / 2 + clearance;
-  const wallThicknessM = Math.max(0.001, 0.02 * diameter);
-  const outerRadiusM = innerRadiusM + wallThicknessM;
   const motors = aircraft.visual.propellers;
   let spacing = Number.POSITIVE_INFINITY;
   for (let i = 0; i < motors.length; i++) {
@@ -42,16 +40,19 @@ export function defaultDuctGeometry(aircraft: AircraftDefinition): DuctGeometryS
       if (Math.abs(dx) < 1e-6 || Math.abs(dz) < 1e-6) spacing = Math.min(spacing, Math.hypot(dx, dz));
     }
   }
-  const adjacentGapM = spacing - 2 * outerRadiusM;
   const envelope = aircraft.visual.envelopeM;
+  const fillWall = (Math.min(envelope.length, envelope.width) - spacing) / 2 - innerRadiusM;
+  const wallThicknessM = Math.max(0.0008, fillWall);
+  const outerRadiusM = innerRadiusM + wallThicknessM;
+  const adjacentGapM = spacing - 2 * outerRadiusM;
   return {
     segmentsByLod: [20, 12, 8],
     tipClearanceM: clearance,
     innerRadiusM,
     wallThicknessM,
     outerRadiusM,
-    outerSupportLengthM: Math.max(outerRadiusM, envelope.length / 2 - Math.abs(motors[0]?.positionM[2] ?? 0)),
-    outerSupportWidthM: Math.max(outerRadiusM, envelope.width / 2 - Math.abs(motors[0]?.positionM[0] ?? 0)),
+    outerSupportLengthM: Math.max(outerRadiusM, (envelope.length - spacing) / 2),
+    outerSupportWidthM: Math.max(outerRadiusM, (envelope.width - spacing) / 2),
     adjacentGapM,
     mergedShroud: adjacentGapM <= 0,
   };
@@ -256,7 +257,8 @@ function extrudeWithHoles(outerInput: Point2[], holeInputs: Point2[][], yMin: nu
   addWall(outer, 0, true);
   let offset = outer.length;
   for (const hole of holes) {
-    addWall(hole, offset, false);
+    // Holes are already clockwise, so the outer-wall winding points the inner face at the prop axis.
+    addWall(hole, offset, true);
     offset += hole.length;
   }
   const geometry = new THREE.BufferGeometry();

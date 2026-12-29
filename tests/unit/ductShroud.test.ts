@@ -68,6 +68,7 @@ describe("duct shrouds", () => {
           expect(report.topInward, `${aircraft.id} lod-${level} top`).toBe(0);
           expect(report.bottomInward, `${aircraft.id} lod-${level} bottom`).toBe(0);
           expect(report.outerInward, `${aircraft.id} lod-${level} outer`).toBe(0);
+          expect(report.innerOutward, `${aircraft.id} lod-${level} inner`).toBe(0);
         }
       }
     }
@@ -94,6 +95,30 @@ describe("duct shrouds", () => {
     const model = createProceduralAircraft(fallback);
     const lod = model.getObjectByName("lod-0")!;
     expect(ductMeshes(lod).length).toBeGreaterThan(0);
+
+    const whoop = catalog.aircraft.find((item) => item.id === "generic-3-cinewhoop")!;
+    const mergedFallback = createProceduralAircraft({
+      ...whoop,
+      visual: { ...whoop.visual, ductGeometry: undefined },
+    });
+    expect(ductMeshes(mergedFallback.getObjectByName("lod-0")!)).toHaveLength(1);
+  });
+
+  it("keeps every ducted part connected to the airframe", () => {
+    const catalog = parseAircraftCatalog(JSON.parse(readFileSync(join(root, "public/data/aircraft.json"), "utf8")));
+    for (const aircraft of catalog.aircraft.filter((item) => item.visual.ducts)) {
+      const model = createProceduralAircraft(aircraft);
+      for (const level of [0, 1, 2] as const) {
+        const lod = model.getObjectByName(`lod-${level}`)!;
+        expect(detachedParts(lod), `${aircraft.id} lod-${level}`).toEqual([]);
+        const body = new THREE.Box3().setFromObject(lod.getObjectByName("airframe-body")!);
+        for (const name of ["height-canopy", "landing-gear"]) {
+          const part = lod.getObjectByName(name);
+          if (!(part instanceof THREE.Mesh)) throw new Error(`${aircraft.id} missing ${name}`);
+          expect(body.intersectsBox(new THREE.Box3().setFromObject(part)), `${aircraft.id} lod-${level} ${name}`).toBe(true);
+        }
+      }
+    }
   });
 
   it("builds no degenerate shroud triangles", () => {
@@ -166,13 +191,14 @@ describe("duct shrouds", () => {
 function outwardNormals(
   mesh: THREE.Mesh,
   aircraft: ReturnType<typeof parseAircraftCatalog>["aircraft"][number],
-): { topInward: number; bottomInward: number; outerInward: number } {
+): { topInward: number; bottomInward: number; outerInward: number; innerOutward: number } {
   mesh.updateMatrixWorld(true);
   const position = mesh.geometry.getAttribute("position");
   const index = mesh.geometry.getIndex()!;
   let topInward = 0;
   let bottomInward = 0;
   let outerInward = 0;
+  let innerOutward = 0;
   const a = new THREE.Vector3();
   const b = new THREE.Vector3();
   const c = new THREE.Vector3();
@@ -193,10 +219,40 @@ function outwardNormals(
       const nearest = nearestMotor(aircraft, center.x, center.z);
       const radial = new THREE.Vector3(center.x - nearest.x, 0, center.z - nearest.z);
       const inner = aircraft.visual.ductGeometry?.innerRadiusM ?? aircraft.physics.geometry.propDiameterM / 2;
-      if (radial.length() > inner + 0.0004 && normal.dot(radial) <= 0) outerInward += 1;
+      const outer = aircraft.visual.ductGeometry?.outerRadiusM ?? inner + 0.001;
+      const split = (inner + outer) / 2;
+      if (radial.length() > split && normal.dot(radial) <= 0) outerInward += 1;
+      if (radial.length() <= split && normal.dot(radial) >= 0) innerOutward += 1;
     }
   }
-  return { topInward, bottomInward, outerInward };
+  return { topInward, bottomInward, outerInward, innerOutward };
+}
+
+function detachedParts(lod: THREE.Object3D): string[] {
+  lod.updateMatrixWorld(true);
+  const items: Array<{ name: string; box: THREE.Box3 }> = [];
+  lod.traverse((obj) => {
+    if (!(obj instanceof THREE.Mesh)) return;
+    if (obj.name.includes("-blade-") || obj.name.endsWith("-blur")) return;
+    items.push({ name: obj.name || obj.uuid, box: new THREE.Box3().setFromObject(obj) });
+  });
+  const parent = items.map((_, index) => index);
+  const find = (index: number): number => (parent[index] === index ? index : (parent[index] = find(parent[index]!)));
+  const gap = (a: THREE.Box3, b: THREE.Box3) => {
+    const dx = Math.max(0, a.min.x - b.max.x, b.min.x - a.max.x);
+    const dy = Math.max(0, a.min.y - b.max.y, b.min.y - a.max.y);
+    const dz = Math.max(0, a.min.z - b.max.z, b.min.z - a.max.z);
+    return Math.hypot(dx, dy, dz);
+  };
+  for (let i = 0; i < items.length; i++) {
+    for (let j = i + 1; j < items.length; j++) {
+      if (gap(items[i]!.box, items[j]!.box) <= 0.0005) parent[find(i)] = find(j);
+    }
+  }
+  const body = items.findIndex((item) => item.name === "airframe-body");
+  if (body < 0) return ["airframe-body"];
+  const root = find(body);
+  return items.filter((_, index) => find(index) !== root).map((item) => item.name);
 }
 
 function nearestMotor(
