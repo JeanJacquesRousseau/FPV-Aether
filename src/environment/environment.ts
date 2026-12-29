@@ -234,7 +234,8 @@ export class EnvironmentModel implements EnvironmentProvider {
     const speed = this.heightSpeed;
     this.heightSpeed = speed;
     this.heightSpeedH = h;
-    const sh = this.shelter.sample(p.x, p.y, alt, this.dir.north, this.dir.east, speed, w.shelteringEnabled);
+    const sh = this.shelter.sample(p.x, p.y, alt, this.dir.north, this.dir.east, speed, w.shelteringEnabled,
+      w.profile === "uniform" || w.veeringDegAt300m === 0);
     const hs = speed * sh.horizontalFactor;
     out.x = this.dir.north * hs + 0;
     out.y = this.dir.east * hs + 0;
@@ -498,46 +499,60 @@ function lerpAngle(a: number, b: number, t: number): number {
   return a + delta * t;
 }
 
+const FOG_EXTINCTION = 1.9776;
+
+function smoothstep01(t: number): number {
+  const u = clamp(t, 0, 1);
+  return u * u * (3 - 2 * u);
+}
+
+function fogBeta(visibilityM: number): number {
+  return FOG_EXTINCTION / Math.max(visibilityM, 1);
+}
+
 function blendConfig(from: EnvironmentConfig, to: EnvironmentConfig, t: number): EnvironmentConfig {
+  const linear = clamp(t, 0, 1);
+  const curved = smoothstep01(linear);
+  const beta = lerp(fogBeta(from.visual.visibilityM), fogBeta(to.visual.visibilityM), curved);
   return {
-    id: t < 1 ? from.id : to.id,
+    id: linear < 1 ? from.id : to.id,
     wind: {
-      speed10Mps: lerp(from.wind.speed10Mps, to.wind.speed10Mps, t),
-      gust10Mps: lerp(from.wind.gust10Mps, to.wind.gust10Mps, t),
-      fromDeg: lerpAngle(from.wind.fromDeg, to.wind.fromDeg, t),
-      profile: t < 1 ? from.wind.profile : to.wind.profile,
-      roughnessM: lerp(from.wind.roughnessM, to.wind.roughnessM, t),
-      powerExponent: lerp(from.wind.powerExponent, to.wind.powerExponent, t),
-      veeringDegAt300m: lerp(from.wind.veeringDegAt300m, to.wind.veeringDegAt300m, t),
+      speed10Mps: lerp(from.wind.speed10Mps, to.wind.speed10Mps, curved),
+      gust10Mps: lerp(from.wind.gust10Mps, to.wind.gust10Mps, curved),
+      fromDeg: lerpAngle(from.wind.fromDeg, to.wind.fromDeg, curved),
+      profile: linear < 1 ? from.wind.profile : to.wind.profile,
+      roughnessM: lerp(from.wind.roughnessM, to.wind.roughnessM, curved),
+      powerExponent: lerp(from.wind.powerExponent, to.wind.powerExponent, curved),
+      veeringDegAt300m: lerp(from.wind.veeringDegAt300m, to.wind.veeringDegAt300m, curved),
       turbulenceEnabled: from.wind.turbulenceEnabled || to.wind.turbulenceEnabled,
       turbulenceMultiplier: lerp(
         from.wind.turbulenceEnabled ? from.wind.turbulenceMultiplier : 0,
         to.wind.turbulenceEnabled ? to.wind.turbulenceMultiplier : 0,
-        t,
+        curved,
       ),
-      convectiveSigmaMps: lerp(from.wind.convectiveSigmaMps, to.wind.convectiveSigmaMps, t),
-      turbulenceLengthScale: lerp(from.wind.turbulenceLengthScale, to.wind.turbulenceLengthScale, t),
+      convectiveSigmaMps: lerp(from.wind.convectiveSigmaMps, to.wind.convectiveSigmaMps, curved),
+      turbulenceLengthScale: lerp(from.wind.turbulenceLengthScale, to.wind.turbulenceLengthScale, curved),
       shelteringEnabled: from.wind.shelteringEnabled || to.wind.shelteringEnabled,
     },
     atmosphere: {
-      referenceAltitudeMslM: lerp(from.atmosphere.referenceAltitudeMslM, to.atmosphere.referenceAltitudeMslM, t),
-      temperatureC: lerp(from.atmosphere.temperatureC, to.atmosphere.temperatureC, t),
-      pressurePa: lerp(from.atmosphere.pressurePa, to.atmosphere.pressurePa, t),
-      relativeHumidity: lerp(from.atmosphere.relativeHumidity, to.atmosphere.relativeHumidity, t),
-      uniform: t < 1 ? from.atmosphere.uniform : to.atmosphere.uniform,
+      referenceAltitudeMslM: lerp(from.atmosphere.referenceAltitudeMslM, to.atmosphere.referenceAltitudeMslM, linear),
+      temperatureC: lerp(from.atmosphere.temperatureC, to.atmosphere.temperatureC, linear),
+      pressurePa: lerp(from.atmosphere.pressurePa, to.atmosphere.pressurePa, linear),
+      relativeHumidity: lerp(from.atmosphere.relativeHumidity, to.atmosphere.relativeHumidity, linear),
+      uniform: linear < 1 ? from.atmosphere.uniform : to.atmosphere.uniform,
     },
     precipitation: {
-      rainMmH: lerp(from.precipitation.rainMmH, to.precipitation.rainMmH, t),
-      snowWaterMmH: lerp(from.precipitation.snowWaterMmH, to.precipitation.snowWaterMmH, t),
-      icingAndBuildupEnabled: t < 1 ? from.precipitation.icingAndBuildupEnabled : to.precipitation.icingAndBuildupEnabled,
+      rainMmH: lerp(from.precipitation.rainMmH, to.precipitation.rainMmH, linear),
+      snowWaterMmH: lerp(from.precipitation.snowWaterMmH, to.precipitation.snowWaterMmH, linear),
+      icingAndBuildupEnabled: linear < 1 ? from.precipitation.icingAndBuildupEnabled : to.precipitation.icingAndBuildupEnabled,
     },
     visual: {
-      cloudCover: lerp(from.visual.cloudCover, to.visual.cloudCover, t),
-      cloudBaseMslM: lerp(from.visual.cloudBaseMslM, to.visual.cloudBaseMslM, t),
-      cloudThicknessM: lerp(from.visual.cloudThicknessM, to.visual.cloudThicknessM, t),
-      visibilityM: lerp(from.visual.visibilityM, to.visual.visibilityM, t),
-      initialWetness: lerp(from.visual.initialWetness, to.visual.initialWetness, t),
-      initialSnowDepthM: lerp(from.visual.initialSnowDepthM, to.visual.initialSnowDepthM, t),
+      cloudCover: lerp(from.visual.cloudCover, to.visual.cloudCover, curved),
+      cloudBaseMslM: lerp(from.visual.cloudBaseMslM, to.visual.cloudBaseMslM, curved),
+      cloudThicknessM: lerp(from.visual.cloudThicknessM, to.visual.cloudThicknessM, curved),
+      visibilityM: FOG_EXTINCTION / Math.max(beta, 1e-9),
+      initialWetness: lerp(from.visual.initialWetness, to.visual.initialWetness, linear),
+      initialSnowDepthM: lerp(from.visual.initialSnowDepthM, to.visual.initialSnowDepthM, linear),
     },
   };
 }

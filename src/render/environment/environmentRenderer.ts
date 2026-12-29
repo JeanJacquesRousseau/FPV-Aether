@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { localTimeToUtc } from "../../environment/solar";
+import { lightingFactors, type LightingFactors } from "../../environment/lighting";
 import { QUALITY_BUDGETS, particleCount } from "../../environment/quality";
 import type { EnvironmentModel } from "../../environment/environment";
 import type { EnvironmentConfig, EnvironmentLocation, QualityTier } from "../../environment/types";
@@ -54,8 +55,21 @@ export class EnvironmentRenderer {
   private localHour = 12;
   private lastSunUpdate = -1;
   private dayFactor = 1;
+  private sunElevationDeg = 90;
+  private readonly lighting: LightingFactors = { opticalDepth: 0, cloud: 1, horizon: 1, direct: 1 };
   private precipOffset = new THREE.Vector3();
   private lastSimTime = 0;
+  private clockFrom: { date: string; hour: number } | null = null;
+  private clockTo: { date: string; hour: number } | null = null;
+  private clockStartS = 0;
+  private clockDurationS = 0;
+  private visualRainMmH = 0;
+  private visualSnowMmH = 0;
+  private precipFadeFromRain = 0;
+  private precipFadeFromSnow = 0;
+  private precipFadingOut = false;
+  private precipSimTime = 0;
+  private previewingPrecip = false;
   private frameMs = 0;
   private patched = new WeakSet<THREE.Material>();
   private readonly wetUniform = { value: 0 };
@@ -135,10 +149,21 @@ export class EnvironmentRenderer {
     this.lensEffects = enabled;
   }
 
-  setClock(date: string, hour: number): void {
-    this.localDate = date;
-    this.localHour = hour;
-    this.lastSunUpdate = -1;
+  setClock(date: string, hour: number, options?: { transitionS?: number }): void {
+    const transitionS = options?.transitionS ?? 0;
+    if (!(transitionS > 0) || (date === this.localDate && hour === this.localHour)) {
+      this.localDate = date;
+      this.localHour = hour;
+      this.clockFrom = null;
+      this.clockTo = null;
+      this.clockDurationS = 0;
+      this.lastSunUpdate = -1;
+      return;
+    }
+    this.clockFrom = { date: this.localDate, hour: this.localHour };
+    this.clockTo = { date, hour };
+    this.clockStartS = this.lastSimTime;
+    this.clockDurationS = transitionS;
   }
 
   /**
@@ -172,7 +197,14 @@ export class EnvironmentRenderer {
     });
   }
 
-  applyVisual(config: EnvironmentConfig, wetness: number, snowDepthM: number): void {
+  applyVisual(
+    config: EnvironmentConfig,
+    wetness: number,
+    snowDepthM: number,
+    preview = false,
+    simTimeS = this.lastSimTime,
+    paused = false,
+  ): void {
     const visibility = Math.max(50, this.releaseLook?.sky.visibilityM ?? config.visual.visibilityM);
     const fog = this.scene.fog;
     if (fog instanceof THREE.FogExp2) {
@@ -181,8 +213,15 @@ export class EnvironmentRenderer {
     this.wetUniform.value = wetness;
     this.snowUniform.value = snowDepthM;
     const overcast = THREE.MathUtils.smoothstep(config.visual.cloudCover, 0.25, 1);
-    this.hemi.intensity = 1.05 + 0.2 * overcast + (snowDepthM > 0.05 ? 0.15 : 0);
-    this.sun.intensity = 1.45 * (1 - 0.55 * overcast) * Math.max(0.18, this.dayFactor);
+    const light = lightingFactors(config, this.sunElevationDeg, this.lighting);
+    // Convert part of the sunlight intercepted by clouds into diffuse skylight;
+    // the remainder is reflected upward by the cloud layer.
+    const horizontal = Math.max(0, Math.sin(this.sunElevationDeg * Math.PI / 180));
+    const diffused = 1.45 * (1 - light.cloud) *
+      Math.min(0.35 * horizontal + 0.15 * this.dayFactor, 0.5 * light.horizon * horizontal);
+    this.hemi.intensity = 1.05 + diffused + (snowDepthM > 0.05 ? 0.15 : 0);
+    this.sun.intensity = 1.45 * light.direct;
+    this.sun.visible = this.sun.intensity > 0;
     const horizon = new THREE.Color().setHSL(0.58, 0.35 * (1 - overcast), 0.62 - 0.12 * overcast);
     if (this.releaseLook) {
       const fogColour = new THREE.Color(this.releaseLook.sky.fogFallbackSrgb);
@@ -195,7 +234,7 @@ export class EnvironmentRenderer {
     const skyMat = this.sky.material as THREE.ShaderMaterial;
     skyMat.uniforms.uOvercast!.value = overcast;
     skyMat.uniforms.uHorizon!.value.copy(horizon);
-    this.updatePrecipCount(config);
+    this.updatePrecipCount(config, preview, simTimeS, paused);
     for (const cloud of this.clouds) {
       const mat = cloud.material as THREE.ShaderMaterial;
       mat.uniforms.uCover!.value = config.visual.cloudCover;
@@ -238,7 +277,8 @@ export class EnvironmentRenderer {
       this.updateSun();
       this.lastSunUpdate = simTimeS;
     }
-    this.applyVisual(preview ?? model.state.config, model.state.wetness, model.state.snowDepthM);
+    this.advanceClock(simTimeS, paused);
+    this.applyVisual(preview ?? model.state.config, model.state.wetness, model.state.snowDepthM, preview !== null, simTimeS, paused);
     this.frameMs = performance.now() - started;
   }
 
@@ -332,6 +372,7 @@ export class EnvironmentRenderer {
     this.sun.position.set(direction.x * dist, direction.y * dist, direction.z * dist);
     this.sun.target.position.set(0, 0, 0);
     const elev = solar.elevationDeg;
+    this.sunElevationDeg = elev;
     const day = THREE.MathUtils.smoothstep(elev, -4, 3);
     this.dayFactor = day;
     const warm = THREE.MathUtils.clamp(1 - elev / 40, 0, 1);
@@ -372,13 +413,74 @@ export class EnvironmentRenderer {
     this.scene.add(this.precip);
   }
 
-  private updatePrecipCount(config: EnvironmentConfig): void {
+  private advanceClock(simTimeS: number, paused: boolean): void {
+    if (!this.clockFrom || !this.clockTo || this.clockDurationS <= 0 || paused) return;
+    const progress = Math.min(1, Math.max(0, (simTimeS - this.clockStartS) / this.clockDurationS));
+    const curved = progress * progress * (3 - 2 * progress);
+    if (progress >= 1) {
+      this.localDate = this.clockTo.date;
+      this.localHour = this.clockTo.hour;
+      this.clockFrom = null;
+      this.clockTo = null;
+      this.clockDurationS = 0;
+    } else {
+      this.localDate = this.clockFrom.date;
+      this.localHour = this.clockFrom.hour + (this.clockTo.hour - this.clockFrom.hour) * curved;
+      if (this.clockTo.date !== this.clockFrom.date && progress >= 0.5) this.localDate = this.clockTo.date;
+    }
+    this.lastSunUpdate = -1;
+  }
+
+  private updatePrecipCount(config: EnvironmentConfig, preview: boolean, simTimeS: number, paused: boolean): void {
     if (!this.precip) return;
-    const count = particleCount(this.quality, config.precipitation.rainMmH, config.precipitation.snowWaterMmH);
+    const targetRain = config.precipitation.rainMmH;
+    const targetSnow = config.precipitation.snowWaterMmH;
+    if (preview) {
+      this.visualRainMmH = targetRain;
+      this.visualSnowMmH = targetSnow;
+      this.precipFadingOut = false;
+      this.previewingPrecip = true;
+    } else {
+      if (this.previewingPrecip) {
+        this.visualRainMmH = targetRain;
+        this.visualSnowMmH = targetSnow;
+        this.precipFadingOut = false;
+        this.previewingPrecip = false;
+        this.precipSimTime = simTimeS;
+      }
+    }
+    if (!preview && !paused) {
+      const dt = Math.max(0, simTimeS - this.precipSimTime);
+      this.precipSimTime = simTimeS;
+      const rising = targetRain > this.visualRainMmH + 1e-6 || targetSnow > this.visualSnowMmH + 1e-6;
+      const falling = targetRain < this.visualRainMmH - 1e-6 || targetSnow < this.visualSnowMmH - 1e-6;
+      if (rising) {
+        this.visualRainMmH = targetRain;
+        this.visualSnowMmH = targetSnow;
+        this.precipFadingOut = false;
+      } else if (falling) {
+        if (!this.precipFadingOut) {
+          this.precipFadeFromRain = this.visualRainMmH;
+          this.precipFadeFromSnow = this.visualSnowMmH;
+          this.precipFadingOut = true;
+        }
+        const step = dt / 1.5;
+        this.visualRainMmH = Math.max(targetRain, this.visualRainMmH - this.precipFadeFromRain * step);
+        this.visualSnowMmH = Math.max(targetSnow, this.visualSnowMmH - this.precipFadeFromSnow * step);
+        if (this.visualRainMmH <= targetRain + 1e-6 && this.visualSnowMmH <= targetSnow + 1e-6) {
+          this.visualRainMmH = targetRain;
+          this.visualSnowMmH = targetSnow;
+          this.precipFadingOut = false;
+        }
+      }
+    } else {
+      this.precipSimTime = simTimeS;
+    }
+    const count = particleCount(this.quality, this.visualRainMmH, this.visualSnowMmH);
     this.precip.geometry.setDrawRange(0, count);
     this.precip.visible = count > 0;
     const mat = this.precip.material as THREE.ShaderMaterial;
-    mat.uniforms.uSnow!.value = config.precipitation.snowWaterMmH > 0.05 ? 1 : 0;
+    mat.uniforms.uSnow!.value = this.visualSnowMmH > 0.05 ? 1 : 0;
     const volume = QUALITY_BUDGETS[this.quality].precipVolume;
     mat.uniforms.uVolume!.value.set(volume[0], volume[1], volume[2]);
   }

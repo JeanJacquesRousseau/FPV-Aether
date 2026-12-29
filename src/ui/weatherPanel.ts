@@ -80,7 +80,7 @@ export class WeatherPanel {
       this.sync();
       return;
     }
-    if (this.focus === QUICK_PRESET_IDS.length) this.apply(true);
+    if (this.focus === QUICK_PRESET_IDS.length) this.apply(false);
     else if (this.focus === QUICK_PRESET_IDS.length + 1) this.handlers.onCancel();
     else this.handlers.onResetDefault();
   }
@@ -173,7 +173,7 @@ export class WeatherPanel {
     apply.id = "weather-apply";
     apply.dataset.testid = "weather-apply";
     apply.textContent = "Apply";
-    apply.addEventListener("click", () => this.apply(true));
+    apply.addEventListener("click", () => this.apply(false));
     const cancel = document.createElement("button");
     cancel.type = "button";
     cancel.id = "weather-cancel";

@@ -103,6 +103,7 @@ export function fitBuilding(b: MapBuilding, id = b.sourceId): BuildingProxy | nu
   if (!best || best.area <= 0) return null;
   const c = Math.cos(best.angle), s = Math.sin(best.angle);
   const a = (best.minA + best.maxA) / 2, d = (best.minB + best.maxB) / 2;
+  const headingDeg = ((best.angle * 180 / Math.PI) % 360 + 360) % 360;
   return {
     id, sourceId: b.sourceId, source: "building",
     centerNorth: a * c - d * s,
@@ -111,7 +112,8 @@ export function fitBuilding(b: MapBuilding, id = b.sourceId): BuildingProxy | nu
     topElevationM: b.topElevationM,
     halfLengthM: (best.maxA - best.minA) / 2,
     halfWidthM: (best.maxB - best.minB) / 2,
-    headingDeg: ((best.angle * 180 / Math.PI) % 360 + 360) % 360,
+    headingDeg,
+    axis: [Math.cos(headingDeg * Math.PI / 180), Math.sin(headingDeg * Math.PI / 180), headingDeg],
     roofType: b.roofType ?? "unknown",
   };
 }
@@ -130,7 +132,16 @@ export class ChunkedEnvironmentWorld implements EnvironmentWorld {
   readonly frame = NED_FRAME;
   readonly origin: EnvironmentLocation["origin"];
   readonly locationId: string;
+  /** Incremented on every chunk addition or removal. */
+  revision = 0;
   private readonly chunks = new Map<number, EnvironmentChunk>();
+  private lastChunkKey = -1;
+  private lastChunk: EnvironmentChunk | null = null;
+  private secondChunkKey = -1;
+  private secondChunk: EnvironmentChunk | null = null;
+  private lastCellKey = -1;
+  private lastCandidates: readonly BuildingProxy[] = EMPTY;
+  private readonly waterBounds: ReadonlyArray<readonly [number, number, number, number]>;
   private readonly buildings = new Map<string, IndexedBuilding>();
   private readonly cells = new Map<number, IndexedBuilding[]>();
   private readonly candidates = new Map<number, readonly BuildingProxy[]>();
@@ -147,6 +158,14 @@ export class ChunkedEnvironmentWorld implements EnvironmentWorld {
     this.origin = { ...location.origin };
     this.locationId = location.id;
     this.collision = collision;
+    this.waterBounds = waterPolygons.map(w => {
+      let minN = Infinity, minE = Infinity, maxN = -Infinity, maxE = -Infinity;
+      for (const ring of w.rings) for (const [n, e] of ring) {
+        minN = Math.min(minN, n); maxN = Math.max(maxN, n);
+        minE = Math.min(minE, e); maxE = Math.max(maxE, e);
+      }
+      return [minN, minE, maxN, maxE] as const;
+    });
   }
 
   /** Add or replace a decoded chunk between physics steps. */
@@ -156,6 +175,7 @@ export class ChunkedEnvironmentWorld implements EnvironmentWorld {
     if (!Number.isInteger(i) || !Number.isInteger(j) || n1 - n0 !== CHUNK_SIZE_M || e1 - e0 !== CHUNK_SIZE_M)
       throw new RangeError("Chunk bounds must be aligned 512 m NED squares.");
     this.removeChunk(i, j);
+    this.clearLookupCache();
     this.chunks.set(key(i, j), chunk);
     const changed = new Set<number>();
     const list: BuildingProxy[] = [];
@@ -190,10 +210,24 @@ export class ChunkedEnvironmentWorld implements EnvironmentWorld {
     this.rebuild(changed);
   }
 
+  /** Load several chunks and rebuild each affected spatial cell only once. */
+  addChunks(chunks: Iterable<EnvironmentChunk>): void {
+    if (this.deferred !== null) throw new Error("Chunk loading is already in progress.");
+    const deferred = new Set<number>();
+    this.deferred = deferred;
+    try {
+      for (const chunk of chunks) this.addChunk(chunk);
+    } finally {
+      this.deferred = null;
+      this.rebuild(deferred);
+    }
+  }
+
   removeChunk(chunkNorth: number, chunkEast: number): void {
     const k = key(chunkNorth, chunkEast);
     const old = this.chunks.get(k);
     if (!old) return;
+    this.clearLookupCache();
     this.chunks.delete(k);
     const changed = new Set<number>();
     for (const [id, entry] of this.buildings) {
@@ -208,7 +242,13 @@ export class ChunkedEnvironmentWorld implements EnvironmentWorld {
     this.rebuild(changed);
   }
 
+  private deferred: Set<number> | null = null;
   private rebuild(changed: Set<number>): void {
+    if (this.deferred !== null) {
+      for (const k of changed) this.deferred.add(k);
+      return;
+    }
+    this.clearLookupCache();
     for (const k of changed) {
       const list = this.cells.get(k);
       if (!list) { this.candidates.delete(k); continue; }
@@ -224,8 +264,36 @@ export class ChunkedEnvironmentWorld implements EnvironmentWorld {
     }
   }
 
+  private clearLookupCache(): void {
+    this.revision++;
+    this.lastChunkKey = -1;
+    this.lastChunk = null;
+    this.secondChunkKey = -1;
+    this.secondChunk = null;
+    this.lastCellKey = -1;
+    this.lastCandidates = EMPTY;
+  }
+
   getChunk(north: number, east: number): EnvironmentChunk | null {
-    return this.chunks.get(key(Math.floor(north / CHUNK_SIZE_M), Math.floor(east / CHUNK_SIZE_M))) ?? null;
+    // Avoid map lookups for repeated queries in the same chunk.
+    const last = this.lastChunk;
+    if (last !== null) {
+      const b = last.boundsLocal;
+      if (north >= b[0] && north < b[2] && east >= b[1] && east < b[3]) return last;
+    }
+    const k = key(Math.floor(north / CHUNK_SIZE_M), Math.floor(east / CHUNK_SIZE_M));
+    if (k === this.lastChunkKey) return this.lastChunk;
+    if (k === this.secondChunkKey) {
+      const c = this.secondChunk;
+      this.secondChunkKey = this.lastChunkKey; this.secondChunk = this.lastChunk;
+      this.lastChunkKey = k; this.lastChunk = c;
+      return c;
+    }
+    const c = this.chunks.get(k) ?? null;
+    this.secondChunkKey = this.lastChunkKey; this.secondChunk = this.lastChunk;
+    this.lastChunkKey = k;
+    this.lastChunk = c;
+    return c;
   }
 
   getDataQuality(north: number, east: number): EnvironmentDataQuality {
@@ -252,6 +320,8 @@ export class ChunkedEnvironmentWorld implements EnvironmentWorld {
   getWaterSurfaceElevationM(north: number, east: number): number | null {
     for (let i = 0; i < this.waterPolygons.length; i++) {
       const w = this.waterPolygons[i]!;
+      const bounds = this.waterBounds[i]!;
+      if (north < bounds[0] || east < bounds[1] || north > bounds[2] || east > bounds[3]) continue;
       let inside = false;
       // Even-odd rule across outer and inner rings.
       for (let r = 0; r < w.rings.length; r++) {
@@ -286,8 +356,17 @@ export class ChunkedEnvironmentWorld implements EnvironmentWorld {
     return 0 - (h - this.origin.elevationM);
   }
 
+  readonly getNearbyBuildings = (north: number, east: number): readonly BuildingProxy[] => {
+    const k = key(Math.floor(north / CELL_M), Math.floor(east / CELL_M));
+    if (k === this.lastCellKey) return this.lastCandidates;
+    const list = this.candidates.get(k) ?? EMPTY;
+    this.lastCellKey = k;
+    this.lastCandidates = list;
+    return list;
+  };
+
   readonly forEachNearbyBuilding = (north: number, east: number, visitor: (b: BuildingProxy) => void): void => {
-    const list = this.candidates.get(key(Math.floor(north / CELL_M), Math.floor(east / CELL_M))) ?? EMPTY;
+    const list = this.getNearbyBuildings(north, east);
     for (let i = 0; i < list.length; i++) visitor(list[i]!);
   };
 

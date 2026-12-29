@@ -52,6 +52,12 @@ export class GeodataWorld implements World {
   private buildings: BuildingFootprint[] = [];
   private waterPolygons: WaterPolygon[] = [];
   private waterIndex = new WaterPolygonIndex([]);
+  /** Per 512 m chunk: 256 x 256 cells of 2 m. 0 = unknown, 1 = land, 2 = water. */
+  private readonly environmentWater = new Map<number, Uint8Array>();
+  private environmentWaterChunk = Number.NaN;
+  private environmentWaterMask: Uint8Array | null = null;
+  private environmentRevision = 0;
+
   private manifest: MapManifest | null = null;
   private readonly loadedChunks = new Set<string>();
   private readonly pendingChunks = new Set<string>();
@@ -139,6 +145,10 @@ export class GeodataWorld implements World {
     this.buildings = [];
     this.waterPolygons = [];
     this.waterIndex = new WaterPolygonIndex([]);
+    this.environmentWater.clear();
+    this.environmentWaterChunk = Number.NaN;
+    this.environmentWaterMask = null;
+    this.environmentRevision++;
     this.landmark = null;
     this.landmarkCollisionReady = false;
   }
@@ -194,6 +204,58 @@ export class GeodataWorld implements World {
   getWaterSurfaceElevationM(north: number, east: number): number | null {
     const sample = this.sampleGround(north, east);
     return sample.loaded && sample.water ? 0 : null;
+  }
+
+  /** Changes whenever the world or its collision chunks change. */
+  getEnvironmentRevision(): number {
+    return this.environmentRevision;
+  }
+
+  /**
+   * Water surface for the environment, from a lazy 2 m mask per 512 m chunk.
+   * Each cell is classified once at its centre from the map data. Only a new
+   * water cell performs the original collision query, to retain bridges and roofs.
+   */
+  getEnvironmentWaterSurfaceElevationM(north: number, east: number): number | null {
+    if (!this.grid || !Number.isFinite(north) || !Number.isFinite(east)) return null;
+    const cn = Math.floor(north / 512), ce = Math.floor(east / 512);
+    const k = (cn + 32768) * 65536 + (ce + 32768);
+    let mask = this.environmentWaterMask;
+    if (k !== this.environmentWaterChunk || mask === null) {
+      const found = this.environmentWater.get(k);
+      if (found) mask = found;
+      else {
+        mask = new Uint8Array(256 * 256);
+        this.environmentWater.set(k, mask);
+      }
+      this.environmentWaterChunk = k;
+      this.environmentWaterMask = mask;
+    }
+    const i = Math.min(255, Math.max(0, Math.floor((north - cn * 512) / 2)));
+    const j = Math.min(255, Math.max(0, Math.floor((east - ce * 512) / 2)));
+    const index = i * 256 + j;
+    let value = mask[index]!;
+    if (value === 0) {
+      value = this.classifyEnvironmentWater(cn * 512 + i * 2 + 1, ce * 512 + j * 2 + 1);
+      mask[index] = value;
+    }
+    return value === 2 ? 0 : null;
+  }
+
+  private invalidateEnvironmentWater(): void {
+    this.environmentWater.clear();
+    this.environmentWaterChunk = Number.NaN;
+    this.environmentWaterMask = null;
+    this.environmentRevision++;
+  }
+
+  private classifyEnvironmentWater(north: number, east: number): number {
+    const grid = this.grid;
+    if (!grid) return 1;
+    const terrain = sampleTerrainHeight(grid, north, east);
+    if (terrain === null || !this.isWaterAt(north, east, terrain)) return 1;
+    // Only water cells need the original check for bridges, roofs or unloaded chunks.
+    return this.getWaterSurfaceElevationM(north, east) === null ? 1 : 2;
   }
 
   /** Building footprints for environment shelter. Missing data means no sheltering. */
@@ -382,6 +444,7 @@ export class GeodataWorld implements World {
     this.nedRoot.updateMatrixWorld(true);
     this.collisionNed.updateMatrixWorld(true);
     this.loadedChunks.add(id);
+    this.invalidateEnvironmentWater();
   }
 
   private rayTerrain(origin: Vec3, direction: Vec3, maxDistance: number): CollisionHit | null {
@@ -480,6 +543,7 @@ export class GeodataWorld implements World {
       this.collisionNed.updateMatrixWorld(true);
       this.nedRoot.updateMatrixWorld(true);
       this.landmarkCollisionReady = true;
+      this.invalidateEnvironmentWater();
     } catch {
       this.landmark = null;
       this.landmarkCollisionReady = false;

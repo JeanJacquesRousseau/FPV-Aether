@@ -1,9 +1,12 @@
 import type { LocationDefinition } from "../data/locationsCatalog";
 import type { World } from "../world/types";
 import { GeodataWorld } from "../world/geodataWorld";
-import { fitBuilding } from "./maps";
-import { ENVIRONMENT_LOCATIONS } from "./maps";
 import {
+  ChunkedEnvironmentWorld, chunkIndex, ENVIRONMENT_LOCATIONS,
+  type EnvironmentChunk, type MapBuilding,
+} from "./maps";
+import {
+  CHUNK_SIZE_M,
   NED_FRAME,
   type BuildingProxy,
   type EnvironmentLocation,
@@ -36,6 +39,8 @@ export function defaultPresetForLocation(locationId: string): string {
   return "calm";
 }
 
+const EMPTY_BUILDINGS: readonly BuildingProxy[] = Object.freeze([]);
+
 /** Wrap the loaded sim world as an EnvironmentWorld. Missing shelter data means no sheltering. */
 export function environmentWorldFrom(
   world: World,
@@ -51,51 +56,72 @@ export function environmentWorldFrom(
         elevationM: location.origin.elevationM,
       };
 
-  const buildings = world instanceof GeodataWorld ? indexBuildings(world) : [];
+  // The index is an immutable snapshot of the buildings loaded with this world.
+  const index = world instanceof GeodataWorld ? indexBuildings(world, origin, location.id) : null;
 
   return {
     origin,
     frame: NED_FRAME,
     locationId: usedFallback ? "test-field" : location.id,
+    get revision(): number {
+      return world instanceof GeodataWorld ? (index?.revision ?? 0) + world.getEnvironmentRevision() : 0;
+    },
     getGroundDown: (north, east) => world.getGroundDown(north, east),
     getTerrainElevationM: (north, east) => {
       if (world instanceof GeodataWorld) return world.getTerrainElevationM(north, east);
       return origin.elevationM;
     },
     getWaterSurfaceElevationM: (north, east) => {
-      if (world instanceof GeodataWorld) return world.getWaterSurfaceElevationM(north, east);
+      if (world instanceof GeodataWorld) return world.getEnvironmentWaterSurfaceElevationM(north, east);
       return null;
     },
+    getNearbyBuildings: (north, east) => index ? index.getNearbyBuildings(north, east) : EMPTY_BUILDINGS,
     forEachNearbyBuilding: (north, east, visitor) => {
-      for (const building of buildings) {
-        const reach = Math.hypot(building.halfLengthM, building.halfWidthM) + 80;
-        if (Math.hypot(building.centerNorth - north, building.centerEast - east) <= reach) {
-          visitor(building);
-        }
-      }
+      if (index) index.forEachNearbyBuilding(north, east, visitor);
     },
     getDataQuality: () => (world instanceof GeodataWorld ? "open" : "unknown"),
   };
 }
 
-function indexBuildings(world: GeodataWorld): BuildingProxy[] {
-  const out: BuildingProxy[] = [];
+/** Build the per-512 m chunk index once, when the world is attached. */
+function indexBuildings(world: GeodataWorld, origin: EnvironmentLocation["origin"], locationId: string): ChunkedEnvironmentWorld {
+  const chunks = new Map<string, { chunk: EnvironmentChunk; buildings: MapBuilding[] }>();
   for (const building of world.listBuildings()) {
     const ring = building.ring;
     if (ring.length < 3) continue;
     let minH = Infinity;
-    for (const [north, east] of ring) {
-      const h = world.getTerrainElevationM(north, east);
+    for (let i = 0; i < ring.length; i++) {
+      const point = ring[i]!;
+      const h = world.getTerrainElevationM(point[0], point[1]);
       if (Number.isFinite(h)) minH = Math.min(minH, h);
     }
     if (!Number.isFinite(minH)) minH = 0;
-    const proxy = fitBuilding({
+    const first = ring[0]!;
+    if (!Number.isFinite(first[0]) || !Number.isFinite(first[1]) || !(building.heightM > 0)) continue;
+    const { chunkNorth: cn, chunkEast: ce } = chunkIndex(first[0], first[1]);
+    const id = String(cn) + "_" + String(ce);
+    let entry = chunks.get(id);
+    if (!entry) {
+      const buildings: MapBuilding[] = [];
+      entry = {
+        buildings,
+        chunk: {
+          id,
+          boundsLocal: [cn * CHUNK_SIZE_M, ce * CHUNK_SIZE_M, (cn + 1) * CHUNK_SIZE_M, (ce + 1) * CHUNK_SIZE_M],
+          dataQuality: "open",
+          buildings,
+        },
+      };
+      chunks.set(id, entry);
+    }
+    entry.buildings.push({
       sourceId: building.id,
       footprint: ring,
       baseElevationM: minH,
       topElevationM: minH + building.heightM,
     });
-    if (proxy) out.push(proxy);
   }
-  return out;
+  const index = new ChunkedEnvironmentWorld({ id: locationId, origin, frame: NED_FRAME });
+  index.addChunks(Array.from(chunks.values(), entry => entry.chunk));
+  return index;
 }
