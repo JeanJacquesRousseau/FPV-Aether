@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import type { AircraftDefinition, Vec3Tuple } from "../data/aircraftCatalog";
+import { createDuctMeshes, ductGeometryOf, rayOuterDistance } from "./ductShroud";
 
 export interface AircraftVisual {
   root: THREE.Group;
@@ -86,25 +87,6 @@ export function createPrimitiveQuad(aircraft: AircraftDefinition): THREE.Group {
   return createProceduralAircraft(aircraft);
 }
 
-/** Wall thickness stays 0.12 D, matching the previous torus tube diameter. */
-const DUCT_WALL_M_PER_D = 0.12;
-
-export function ductClearanceM(diameterM: number): number {
-  return Math.max(0.001, 0.015 * diameterM);
-}
-
-/** Circumferential duct segments. LOD2 uses a simplified duct. */
-export function ductSegmentCount(level: 0 | 1 | 2): number {
-  if (level === 0) return 20;
-  if (level === 1) return 10;
-  return 8;
-}
-
-/** Inner-surface vertex radius so the polygonal flat sides clear D/2 + c. */
-export function ductInnerVertexRadiusM(diameterM: number, segments: number): number {
-  return (diameterM / 2 + ductClearanceM(diameterM)) / Math.cos(Math.PI / segments);
-}
-
 function createBladeGeometry(
   diameterM: number,
   angleRad: number,
@@ -182,9 +164,11 @@ function buildLod(aircraft: AircraftDefinition, level: 0 | 1 | 2): THREE.Group {
   const motorMat = new THREE.MeshStandardMaterial({ color: 0x8a9098, roughness: 0.35, metalness: 0.7 });
   const envelope = aircraft.visual.envelopeM;
   const body = bodyMesh(aircraft, envelope, bodyMat, level);
+  body.name = "airframe-body";
+  if (aircraft.visual.ducts) clipBodyOutsideDucts(body, aircraft);
   group.add(body);
 
-  if (level < 2) {
+  if (level < 2 || aircraft.visual.ducts) {
     addArms(group, aircraft, darkMat, level);
   }
 
@@ -236,25 +220,17 @@ function buildLod(aircraft: AircraftDefinition, level: 0 | 1 | 2): THREE.Group {
     blur.visible = false;
     pivot.add(blur);
     group.add(pivot);
+  }
 
-    if (aircraft.visual.ducts) {
-      const ductSegments = ductSegmentCount(level);
-      const innerVertex = ductInnerVertexRadiusM(prop.diameterM, ductSegments);
-      const tube = (prop.diameterM * DUCT_WALL_M_PER_D) / 2;
-      const duct = new THREE.Mesh(
-        new THREE.TorusGeometry(
-          innerVertex + tube,
-          tube,
-          level === 0 ? 10 : 6,
-          ductSegments,
-        ),
-        darkMat,
-      );
-      duct.name = `${prop.node}-duct`;
-      duct.rotation.x = Math.PI / 2;
-      duct.position.copy(pivot.position);
+  if (aircraft.visual.ducts && ductGeometryOf(aircraft)) {
+    const axial = bladeAxialRange(group, aircraft);
+    const ducts = createDuctMeshes(aircraft, level, axial.min - 0.0005, axial.max + 0.0005);
+    for (const item of ducts) {
+      const duct = new THREE.Mesh(item.geometry, darkMat);
+      duct.name = item.name;
       group.add(duct);
     }
+    fitArmsToShroud(group, aircraft);
   }
 
   if (level < 2) {
@@ -326,10 +302,92 @@ function addArms(
     const pos = new THREE.Vector3(prop.positionM[0], prop.positionM[1], prop.positionM[2]);
     const length = Math.max(0.02, Math.hypot(pos.x, pos.z));
     const arm = new THREE.Mesh(new THREE.BoxGeometry(thickness, thickness, length), material);
+    arm.name = `arm-${prop.node}`;
     arm.position.set(pos.x / 2, pos.y, pos.z / 2);
     arm.lookAt(pos);
     group.add(arm);
   }
+}
+
+function bladeAxialRange(group: THREE.Group, aircraft: AircraftDefinition): { min: number; max: number } {
+  let min = Number.POSITIVE_INFINITY;
+  let max = Number.NEGATIVE_INFINITY;
+  group.updateMatrixWorld(true);
+  for (const prop of aircraft.visual.propellers) {
+    const pivot = group.getObjectByName(prop.node);
+    if (!pivot) continue;
+    pivot.traverse((obj) => {
+      if (!(obj instanceof THREE.Mesh)) return;
+      if (!obj.name.includes("-blade-") && !obj.name.endsWith("-blur")) return;
+      const position = obj.geometry.getAttribute("position");
+      const vertex = new THREE.Vector3();
+      for (let i = 0; i < position.count; i++) {
+        vertex.fromBufferAttribute(position, i).applyMatrix4(obj.matrixWorld);
+        min = Math.min(min, vertex.y);
+        max = Math.max(max, vertex.y);
+      }
+    });
+  }
+  if (!Number.isFinite(min) || !Number.isFinite(max)) return { min: -0.004, max: 0.004 };
+  return { min, max };
+}
+
+function clipBodyOutsideDucts(body: THREE.Mesh, aircraft: AircraftDefinition): void {
+  const radius = aircraft.physics.geometry.propDiameterM / 2;
+  for (let step = 0; step < 24; step++) {
+    body.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(body);
+    let overlaps = false;
+    for (const prop of aircraft.visual.propellers) {
+      const nearestX = Math.max(box.min.x, Math.min(prop.positionM[0], box.max.x));
+      const nearestZ = Math.max(box.min.z, Math.min(prop.positionM[2], box.max.z));
+      if (Math.hypot(nearestX - prop.positionM[0], nearestZ - prop.positionM[2]) < radius + 0.0002) overlaps = true;
+    }
+    if (!overlaps) return;
+    body.scale.x *= 0.92;
+    body.scale.z *= 0.92;
+  }
+}
+
+function fitArmsToShroud(group: THREE.Group, aircraft: AircraftDefinition): void {
+  const body = group.getObjectByName("airframe-body");
+  const ductMeshes: THREE.Mesh[] = [];
+  group.traverse((obj) => {
+    if (obj instanceof THREE.Mesh && (obj.name === "duct-shroud" || obj.name.endsWith("-duct"))) ductMeshes.push(obj);
+  });
+  for (const prop of aircraft.visual.propellers) {
+    const arm = group.getObjectByName(`arm-${prop.node}`);
+    if (!(arm instanceof THREE.Mesh)) continue;
+    const dirX = prop.positionM[0];
+    const dirZ = prop.positionM[2];
+    const span = Math.hypot(dirX, dirZ) || 1;
+    let outer: number | null = null;
+    for (const duct of ductMeshes) {
+      duct.updateMatrixWorld(true);
+      const hit = rayOuterDistance(duct.geometry, dirX / span, dirZ / span);
+      if (hit !== null && (outer === null || hit > outer)) outer = hit;
+    }
+    if (outer === null) continue;
+    const inner = bodySurfaceDistance(body, dirX / span, dirZ / span);
+    const length = Math.max(0.004, outer - inner);
+    const thickness = Math.max(0.004, aircraft.physics.geometry.wheelbaseM * 0.035);
+    arm.geometry.dispose();
+    arm.geometry = new THREE.BoxGeometry(thickness, thickness, length);
+    const mid = inner + length / 2;
+    arm.position.set((dirX / span) * mid, prop.positionM[1], (dirZ / span) * mid);
+    arm.lookAt(dirX, prop.positionM[1], dirZ);
+  }
+}
+
+function bodySurfaceDistance(body: THREE.Object3D | undefined, dirX: number, dirZ: number): number {
+  if (!(body instanceof THREE.Mesh)) return 0.01;
+  body.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(body);
+  const hx = Math.max(Math.abs(box.min.x), Math.abs(box.max.x));
+  const hz = Math.max(Math.abs(box.min.z), Math.abs(box.max.z));
+  const tx = Math.abs(dirX) < 1e-8 ? Number.POSITIVE_INFINITY : hx / Math.abs(dirX);
+  const tz = Math.abs(dirZ) < 1e-8 ? Number.POSITIVE_INFINITY : hz / Math.abs(dirZ);
+  return Math.min(tx, tz);
 }
 
 /** Convert a physics body-FRD vector into the render frame: [y, -z, -x]. */

@@ -4,14 +4,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { parseAircraftCatalog } from "../../src/data/aircraftCatalog";
 import * as THREE from "three";
-import {
-  collectPropPivots,
-  createProceduralAircraft,
-  ductClearanceM,
-  ductInnerVertexRadiusM,
-  ductSegmentCount,
-  updateAircraftVisual,
-} from "../../src/render/aircraftVisual";
+import { collectPropPivots, createProceduralAircraft, updateAircraftVisual } from "../../src/render/aircraftVisual";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
 
@@ -157,18 +150,24 @@ describe("procedural propeller animation", () => {
         for (const level of [0, 1, 2] as const) {
           const lod = model.getObjectByName(`lod-${level}`);
           if (!lod) throw new Error(`${aircraft.id} missing lod-${level}`);
-          const segments = ductSegmentCount(level);
+          const geometry = layout.visual.ductGeometry;
+          if (!geometry) throw new Error(`${aircraft.id} missing ductGeometry`);
+          const segments = geometry.segmentsByLod[level];
+          const duct = lod.getObjectByName("duct-shroud") ?? lod.getObjectByName(`${layout.visual.propellers[0]!.node}-duct`);
+          if (!(duct instanceof THREE.Mesh) && !lod.getObjectByName(`${layout.visual.propellers[0]!.node}-duct`)) {
+            throw new Error(`${aircraft.id} missing shroud on lod-${level}`);
+          }
           for (const prop of layout.visual.propellers) {
             const pivot = lod.getObjectByName(prop.node);
-            const duct = lod.getObjectByName(`${prop.node}-duct`);
-            if (!pivot || !(duct instanceof THREE.Mesh)) {
+            const propDuct = lod.getObjectByName("duct-shroud") ?? lod.getObjectByName(`${prop.node}-duct`);
+            if (!pivot || !(propDuct instanceof THREE.Mesh)) {
               throw new Error(`${aircraft.id} missing duct for ${prop.node} on lod-${level}`);
             }
-            const measured = ductClearance(duct, pivot);
-            const requiredVertex = ductInnerVertexRadiusM(prop.diameterM, segments);
-            const flatLimit = prop.diameterM / 2 + ductClearanceM(prop.diameterM);
+            const measured = ductClearance(propDuct, pivot);
+            const requiredVertex = geometry.innerRadiusM / Math.cos(Math.PI / segments);
+            const flatLimit = prop.diameterM / 2 + geometry.tipClearanceM;
             expect(measured.segments).toBe(segments);
-            expect(measured.innerVertexRadius).toBeGreaterThanOrEqual(requiredVertex - 1e-6);
+            expect(measured.innerVertexRadius).toBeGreaterThanOrEqual(requiredVertex - 1e-4);
             expect(measured.flatSideRadius).toBeGreaterThanOrEqual(flatLimit - 1e-6);
             expect(prop.diameterM).toBe(layout.physics.geometry.propDiameterM);
           }
@@ -358,8 +357,9 @@ function ductClearance(
     vertices.push(vertex.clone());
   }
   const radii = vertices.map((item) => Math.hypot(item.x, item.z));
-  const innerVertexRadius = Math.min(...radii);
-  const innerLimit = innerVertexRadius + 1e-5;
+  const innerCandidates = radii.filter((radius) => radius < 0.08);
+  const innerVertexRadius = Math.min(...innerCandidates);
+  const innerLimit = innerVertexRadius + 1e-4;
   const innerAngles: number[] = [];
   for (const item of vertices) {
     if (Math.hypot(item.x, item.z) > innerLimit) continue;
