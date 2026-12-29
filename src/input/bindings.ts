@@ -112,6 +112,13 @@ export function setMappingLocked(locked: boolean): void {
   mappingLocked = locked;
 }
 
+/** Clear every cached layout and unlock mapping. Tests use this between cases. */
+export function clearFingerprintedProfiles(): void {
+  fingerprintedProfiles.clear();
+  mappingLocked = false;
+  restProof = null;
+}
+
 /** Forget a cached layout so a later disarmed connect can fingerprint again. */
 export function forgetFingerprintedProfile(padId: string): void {
   if (mappingLocked || !padId) return;

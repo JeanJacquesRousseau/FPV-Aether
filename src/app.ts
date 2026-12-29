@@ -8,13 +8,11 @@ import {
   selectableAircraft,
 } from "./data/aircraftCatalog";
 import type { LocationDefinition, LocationsCatalog } from "./data/locationsCatalog";
-import { loadLocationsCatalog } from "./data/locationsCatalog";
+import { loadLocationsCatalog, resolveSpawn } from "./data/locationsCatalog";
 import { InputManager } from "./input/inputManager";
 import { loadSettings, saveSettings } from "./input/settings";
 import { createSettingsStore } from "./input/storage";
 import type { InputSettings } from "./input/types";
-import { nedToRender, renderToNed } from "./physics/frames";
-import { NedCollisionWorld } from "./physics/nedWorld";
 import { createFlightModel } from "./physics/registry";
 import type { FlightModel } from "./physics/types";
 import { CameraRig, cameraConfigFromAircraft } from "./render/cameras";
@@ -27,8 +25,12 @@ import { requireElement } from "./ui/dom";
 import { DebugOverlay } from "./ui/debugOverlay";
 import { Osd } from "./ui/osd";
 import { SettingsPanel } from "./ui/settingsPanel";
-import { resolveMapKeys } from "./world/mapKeys";
-import type { World } from "./world/types";
+import { GeodataWorld } from "./world/geodataWorld";
+import { GOOGLE_MESSAGES, googleSupported } from "./world/googleMessages";
+import type { GoogleSessionGuard } from "./world/googleGuard";
+import type { GoogleVisualLayer } from "./world/googleVisualLayer";
+import { hasGoogleMapsKey, resolveMapKeys } from "./world/mapKeys";
+import type { Attribution, World } from "./world/types";
 import { loadLocationWorld } from "./world/worldManager";
 
 export async function startApp(): Promise<void> {
@@ -50,14 +52,30 @@ export async function startApp(): Promise<void> {
   const input = new InputManager(settings, window, { store });
   const osd = new Osd();
   const debug = new DebugOverlay();
+  let googleGuard: GoogleSessionGuard | null = null;
+  let googleLayer: GoogleVisualLayer | null = null;
+  let googleEnabled = false;
+
+  async function ensureGoogleLayer(): Promise<{ guard: GoogleSessionGuard; layer: GoogleVisualLayer }> {
+    if (googleGuard && googleLayer) return { guard: googleGuard, layer: googleLayer };
+    const [{ createBrowserGoogleGuard }, { GoogleVisualLayer }] = await Promise.all([
+      import("./world/googleGuard"),
+      import("./world/googleVisualLayer"),
+    ]);
+    googleGuard = createBrowserGoogleGuard();
+    googleLayer = new GoogleVisualLayer(googleGuard);
+    return { guard: googleGuard, layer: googleLayer };
+  }
 
   let aircraft = findAircraft(aircraftCatalog, settings.selectedAircraftId);
   let location = findLocation(locationsCatalog, settings.selectedLocationId);
+  let spawnId = location.defaultSpawnId;
   let model: FlightModel = createFlightModel(aircraft);
   let world: World | null = null;
   let loop: SimulationLoop | null = null;
   let visual = await loadAircraftVisual(aircraft);
   scene.add(visual.root);
+  let attributionItems: Attribution[] = [];
 
   const rig = new CameraRig(1, cameraConfig(aircraft, settings));
   rig.setChaseFrame(aircraft.physics.geometry.wheelbaseM);
@@ -68,9 +86,10 @@ export async function startApp(): Promise<void> {
   const flightBar = requireElement("flight-bar");
   const osdRoot = requireElement("osd");
   let flying = false;
+  let worldLoading = false;
   let mapBannerText = "";
 
-  fillSelectors(aircraftCatalog, locationsCatalog, settings);
+  fillSelectors(aircraftCatalog, locationsCatalog, settings, spawnId);
   fillLensSelector(aircraft, 0);
   syncCameraTiltLimits(aircraft);
   showAircraftNote(aircraft);
@@ -87,6 +106,11 @@ export async function startApp(): Promise<void> {
     input.calibration,
     () => input.peekPad(),
     () => {
+      googleGuard?.invalidateSession("key-changed");
+      googleEnabled = false;
+      googleLayer?.dispose();
+      googleLayer = null;
+      googleGuard = null;
       void reloadWorld();
     },
     () => input.startBindAxes(),
@@ -102,6 +126,15 @@ export async function startApp(): Promise<void> {
   });
   requireElement("fly-button").addEventListener("click", () => setFlying(true));
   requireElement("menu-toggle").addEventListener("click", () => setFlying(false));
+  requireElement("credits-toggle").addEventListener("click", () => {
+    requireElement("credits-panel").classList.toggle("hidden");
+  });
+  requireElement("credits-close").addEventListener("click", () => {
+    requireElement("credits-panel").classList.add("hidden");
+  });
+  requireElement("google-toggle").addEventListener("click", () => {
+    void toggleGoogle();
+  });
 
   requireElement<HTMLSelectElement>("aircraft-selector").addEventListener("change", (event) => {
     const id = (event.target as HTMLSelectElement).value;
@@ -121,11 +154,23 @@ export async function startApp(): Promise<void> {
     settings.selectedLocationId = id;
     saveSettings(store, settings);
     location = findLocation(locationsCatalog, id);
+    spawnId = location.defaultSpawnId;
+    fillSpawnSelector(location, spawnId);
     void reloadWorld();
+  });
+  requireElement<HTMLSelectElement>("spawn-selector").addEventListener("change", (event) => {
+    spawnId = (event.target as HTMLSelectElement).value;
+    if (world instanceof GeodataWorld) {
+      world.respawn(spawnId);
+      respawn();
+    } else {
+      void reloadWorld();
+    }
   });
 
   await reloadWorld();
   setFlying(false);
+  syncGoogleToggle();
 
   let last = performance.now();
   const tick = (now: number) => {
@@ -135,8 +180,14 @@ export async function startApp(): Promise<void> {
     rig.setAspect(size.aspect);
     fitSettingsPanel();
 
-    if (loop && world) {
-      if (shouldAdvanceFlight(flying)) {
+    if (worldLoading) {
+      requireElement("loading-map").classList.remove("hidden");
+    } else if (loop && world) {
+      const preview = loop.getInterpolatedState();
+      const worldReady =
+        world.isCollisionReady(preview.position) &&
+        world.getGroundDown(preview.position.x, preview.position.y) !== null;
+      if (shouldAdvanceFlight(flying, worldReady)) {
         loop.advance(frameDt, () => {
           const command = input.sample(PHYSICS_DT);
           return {
@@ -150,6 +201,7 @@ export async function startApp(): Promise<void> {
         });
       } else {
         input.sample(PHYSICS_DT);
+        if (flying && loop) beginFlight(loop);
       }
       const events = input.consumeLatchedEvents();
       if (events.reset) {
@@ -173,10 +225,14 @@ export async function startApp(): Promise<void> {
         if (obj instanceof THREE.LOD) obj.update(rig.active());
       });
       rig.update(state, visual.root, frameDt);
+      world.setStreamingFocus(state.position, state.velocity);
       world.update(rig.active(), renderer);
-      const renderPosition = nedToRender(state.position, world.renderBasis);
-      const groundUp = world.getGroundHeight(renderPosition.x, renderPosition.z);
-      if (flying) osd.update(state, -groundUp, aircraft.cellCount, frameDt, input.getOsdHint());
+      googleLayer?.update(rig.active(), renderer);
+      if (googleLayer?.isVisible() && world instanceof GeodataWorld) {
+        world.setOpenDataVisible(false);
+      }
+      const ground = world.getGroundDown(state.position.x, state.position.y) ?? 0;
+      if (flying) osd.update(state, ground, aircraft.cellCount, frameDt, input.getOsdHint());
       settingsPanel.refreshCalibrationStatus();
       const settingsOpen = settingsPanel.isOpen();
       const hideBanners = settingsOpen || !flying;
@@ -203,6 +259,7 @@ export async function startApp(): Promise<void> {
         mapBanner.classList.add("hidden");
       }
       debug.update(input.getLastProcessed(), loop.getStats());
+      requireElement("loading-map").classList.toggle("hidden", worldReady);
       const menuStatus = requireElement("menu-input-status");
       if (!flying && (hint === "CONNECT CONTROLLER / PRESS ANY BUTTON" || hint === "GAMEPAD API UNAVAILABLE")) {
         menuStatus.textContent = hint;
@@ -216,6 +273,7 @@ export async function startApp(): Promise<void> {
         ? `${aircraft.name} · ${location.name} · ${rig.mode === "fpv" ? "FPV" : "Chase"}`
         : "";
       status.classList.toggle("hidden", !flying);
+      renderAttributions(attributionItems, googleLayer?.attributions() ?? []);
     }
 
     renderer.render(scene, rig.active());
@@ -241,47 +299,116 @@ export async function startApp(): Promise<void> {
   }
 
   async function reloadWorld(): Promise<void> {
+    worldLoading = true;
+    googleLayer?.hide();
+    if (world instanceof GeodataWorld) world.setOpenDataVisible(true);
     const keys = resolveMapKeys({
       googleMapsApiKey: settings.googleMapsApiKey,
       cesiumIonToken: settings.cesiumIonToken,
     });
-    const loaded = await loadLocationWorld(location, keys, { scene, camera: rig.active(), renderer }, world);
-    world = loaded.world;
-    mapBannerText = loaded.banner ?? "";
-    const banner = requireElement("map-banner");
-    banner.classList.add("hidden");
-    const attribution = requireElement("attribution");
-    if (loaded.attributions.length > 0) {
-      attribution.textContent = loaded.attributions.join(" · ");
-      attribution.classList.remove("hidden");
-    } else {
-      attribution.classList.add("hidden");
+    try {
+      const loaded = await loadLocationWorld(location, keys, { scene, camera: rig.active(), renderer }, world, spawnId);
+      world = loaded.world;
+      attributionItems = loaded.attributionItems;
+      mapBannerText = loaded.banner ?? "";
+      const banner = requireElement("map-banner");
+      banner.classList.add("hidden");
+      renderAttributions(attributionItems, []);
+      rig.setFar(world.kind === "geodata" ? 50000 : 2000);
+      syncGoogleToggle();
+      respawn();
+      if (googleEnabled) await toggleGoogle(true);
+    } finally {
+      worldLoading = false;
     }
-    rig.setFar(world.kind === "tiles3d" ? 50000 : 2000);
-    respawn();
   }
 
   function respawn(): void {
     if (!world) return;
-    const spawn = world.getSpawnPoints()[0];
+    const spawn = world.getSpawnPoints().find((item) => item.id === spawnId) ?? world.getSpawnPoints()[0];
     if (!spawn) return;
-    const ground = world.getGroundHeight(spawn.position.x, spawn.position.z);
-    const renderPose = {
-      x: spawn.position.x,
-      y: Math.max(spawn.position.y, ground + 0.15),
-      z: spawn.position.z,
-    };
+    const ground = world.getGroundDown(spawn.position.x, spawn.position.y);
     const pose = {
-      position: renderToNed(renderPose, world.renderBasis),
+      position: {
+        x: spawn.position.x,
+        y: spawn.position.y,
+        z: ground === null ? spawn.position.z : Math.min(spawn.position.z, ground - 0.15),
+      },
       yawRad: spawn.yawRad,
     };
-    model.setRenderBasis?.(world.renderBasis);
-    rig.setRenderBasis(world.renderBasis);
     model.init(aircraft, pose);
     input.resetFlightState();
-    loop = new SimulationLoop(model, new NedCollisionWorld(world, world.renderBasis));
+    loop = new SimulationLoop(model, world, {
+      afterStep: (state, previous) => {
+        if (!world) return state;
+        const radius = 0.12;
+        const clamped = world.clampToLoadedChunks({
+          from: previous.position,
+          to: state.position,
+          velocity: state.velocity,
+          radiusM: radius,
+        });
+        if (!clamped.clamped) return state;
+        return { ...state, position: clamped.position, velocity: clamped.velocity };
+      },
+    });
     loop.syncFromModel();
     osd.resetTimer();
+  }
+
+  async function toggleGoogle(forceOn = false): Promise<void> {
+    const keys = resolveMapKeys({
+      googleMapsApiKey: settings.googleMapsApiKey,
+      cesiumIonToken: settings.cesiumIonToken,
+    });
+    const next = forceOn ? true : !googleEnabled;
+    if (!next) {
+      googleEnabled = false;
+      googleLayer?.hide();
+      if (world instanceof GeodataWorld) world.setOpenDataVisible(true);
+      syncGoogleToggle();
+      return;
+    }
+    if (!hasGoogleMapsKey(keys)) {
+      googleEnabled = false;
+      showMapBanner(GOOGLE_MESSAGES.missingKey);
+      syncGoogleToggle();
+      return;
+    }
+    googleEnabled = true;
+    const { layer } = await ensureGoogleLayer();
+    const result = await layer.enable(location, keys.googleMapsApiKey, {
+      scene,
+      camera: rig.active(),
+      renderer,
+    }, true);
+    if (!result.ok) {
+      googleEnabled = false;
+      layer.hide();
+      if (world instanceof GeodataWorld) world.setOpenDataVisible(true);
+      showMapBanner(result.message ?? GOOGLE_MESSAGES.load);
+    }
+    syncGoogleToggle();
+  }
+
+  function syncGoogleToggle(): void {
+    const button = requireElement<HTMLButtonElement>("google-toggle");
+    const keys = resolveMapKeys({
+      googleMapsApiKey: settings.googleMapsApiKey,
+      cesiumIonToken: settings.cesiumIonToken,
+    });
+    const keyOk = hasGoogleMapsKey(keys);
+    const supported = googleSupported(location);
+    button.disabled = !keyOk || !supported;
+    button.textContent = googleEnabled ? "Open-data map" : "Photorealistic 3D (Google)";
+    const hint = document.getElementById("google-key-hint");
+    if (hint) {
+      hint.textContent = !keyOk
+        ? GOOGLE_MESSAGES.missingKey
+        : !supported
+          ? GOOGLE_MESSAGES.unsupported
+          : "Photorealistic 3D stays off until you turn it on. Collision always uses open data.";
+    }
   }
 
   function setFlying(next: boolean): void {
@@ -302,6 +429,13 @@ export async function startApp(): Promise<void> {
     requireElement("camera-toggle").textContent = rig.mode === "fpv" ? "Chase cam" : "FPV cam";
   }
 
+  function showMapBanner(message: string): void {
+    mapBannerText = message;
+    const banner = requireElement("map-banner");
+    banner.textContent = message;
+    banner.classList.remove("hidden");
+  }
+
   function fitSettingsPanel(): void {
     const panel = requireElement("settings-panel");
     const height = `${window.innerHeight}px`;
@@ -314,10 +448,36 @@ export async function startApp(): Promise<void> {
   fitSettingsPanel();
 }
 
+function renderAttributions(open: Attribution[], google: Attribution[]): void {
+  const host = requireElement("attribution");
+  host.replaceChildren();
+  const items = [...open, ...google];
+  if (items.length === 0) {
+    host.classList.add("hidden");
+    return;
+  }
+  host.classList.remove("hidden");
+  for (const item of items) {
+    if (item.type === "image") {
+      const img = document.createElement("img");
+      img.src = item.url;
+      img.alt = item.alt;
+      img.height = 18;
+      host.append(img);
+    } else {
+      const span = document.createElement("span");
+      span.textContent = item.text;
+      host.append(span);
+      host.append(document.createTextNode(" · "));
+    }
+  }
+}
+
 function fillSelectors(
   aircraftCatalog: AircraftCatalog,
   locationsCatalog: LocationsCatalog,
   settings: InputSettings,
+  spawnId: string,
 ): void {
   const aircraftSelect = requireElement<HTMLSelectElement>("aircraft-selector");
   const locationSelect = requireElement<HTMLSelectElement>("location-selector");
@@ -332,11 +492,24 @@ function fillSelectors(
   for (const item of locationsCatalog.locations) {
     const option = document.createElement("option");
     option.value = item.id;
-    option.textContent = item.provisional ? `${item.name} (provisional)` : item.name;
+    option.textContent = item.name;
     locationSelect.append(option);
   }
   aircraftSelect.value = settings.selectedAircraftId;
   locationSelect.value = settings.selectedLocationId;
+  fillSpawnSelector(findLocation(locationsCatalog, settings.selectedLocationId), spawnId);
+}
+
+function fillSpawnSelector(location: LocationDefinition, spawnId: string): void {
+  const spawnSelect = requireElement<HTMLSelectElement>("spawn-selector");
+  spawnSelect.replaceChildren();
+  for (const spawn of location.spawns) {
+    const option = document.createElement("option");
+    option.value = spawn.id;
+    option.textContent = spawn.name;
+    spawnSelect.append(option);
+  }
+  spawnSelect.value = resolveSpawn(location, spawnId).id;
 }
 
 function fillLensSelector(aircraft: AircraftDefinition, selectedIndex: number): void {

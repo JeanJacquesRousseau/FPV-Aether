@@ -15,16 +15,29 @@ export interface FlightInputs {
   environment: Environment;
 }
 
+export type SurfaceKind = "terrain" | "building" | "landmark" | "water" | "vegetation" | "prop";
+
 export interface CollisionHit {
   point: Vec3;
   normal: Vec3;
   distance: number;
+  surface?: SurfaceKind;
 }
 
-/** World queries used by the flight model. Implementations must be deterministic for a given loaded scene. */
+export type GroundSample =
+  | {
+      loaded: true;
+      down: number;
+      surface: SurfaceKind;
+      water: boolean;
+    }
+  | { loaded: false; down: null; surface: null; water: false };
+
+/** World queries used by the flight model. All coordinates are local NED. */
 export interface CollisionWorld {
-  /** Ground down-coordinate at the given north/east position, meters. */
-  getGroundHeight(north: number, east: number): number;
+  /** Highest ground or roof surface as NED Down; null if collision data is not loaded. */
+  getGroundDown(north: number, east: number): number | null;
+  sampleGround?(north: number, east: number): GroundSample;
   queryCollision(
     origin: Vec3,
     direction: Vec3,
@@ -46,7 +59,7 @@ export interface RigidBodyState {
 
 export interface SpawnPose {
   position: Vec3;
-  /** Yaw about render +Y, radians. 0 faces north / render -Z. Converted to FRD on spawn. */
+  /** Yaw about NED +Down, radians. 0 faces north; positive is clockwise. */
   yawRad: number;
 }
 

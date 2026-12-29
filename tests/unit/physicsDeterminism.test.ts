@@ -48,7 +48,7 @@ describe("placeholder physics determinism", () => {
     const b = run(1500);
     expect(a).toEqual(b);
     expect(Object.is(a.position.x, b.position.x)).toBe(true);
-    expect(Object.is(a.position.y, b.position.y)).toBe(true);
+    expect(Object.is(a.position.z, b.position.z)).toBe(true);
     expect(Object.is(a.orientation.w, b.orientation.w)).toBe(true);
     expect(Object.is(a.time, b.time)).toBe(true);
     expect(a.time).toBeCloseTo(1500 * PHYSICS_DT, 10);

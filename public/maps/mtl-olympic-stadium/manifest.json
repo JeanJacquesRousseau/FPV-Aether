@@ -1,0 +1,852 @@
+{
+  "locationId": "mtl-olympic-stadium",
+  "version": 1,
+  "frame": {
+    "world": "NED",
+    "body": "FRD",
+    "anchor": "origin"
+  },
+  "origin": {
+    "lat": 45.557798,
+    "lon": -73.551646,
+    "elevationM": 29.6
+  },
+  "chunkSizeM": 512,
+  "terrain": {
+    "url": "/maps/mtl-olympic-stadium/terrain.bin",
+    "cols": 183,
+    "rows": 181,
+    "minNorth": -1800,
+    "minEast": -1820,
+    "cellM": 20
+  },
+  "buildingsUrl": "/maps/mtl-olympic-stadium/buildings.json",
+  "chunks": [
+    {
+      "id": "-4_-4",
+      "url": "/maps/mtl-olympic-stadium/terrain.bin",
+      "boundsLocal": [
+        -2048,
+        -2048,
+        -1536,
+        -1536
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-4_-3",
+      "url": "/maps/mtl-olympic-stadium/terrain.bin",
+      "boundsLocal": [
+        -2048,
+        -1536,
+        -1536,
+        -1024
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-4_-2",
+      "url": "/maps/mtl-olympic-stadium/terrain.bin",
+      "boundsLocal": [
+        -2048,
+        -1024,
+        -1536,
+        -512
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-4_-1",
+      "url": "/maps/mtl-olympic-stadium/terrain.bin",
+      "boundsLocal": [
+        -2048,
+        -512,
+        -1536,
+        0
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-4_0",
+      "url": "/maps/mtl-olympic-stadium/terrain.bin",
+      "boundsLocal": [
+        -2048,
+        0,
+        -1536,
+        512
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-4_1",
+      "url": "/maps/mtl-olympic-stadium/terrain.bin",
+      "boundsLocal": [
+        -2048,
+        512,
+        -1536,
+        1024
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-4_2",
+      "url": "/maps/mtl-olympic-stadium/terrain.bin",
+      "boundsLocal": [
+        -2048,
+        1024,
+        -1536,
+        1536
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-4_3",
+      "url": "/maps/mtl-olympic-stadium/terrain.bin",
+      "boundsLocal": [
+        -2048,
+        1536,
+        -1536,
+        2048
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-3_-4",
+      "url": "/maps/mtl-olympic-stadium/terrain.bin",
+      "boundsLocal": [
+        -1536,
+        -2048,
+        -1024,
+        -1536
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-3_-3",
+      "url": "/maps/mtl-olympic-stadium/terrain.bin",
+      "boundsLocal": [
+        -1536,
+        -1536,
+        -1024,
+        -1024
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-3_-2",
+      "url": "/maps/mtl-olympic-stadium/terrain.bin",
+      "boundsLocal": [
+        -1536,
+        -1024,
+        -1024,
+        -512
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-3_-1",
+      "url": "/maps/mtl-olympic-stadium/terrain.bin",
+      "boundsLocal": [
+        -1536,
+        -512,
+        -1024,
+        0
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-3_0",
+      "url": "/maps/mtl-olympic-stadium/terrain.bin",
+      "boundsLocal": [
+        -1536,
+        0,
+        -1024,
+        512
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-3_1",
+      "url": "/maps/mtl-olympic-stadium/terrain.bin",
+      "boundsLocal": [
+        -1536,
+        512,
+        -1024,
+        1024
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-3_2",
+      "url": "/maps/mtl-olympic-stadium/terrain.bin",
+      "boundsLocal": [
+        -1536,
+        1024,
+        -1024,
+        1536
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-3_3",
+      "url": "/maps/mtl-olympic-stadium/terrain.bin",
+      "boundsLocal": [
+        -1536,
+        1536,
+        -1024,
+        2048
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-2_-4",
+      "url": "/maps/mtl-olympic-stadium/terrain.bin",
+      "boundsLocal": [
+        -1024,
+        -2048,
+        -512,
+        -1536
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-2_-3",
+      "url": "/maps/mtl-olympic-stadium/terrain.bin",
+      "boundsLocal": [
+        -1024,
+        -1536,
+        -512,
+        -1024
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-2_-2",
+      "url": "/maps/mtl-olympic-stadium/terrain.bin",
+      "boundsLocal": [
+        -1024,
+        -1024,
+        -512,
+        -512
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-2_-1",
+      "url": "/maps/mtl-olympic-stadium/terrain.bin",
+      "boundsLocal": [
+        -1024,
+        -512,
+        -512,
+        0
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-2_0",
+      "url": "/maps/mtl-olympic-stadium/terrain.bin",
+      "boundsLocal": [
+        -1024,
+        0,
+        -512,
+        512
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-2_1",
+      "url": "/maps/mtl-olympic-stadium/terrain.bin",
+      "boundsLocal": [
+        -1024,
+        512,
+        -512,
+        1024
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-2_2",
+      "url": "/maps/mtl-olympic-stadium/terrain.bin",
+      "boundsLocal": [
+        -1024,
+        1024,
+        -512,
+        1536
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-2_3",
+      "url": "/maps/mtl-olympic-stadium/terrain.bin",
+      "boundsLocal": [
+        -1024,
+        1536,
+        -512,
+        2048
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-1_-4",
+      "url": "/maps/mtl-olympic-stadium/terrain.bin",
+      "boundsLocal": [
+        -512,
+        -2048,
+        0,
+        -1536
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-1_-3",
+      "url": "/maps/mtl-olympic-stadium/terrain.bin",
+      "boundsLocal": [
+        -512,
+        -1536,
+        0,
+        -1024
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-1_-2",
+      "url": "/maps/mtl-olympic-stadium/terrain.bin",
+      "boundsLocal": [
+        -512,
+        -1024,
+        0,
+        -512
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-1_-1",
+      "url": "/maps/mtl-olympic-stadium/terrain.bin",
+      "boundsLocal": [
+        -512,
+        -512,
+        0,
+        0
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-1_0",
+      "url": "/maps/mtl-olympic-stadium/terrain.bin",
+      "boundsLocal": [
+        -512,
+        0,
+        0,
+        512
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-1_1",
+      "url": "/maps/mtl-olympic-stadium/terrain.bin",
+      "boundsLocal": [
+        -512,
+        512,
+        0,
+        1024
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-1_2",
+      "url": "/maps/mtl-olympic-stadium/terrain.bin",
+      "boundsLocal": [
+        -512,
+        1024,
+        0,
+        1536
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-1_3",
+      "url": "/maps/mtl-olympic-stadium/terrain.bin",
+      "boundsLocal": [
+        -512,
+        1536,
+        0,
+        2048
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "0_-4",
+      "url": "/maps/mtl-olympic-stadium/terrain.bin",
+      "boundsLocal": [
+        0,
+        -2048,
+        512,
+        -1536
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "0_-3",
+      "url": "/maps/mtl-olympic-stadium/terrain.bin",
+      "boundsLocal": [
+        0,
+        -1536,
+        512,
+        -1024
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "0_-2",
+      "url": "/maps/mtl-olympic-stadium/terrain.bin",
+      "boundsLocal": [
+        0,
+        -1024,
+        512,
+        -512
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "0_-1",
+      "url": "/maps/mtl-olympic-stadium/terrain.bin",
+      "boundsLocal": [
+        0,
+        -512,
+        512,
+        0
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "0_0",
+      "url": "/maps/mtl-olympic-stadium/terrain.bin",
+      "boundsLocal": [
+        0,
+        0,
+        512,
+        512
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "0_1",
+      "url": "/maps/mtl-olympic-stadium/terrain.bin",
+      "boundsLocal": [
+        0,
+        512,
+        512,
+        1024
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "0_2",
+      "url": "/maps/mtl-olympic-stadium/terrain.bin",
+      "boundsLocal": [
+        0,
+        1024,
+        512,
+        1536
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "0_3",
+      "url": "/maps/mtl-olympic-stadium/terrain.bin",
+      "boundsLocal": [
+        0,
+        1536,
+        512,
+        2048
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "1_-4",
+      "url": "/maps/mtl-olympic-stadium/terrain.bin",
+      "boundsLocal": [
+        512,
+        -2048,
+        1024,
+        -1536
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "1_-3",
+      "url": "/maps/mtl-olympic-stadium/terrain.bin",
+      "boundsLocal": [
+        512,
+        -1536,
+        1024,
+        -1024
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "1_-2",
+      "url": "/maps/mtl-olympic-stadium/terrain.bin",
+      "boundsLocal": [
+        512,
+        -1024,
+        1024,
+        -512
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "1_-1",
+      "url": "/maps/mtl-olympic-stadium/terrain.bin",
+      "boundsLocal": [
+        512,
+        -512,
+        1024,
+        0
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "1_0",
+      "url": "/maps/mtl-olympic-stadium/terrain.bin",
+      "boundsLocal": [
+        512,
+        0,
+        1024,
+        512
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "1_1",
+      "url": "/maps/mtl-olympic-stadium/terrain.bin",
+      "boundsLocal": [
+        512,
+        512,
+        1024,
+        1024
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "1_2",
+      "url": "/maps/mtl-olympic-stadium/terrain.bin",
+      "boundsLocal": [
+        512,
+        1024,
+        1024,
+        1536
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "1_3",
+      "url": "/maps/mtl-olympic-stadium/terrain.bin",
+      "boundsLocal": [
+        512,
+        1536,
+        1024,
+        2048
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "2_-4",
+      "url": "/maps/mtl-olympic-stadium/terrain.bin",
+      "boundsLocal": [
+        1024,
+        -2048,
+        1536,
+        -1536
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "2_-3",
+      "url": "/maps/mtl-olympic-stadium/terrain.bin",
+      "boundsLocal": [
+        1024,
+        -1536,
+        1536,
+        -1024
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "2_-2",
+      "url": "/maps/mtl-olympic-stadium/terrain.bin",
+      "boundsLocal": [
+        1024,
+        -1024,
+        1536,
+        -512
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "2_-1",
+      "url": "/maps/mtl-olympic-stadium/terrain.bin",
+      "boundsLocal": [
+        1024,
+        -512,
+        1536,
+        0
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "2_0",
+      "url": "/maps/mtl-olympic-stadium/terrain.bin",
+      "boundsLocal": [
+        1024,
+        0,
+        1536,
+        512
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "2_1",
+      "url": "/maps/mtl-olympic-stadium/terrain.bin",
+      "boundsLocal": [
+        1024,
+        512,
+        1536,
+        1024
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "2_2",
+      "url": "/maps/mtl-olympic-stadium/terrain.bin",
+      "boundsLocal": [
+        1024,
+        1024,
+        1536,
+        1536
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "2_3",
+      "url": "/maps/mtl-olympic-stadium/terrain.bin",
+      "boundsLocal": [
+        1024,
+        1536,
+        1536,
+        2048
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "3_-4",
+      "url": "/maps/mtl-olympic-stadium/terrain.bin",
+      "boundsLocal": [
+        1536,
+        -2048,
+        2048,
+        -1536
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "3_-3",
+      "url": "/maps/mtl-olympic-stadium/terrain.bin",
+      "boundsLocal": [
+        1536,
+        -1536,
+        2048,
+        -1024
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "3_-2",
+      "url": "/maps/mtl-olympic-stadium/terrain.bin",
+      "boundsLocal": [
+        1536,
+        -1024,
+        2048,
+        -512
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "3_-1",
+      "url": "/maps/mtl-olympic-stadium/terrain.bin",
+      "boundsLocal": [
+        1536,
+        -512,
+        2048,
+        0
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "3_0",
+      "url": "/maps/mtl-olympic-stadium/terrain.bin",
+      "boundsLocal": [
+        1536,
+        0,
+        2048,
+        512
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "3_1",
+      "url": "/maps/mtl-olympic-stadium/terrain.bin",
+      "boundsLocal": [
+        1536,
+        512,
+        2048,
+        1024
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "3_2",
+      "url": "/maps/mtl-olympic-stadium/terrain.bin",
+      "boundsLocal": [
+        1536,
+        1024,
+        2048,
+        1536
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "3_3",
+      "url": "/maps/mtl-olympic-stadium/terrain.bin",
+      "boundsLocal": [
+        1536,
+        1536,
+        2048,
+        2048
+      ],
+      "lod": 0,
+      "collision": true
+    }
+  ],
+  "landmarks": [
+    {
+      "id": "olympic-stadium",
+      "url": "/models/mtl-olympic-stadium/olympic-stadium.glb",
+      "collisionUrl": "/models/mtl-olympic-stadium/olympic-stadium-collision.glb"
+    }
+  ],
+  "spawns": [
+    {
+      "id": "mtl-olympic-stadium",
+      "name": "Stade olympique",
+      "lat": 45.557798,
+      "lon": -73.551646,
+      "altM": 219.6,
+      "headingDeg": 0,
+      "aglM": 190,
+      "terrainElevationM": 29.6,
+      "source": "https://www.openstreetmap.org/way/108505523"
+    }
+  ],
+  "spawnChecks": [
+    {
+      "id": "mtl-olympic-stadium",
+      "north": 0,
+      "east": 0,
+      "sampledElevationM": 29.706467482472405,
+      "catalogElevationM": 29.6,
+      "deltaM": 0.10646748247240367
+    }
+  ],
+  "datasets": [
+    {
+      "name": "OpenStreetMap",
+      "version": "overpass-extract",
+      "license": "ODbL-1.0",
+      "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
+      "attribution": "© OpenStreetMap contributors",
+      "sourceUrl": "https://www.openstreetmap.org/copyright",
+      "changes": "Extracted building footprints and extruded them for Aether FPV.",
+      "commercialUse": true
+    },
+    {
+      "name": "AWS Terrain Tiles",
+      "version": "z14",
+      "license": "OGL-Canada / USGS public domain",
+      "licenseUrl": "https://open.canada.ca/en/open-government-licence-canada",
+      "attribution": "Canadian terrain contains information licensed under the Open Government Licence – Canada. 3DEP and other terrain data courtesy of the U.S. Geological Survey. Via AWS Terrain Tiles.",
+      "sourceUrl": "https://registry.opendata.aws/terrain-tiles/",
+      "changes": "Decoded Terrarium tiles into local NED heightfields.",
+      "commercialUse": true,
+      "imagerySources": [
+        "ned13/imgn46w074_13.tif"
+      ]
+    }
+  ],
+  "googleHeightOffsetM": 0,
+  "osmBuildingCount": 12867,
+  "waterUrl": "/maps/mtl-olympic-stadium/water.json"
+}

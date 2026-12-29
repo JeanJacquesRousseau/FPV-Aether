@@ -117,10 +117,15 @@ export function integrateOrientation(q: Quat, omega: Vec3, dt: number): Quat {
   });
 }
 
-/** Heading about +Y, 0 = facing -Z, positive toward +X. */
+/** Yaw about NED +Down, 0 = facing north, positive toward east. w = cos(yaw/2), z = sin(yaw/2). */
 export function quatFromYaw(yawRad: number): Quat {
   const half = yawRad * 0.5;
-  return { x: 0, y: Math.sin(half), z: 0, w: Math.cos(half) };
+  return { x: 0, y: 0, z: Math.sin(half), w: Math.cos(half) };
+}
+
+/** Body FRD forward axis rotated into NED by a heading-only yaw. */
+export function forwardFromYaw(yawRad: number): Vec3 {
+  return { x: Math.cos(yawRad), y: Math.sin(yawRad), z: 0 };
 }
 
 export function lerp(a: number, b: number, t: number): number {

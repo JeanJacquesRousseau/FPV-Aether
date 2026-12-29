@@ -40,17 +40,16 @@ const idle = () => ({
 describe("F3-13 menu freeze", () => {
   it("keeps altitude 10 m after 4 s in the menu, matching a direct Fly", () => {
     const waited = spawnAtTenMetres();
-    // 4 s of menu frames. Physics must not run, and the accumulator must stay empty.
     for (let i = 0; i < 240; i++) {
-      if (shouldAdvanceFlight(false)) waited.loop.advance(1 / 60, idle);
+      if (shouldAdvanceFlight(false, true)) waited.loop.advance(1 / 60, idle);
     }
-    expect(-waited.model.getState().position.z).toBeCloseTo(10, 2);
+    expect(waited.model.getState().position.z).toBeCloseTo(-10, 2);
     expect(waited.model.getState().velocity).toEqual({ x: 0, y: 0, z: 0 });
 
     beginFlight(waited.loop);
     const atFly = waited.loop.getInterpolatedState();
-    expect(-atFly.position.z).toBeGreaterThanOrEqual(9.99);
-    expect(-atFly.position.z).toBeLessThanOrEqual(10.01);
+    expect(atFly.position.z).toBeGreaterThanOrEqual(-10.01);
+    expect(atFly.position.z).toBeLessThanOrEqual(-9.99);
     expect(atFly.time).toBe(0);
     expect(atFly.velocity).toEqual({ x: 0, y: 0, z: 0 });
 
@@ -62,9 +61,22 @@ describe("F3-13 menu freeze", () => {
     expect(directFly.time).toBe(atFly.time);
   });
 
+  it("holds Cabarete-style flight while location tiles or streamed collision are not ready", () => {
+    const held = spawnAtTenMetres();
+    beginFlight(held.loop);
+    for (let i = 0; i < 240; i++) {
+      if (shouldAdvanceFlight(true, false)) held.loop.advance(1 / 60, idle);
+    }
+    expect(held.model.getState().position.z).toBeCloseTo(-10, 2);
+    expect(held.model.getState().velocity).toEqual({ x: 0, y: 0, z: 0 });
+    expect(shouldAdvanceFlight(true, false)).toBe(false);
+    expect(shouldAdvanceFlight(false, true)).toBe(false);
+    expect(shouldAdvanceFlight(true, true)).toBe(true);
+  });
+
   it("would fall if the menu advanced physics, which is the bug this gate prevents", () => {
     const fallen = spawnAtTenMetres();
     for (let i = 0; i < 240; i++) fallen.loop.advance(1 / 60, idle);
-    expect(-fallen.model.getState().position.z).toBeLessThan(9);
+    expect(fallen.model.getState().position.z).toBeGreaterThan(-9);
   });
 });

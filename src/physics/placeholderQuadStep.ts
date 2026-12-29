@@ -14,14 +14,14 @@ import {
   sub,
   type Vec3,
 } from "./math";
-import { GLTF_RENDER_BASIS, renderQuatToNedFrd, type RenderBasis } from "./frames";
 import { axisRateRad } from "./rates";
 import type { CollisionWorld, FlightInputs, RigidBodyState, SpawnPose } from "./types";
 
 /**
- * Placeholder quad step.
+ * Placeholder quad step in local NED / body FRD.
  *
  * Physics frame: world NED, body FRD. Quaternion is body FRD to world NED.
+ * Body frame: +X forward, +Y right, +Z down. Thrust acts along body -Z.
  * Canonical RC frame:
  * - roll +1 = stick right = roll right = positive rotation about body +X
  * - pitch +1 = stick forward = nose down = negative rotation about body +Y
@@ -76,12 +76,7 @@ export function paramsFromAircraft(aircraft: AircraftDefinition): PlaceholderPar
   };
 }
 
-export function createSpawnState(
-  spawn: SpawnPose,
-  groundDown: number,
-  radius: number,
-  basis: RenderBasis = GLTF_RENDER_BASIS,
-): RigidBodyState {
+export function createSpawnState(spawn: SpawnPose, groundDown: number, radius: number): RigidBodyState {
   return {
     position: {
       x: spawn.position.x,
@@ -89,7 +84,7 @@ export function createSpawnState(
       z: Math.min(spawn.position.z, groundDown - radius),
     },
     velocity: { x: 0, y: 0, z: 0 },
-    orientation: renderQuatToNedFrd(quatFromYaw(spawn.yawRad), basis),
+    orientation: quatFromYaw(spawn.yawRad),
     angularVelocity: { x: 0, y: 0, z: 0 },
     armed: false,
     throttle: 0,
@@ -125,14 +120,12 @@ export function stepPlaceholderQuad(
 
   const target = targetBodyRates({ ...inputs, armed, throttle }, params);
   const omega = cloneVec3(state.angularVelocity);
-  // First-order rate tracking written as torque / inertia so a later model can swap the torque source.
   const torque: Vec3 = {
     x: (params.inertia.x * (target.x - omega.x)) / params.rateTau,
     y: (params.inertia.y * (target.y - omega.y)) / params.rateTau,
     z: (params.inertia.z * (target.z - omega.z)) / params.rateTau,
   };
   if (!armed) {
-    // Disarmed: bleed rates instead of tracking sticks.
     torque.x = (-params.inertia.x * omega.x) / 0.12;
     torque.y = (-params.inertia.y * omega.y) / 0.12;
     torque.z = (-params.inertia.z * omega.z) / 0.12;
@@ -168,9 +161,9 @@ export function stepPlaceholderQuad(
   };
 
   const radius = params.collisionRadius;
-  const ground = world.getGroundHeight(position.x, position.y);
+  const ground = world.getGroundDown(position.x, position.y);
   let onGround = false;
-  if (position.z > ground - radius) {
+  if (ground !== null && position.z > ground - radius) {
     position = { ...position, z: ground - radius };
     if (velocity.z > 0) velocity.z = 0;
     const friction = Math.exp(-8 * dt);
@@ -203,8 +196,8 @@ export function stepPlaceholderQuad(
   }
 
   // Keep a resting craft from sinking if the ground query changes under it.
-  const groundAfter = world.getGroundHeight(position.x, position.y);
-  if (position.z > groundAfter - radius) {
+  const groundAfter = world.getGroundDown(position.x, position.y);
+  if (groundAfter !== null && position.z > groundAfter - radius) {
     position.z = groundAfter - radius;
     if (velocity.z > 0) velocity.z = 0;
     onGround = true;

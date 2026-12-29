@@ -1,0 +1,51 @@
+import type { Attribution } from "./types";
+
+export const OPEN_DATA_CREDITS = {
+  osm: "© OpenStreetMap contributors",
+  terrainDr: "Terrain: SRTM and GMTED2010 data courtesy of the U.S. Geological Survey, via AWS Terrain Tiles.",
+  terrainCa:
+    "Canadian terrain contains information licensed under the Open Government Licence – Canada. 3DEP and other terrain data courtesy of the U.S. Geological Survey. Via AWS Terrain Tiles.",
+  montreal: "Bâtiments 3D 2020, Ville de Montréal, CC BY 4.0. Converted and simplified for Aether FPV.",
+  olympic:
+    "Olympic Stadium procedural model, Aether FPV. Placed on OpenStreetMap footprints and verified against Ville de Montréal MNS 2015, CC BY 4.0.",
+  montrealMns:
+    "Modèle numérique de surface, Ville de Montréal, CC BY 4.0. Used for height checks and reference geometry.",
+} as const;
+
+export function openDataAttributions(locationId: string): Attribution[] {
+  const items: Attribution[] = [
+    { type: "text", text: OPEN_DATA_CREDITS.osm, url: "https://www.openstreetmap.org/copyright" },
+  ];
+  if (locationId === "montreal" || locationId === "mtl-olympic-stadium") {
+    items.push({
+      type: "text",
+      text: OPEN_DATA_CREDITS.terrainCa,
+      url: "https://open.canada.ca/en/open-government-licence-canada",
+    });
+  } else {
+    items.push({ type: "text", text: OPEN_DATA_CREDITS.terrainDr, url: "https://registry.opendata.aws/terrain-tiles/" });
+  }
+  if (locationId === "montreal") {
+    items.push({
+      type: "text",
+      text: OPEN_DATA_CREDITS.montreal,
+      url: "https://donnees.montreal.ca/dataset/batiments-3d-2020-maquette-lod2-avec-textures",
+    });
+  }
+  if (locationId === "mtl-olympic-stadium") {
+    items.push({
+      type: "text",
+      text: OPEN_DATA_CREDITS.montrealMns,
+      url: "https://donnees.montreal.ca/dataset/modele-numerique-de-surface-mns",
+    });
+    items.push({ type: "text", text: OPEN_DATA_CREDITS.olympic });
+  }
+  return items;
+}
+
+export function attributionLine(items: Attribution[]): string {
+  return items
+    .filter((item) => item.type === "text")
+    .map((item) => item.text)
+    .join(" · ");
+}

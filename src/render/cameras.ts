@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { AircraftCamera } from "../data/aircraftCatalog";
-import { GLTF_RENDER_BASIS, nedFrdQuatToRender, nedToRender, type RenderBasis } from "../physics/frames";
+import { applyNedPose } from "../coords/nedRender";
+import type { RenderBasis } from "../physics/frames";
 import type { RigidBodyState } from "../physics/types";
 
 export type CameraMode = "fpv" | "chase";
@@ -67,10 +68,9 @@ export class CameraRig {
   private readonly worldOffset = new THREE.Vector3();
   private readonly yawOnly = new THREE.Quaternion();
   private readonly tilt = new THREE.Quaternion();
-  private basis: RenderBasis = GLTF_RENDER_BASIS;
 
-  setRenderBasis(basis: RenderBasis): void {
-    this.basis = basis;
+  setRenderBasis(_basis: RenderBasis): void {
+    // Worlds render through applyNedPose; the catalog basis hook stays for callers.
   }
 
   constructor(aspect: number, config: CameraRigConfig) {
@@ -118,10 +118,7 @@ export class CameraRig {
   }
 
   update(state: RigidBodyState, aircraft: THREE.Object3D, frameDt: number): void {
-    const renderPosition = nedToRender(state.position, this.basis);
-    const renderOrientation = nedFrdQuatToRender(state.orientation, this.basis);
-    aircraft.position.set(renderPosition.x, renderPosition.y, renderPosition.z);
-    aircraft.quaternion.set(renderOrientation.x, renderOrientation.y, renderOrientation.z, renderOrientation.w);
+    applyNedPose(aircraft, { position: state.position, orientation: state.orientation });
     aircraft.updateMatrixWorld(true);
 
     const tiltRad = (this.config.uptiltDeg * Math.PI) / 180;

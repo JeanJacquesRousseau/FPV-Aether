@@ -1,34 +1,24 @@
-import { GLTF_RENDER_BASIS, nedToRender, renderToNed, type RenderBasis } from "./frames";
-import type { CollisionHit, CollisionWorld, Vec3 } from "./types";
+import type { CollisionHit, CollisionWorld, GroundSample, Vec3 } from "./types";
 
 /**
- * Adapts a Y-up render/world query surface to the NED collision contract
- * consumed by the flight model. World implementations stay in the render frame;
- * this adapter is the conversion into physics.
+ * Worlds already answer collision queries in local NED. This adapter keeps the
+ * catalog flight-model boundary while forwarding the open-data ground sample.
  */
 export class NedCollisionWorld implements CollisionWorld {
-  constructor(
-    private readonly inner: CollisionWorld,
-    private readonly basis: RenderBasis = GLTF_RENDER_BASIS,
-  ) {}
+  constructor(private readonly inner: CollisionWorld) {}
 
-  getGroundHeight(north: number, east: number): number {
-    const render = nedToRender({ x: north, y: east, z: 0 }, this.basis);
-    const up = this.inner.getGroundHeight(render.x, render.z);
-    return -up;
+  getGroundDown(north: number, east: number): number | null {
+    return this.inner.getGroundDown(north, east);
+  }
+
+  sampleGround(north: number, east: number): GroundSample {
+    if (this.inner.sampleGround) return this.inner.sampleGround(north, east);
+    const down = this.inner.getGroundDown(north, east);
+    if (down === null) return { loaded: false, down: null, surface: null, water: false };
+    return { loaded: true, down, surface: "terrain", water: false };
   }
 
   queryCollision(origin: Vec3, direction: Vec3, maxDistance: number): CollisionHit | null {
-    const hit = this.inner.queryCollision(
-      nedToRender(origin, this.basis),
-      nedToRender(direction, this.basis),
-      maxDistance,
-    );
-    if (!hit) return null;
-    return {
-      point: renderToNed(hit.point, this.basis),
-      normal: renderToNed(hit.normal, this.basis),
-      distance: hit.distance,
-    };
+    return this.inner.queryCollision(origin, direction, maxDistance);
   }
 }

@@ -1,0 +1,98 @@
+import { expect, test, type Page } from "@playwright/test";
+
+const VIEWPORTS = [
+  { width: 1280, height: 800 },
+  { width: 390, height: 844 },
+] as const;
+
+async function mockController(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const pad = {
+      id: "Sony DualShock 4 (STANDARD GAMEPAD Vendor: 054c Product: 09cc)",
+      index: 0,
+      connected: true,
+      mapping: "standard",
+      timestamp: 1,
+      axes: [0, 0, 0, 0],
+      buttons: Array.from({ length: 18 }, () => ({ pressed: false, touched: false, value: 0 })),
+    };
+    navigator.getGamepads = () => [pad as unknown as Gamepad];
+  });
+}
+
+async function blockStorage(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const blocked = () => {
+      throw new DOMException("blocked", "SecurityError");
+    };
+    Object.defineProperty(window, "localStorage", {
+      configurable: true,
+      get: blocked,
+    });
+  });
+}
+
+async function attributionOverlaps(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const attribution = document.querySelector("[data-testid=attribution]")!.getBoundingClientRect();
+    const hits = (a: DOMRect, b: DOMRect) =>
+      a.width > 0 && a.height > 0 && b.width > 0 && b.height > 0 && a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+    const names: string[] = [];
+    const osd = document.querySelector("[data-testid=osd]");
+    if (osd) {
+      for (const child of osd.querySelectorAll("*")) {
+        const rect = child.getBoundingClientRect();
+        if (hits(attribution, rect)) names.push(child.id || child.className || child.tagName);
+      }
+    }
+    for (const selector of [
+      "[data-testid=input-hint]",
+      "[data-testid=storage-notice]",
+      "[data-testid=map-banner]",
+      "[data-testid=status-line]",
+      "[data-testid=menu-input-status]",
+    ]) {
+      const node = document.querySelector(selector);
+      if (!node || node.classList.contains("hidden")) continue;
+      if (hits(attribution, node.getBoundingClientRect())) names.push(selector);
+    }
+    return names;
+  });
+}
+
+for (const viewport of VIEWPORTS) {
+  for (const controller of [false, true]) {
+    for (const storageBlocked of [false, true]) {
+      test(`attribution clears OSD and banners at ${viewport.width}x${viewport.height} controller=${controller} storageBlocked=${storageBlocked}`, async ({
+        page,
+      }) => {
+        if (controller) await mockController(page);
+        if (storageBlocked) await blockStorage(page);
+        await page.setViewportSize(viewport);
+        await page.goto("/");
+        await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
+        await page.getByTestId("location-selector").selectOption("mtl-olympic-stadium");
+        await expect(page.getByTestId("location-selector")).toHaveValue("mtl-olympic-stadium");
+        await page.waitForTimeout(1500);
+        if (!controller) {
+          await expect(page.getByTestId("menu-input-status")).toBeVisible();
+          const menuOverlaps = await attributionOverlaps(page);
+          expect(menuOverlaps, menuOverlaps.join(", ")).toEqual([]);
+        }
+        await page.getByTestId("fly-button").click();
+        await expect(page.getByTestId("osd")).toBeVisible();
+        await expect(page.getByTestId("attribution")).toBeVisible();
+        if (controller) {
+          await expect(page.getByTestId("input-hint")).toBeHidden();
+        } else {
+          await expect(page.getByTestId("input-hint")).toBeVisible();
+        }
+        if (storageBlocked) {
+          await expect(page.getByTestId("storage-notice")).toBeVisible();
+        }
+        const overlaps = await attributionOverlaps(page);
+        expect(overlaps, overlaps.join(", ")).toEqual([]);
+      });
+    }
+  }
+}

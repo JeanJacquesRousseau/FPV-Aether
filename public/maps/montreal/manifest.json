@@ -1,0 +1,1355 @@
+{
+  "locationId": "montreal",
+  "version": 1,
+  "frame": {
+    "world": "NED",
+    "body": "FRD",
+    "anchor": "origin"
+  },
+  "origin": {
+    "lat": 45.504234,
+    "lon": -73.552987,
+    "elevationM": 13.3
+  },
+  "chunkSizeM": 512,
+  "terrain": {
+    "url": "/maps/montreal/terrain.bin",
+    "cols": 318,
+    "rows": 183,
+    "minNorth": -1840,
+    "minEast": -4520,
+    "cellM": 20
+  },
+  "buildingsUrl": "/maps/montreal/buildings.json",
+  "chunks": [
+    {
+      "id": "-4_-9",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        -2048,
+        -4608,
+        -1536,
+        -4096
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-4_-8",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        -2048,
+        -4096,
+        -1536,
+        -3584
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-4_-7",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        -2048,
+        -3584,
+        -1536,
+        -3072
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-4_-6",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        -2048,
+        -3072,
+        -1536,
+        -2560
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-4_-5",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        -2048,
+        -2560,
+        -1536,
+        -2048
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-4_-4",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        -2048,
+        -2048,
+        -1536,
+        -1536
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-4_-3",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        -2048,
+        -1536,
+        -1536,
+        -1024
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-4_-2",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        -2048,
+        -1024,
+        -1536,
+        -512
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-4_-1",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        -2048,
+        -512,
+        -1536,
+        0
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-4_0",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        -2048,
+        0,
+        -1536,
+        512
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-4_1",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        -2048,
+        512,
+        -1536,
+        1024
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-4_2",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        -2048,
+        1024,
+        -1536,
+        1536
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-4_3",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        -2048,
+        1536,
+        -1536,
+        2048
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-3_-9",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        -1536,
+        -4608,
+        -1024,
+        -4096
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-3_-8",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        -1536,
+        -4096,
+        -1024,
+        -3584
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-3_-7",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        -1536,
+        -3584,
+        -1024,
+        -3072
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-3_-6",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        -1536,
+        -3072,
+        -1024,
+        -2560
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-3_-5",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        -1536,
+        -2560,
+        -1024,
+        -2048
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-3_-4",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        -1536,
+        -2048,
+        -1024,
+        -1536
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-3_-3",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        -1536,
+        -1536,
+        -1024,
+        -1024
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-3_-2",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        -1536,
+        -1024,
+        -1024,
+        -512
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-3_-1",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        -1536,
+        -512,
+        -1024,
+        0
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-3_0",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        -1536,
+        0,
+        -1024,
+        512
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-3_1",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        -1536,
+        512,
+        -1024,
+        1024
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-3_2",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        -1536,
+        1024,
+        -1024,
+        1536
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-3_3",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        -1536,
+        1536,
+        -1024,
+        2048
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-2_-9",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        -1024,
+        -4608,
+        -512,
+        -4096
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-2_-8",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        -1024,
+        -4096,
+        -512,
+        -3584
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-2_-7",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        -1024,
+        -3584,
+        -512,
+        -3072
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-2_-6",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        -1024,
+        -3072,
+        -512,
+        -2560
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-2_-5",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        -1024,
+        -2560,
+        -512,
+        -2048
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-2_-4",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        -1024,
+        -2048,
+        -512,
+        -1536
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-2_-3",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        -1024,
+        -1536,
+        -512,
+        -1024
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-2_-2",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        -1024,
+        -1024,
+        -512,
+        -512
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-2_-1",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        -1024,
+        -512,
+        -512,
+        0
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-2_0",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        -1024,
+        0,
+        -512,
+        512
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-2_1",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        -1024,
+        512,
+        -512,
+        1024
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-2_2",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        -1024,
+        1024,
+        -512,
+        1536
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-2_3",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        -1024,
+        1536,
+        -512,
+        2048
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-1_-9",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        -512,
+        -4608,
+        0,
+        -4096
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-1_-8",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        -512,
+        -4096,
+        0,
+        -3584
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-1_-7",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        -512,
+        -3584,
+        0,
+        -3072
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-1_-6",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        -512,
+        -3072,
+        0,
+        -2560
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-1_-5",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        -512,
+        -2560,
+        0,
+        -2048
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-1_-4",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        -512,
+        -2048,
+        0,
+        -1536
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-1_-3",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        -512,
+        -1536,
+        0,
+        -1024
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-1_-2",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        -512,
+        -1024,
+        0,
+        -512
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-1_-1",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        -512,
+        -512,
+        0,
+        0
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-1_0",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        -512,
+        0,
+        0,
+        512
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-1_1",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        -512,
+        512,
+        0,
+        1024
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-1_2",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        -512,
+        1024,
+        0,
+        1536
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-1_3",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        -512,
+        1536,
+        0,
+        2048
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "0_-9",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        0,
+        -4608,
+        512,
+        -4096
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "0_-8",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        0,
+        -4096,
+        512,
+        -3584
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "0_-7",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        0,
+        -3584,
+        512,
+        -3072
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "0_-6",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        0,
+        -3072,
+        512,
+        -2560
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "0_-5",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        0,
+        -2560,
+        512,
+        -2048
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "0_-4",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        0,
+        -2048,
+        512,
+        -1536
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "0_-3",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        0,
+        -1536,
+        512,
+        -1024
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "0_-2",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        0,
+        -1024,
+        512,
+        -512
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "0_-1",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        0,
+        -512,
+        512,
+        0
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "0_0",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        0,
+        0,
+        512,
+        512
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "0_1",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        0,
+        512,
+        512,
+        1024
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "0_2",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        0,
+        1024,
+        512,
+        1536
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "0_3",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        0,
+        1536,
+        512,
+        2048
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "1_-9",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        512,
+        -4608,
+        1024,
+        -4096
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "1_-8",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        512,
+        -4096,
+        1024,
+        -3584
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "1_-7",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        512,
+        -3584,
+        1024,
+        -3072
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "1_-6",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        512,
+        -3072,
+        1024,
+        -2560
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "1_-5",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        512,
+        -2560,
+        1024,
+        -2048
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "1_-4",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        512,
+        -2048,
+        1024,
+        -1536
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "1_-3",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        512,
+        -1536,
+        1024,
+        -1024
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "1_-2",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        512,
+        -1024,
+        1024,
+        -512
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "1_-1",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        512,
+        -512,
+        1024,
+        0
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "1_0",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        512,
+        0,
+        1024,
+        512
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "1_1",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        512,
+        512,
+        1024,
+        1024
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "1_2",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        512,
+        1024,
+        1024,
+        1536
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "1_3",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        512,
+        1536,
+        1024,
+        2048
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "2_-9",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        1024,
+        -4608,
+        1536,
+        -4096
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "2_-8",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        1024,
+        -4096,
+        1536,
+        -3584
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "2_-7",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        1024,
+        -3584,
+        1536,
+        -3072
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "2_-6",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        1024,
+        -3072,
+        1536,
+        -2560
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "2_-5",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        1024,
+        -2560,
+        1536,
+        -2048
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "2_-4",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        1024,
+        -2048,
+        1536,
+        -1536
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "2_-3",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        1024,
+        -1536,
+        1536,
+        -1024
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "2_-2",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        1024,
+        -1024,
+        1536,
+        -512
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "2_-1",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        1024,
+        -512,
+        1536,
+        0
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "2_0",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        1024,
+        0,
+        1536,
+        512
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "2_1",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        1024,
+        512,
+        1536,
+        1024
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "2_2",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        1024,
+        1024,
+        1536,
+        1536
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "2_3",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        1024,
+        1536,
+        1536,
+        2048
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "3_-9",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        1536,
+        -4608,
+        2048,
+        -4096
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "3_-8",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        1536,
+        -4096,
+        2048,
+        -3584
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "3_-7",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        1536,
+        -3584,
+        2048,
+        -3072
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "3_-6",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        1536,
+        -3072,
+        2048,
+        -2560
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "3_-5",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        1536,
+        -2560,
+        2048,
+        -2048
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "3_-4",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        1536,
+        -2048,
+        2048,
+        -1536
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "3_-3",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        1536,
+        -1536,
+        2048,
+        -1024
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "3_-2",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        1536,
+        -1024,
+        2048,
+        -512
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "3_-1",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        1536,
+        -512,
+        2048,
+        0
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "3_0",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        1536,
+        0,
+        2048,
+        512
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "3_1",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        1536,
+        512,
+        2048,
+        1024
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "3_2",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        1536,
+        1024,
+        2048,
+        1536
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "3_3",
+      "url": "/maps/montreal/terrain.bin",
+      "boundsLocal": [
+        1536,
+        1536,
+        2048,
+        2048
+      ],
+      "lod": 0,
+      "collision": true
+    }
+  ],
+  "landmarks": [],
+  "spawns": [
+    {
+      "id": "mtl-old-port",
+      "name": "Old Port of Montréal",
+      "lat": 45.504234,
+      "lon": -73.552987,
+      "altM": 28.3,
+      "headingDeg": 25,
+      "aglM": 15,
+      "terrainElevationM": 13.3,
+      "source": "https://www.openstreetmap.org/way/83255355"
+    },
+    {
+      "id": "mtl-mont-royal",
+      "name": "Chalet du Mont-Royal",
+      "lat": 45.503904,
+      "lon": -73.58751,
+      "altM": 232.5,
+      "headingDeg": 110,
+      "aglM": 35,
+      "terrainElevationM": 197.5,
+      "source": "https://www.openstreetmap.org/way/46867134"
+    }
+  ],
+  "spawnChecks": [
+    {
+      "id": "mtl-old-port",
+      "north": 0,
+      "east": 0,
+      "sampledElevationM": 13.290538227017453,
+      "catalogElevationM": 13.3,
+      "deltaM": -0.009461772982547245
+    },
+    {
+      "id": "mtl-mont-royal",
+      "north": -36.098052151188185,
+      "east": -2698.147595020673,
+      "sampledElevationM": 197.5036155473503,
+      "catalogElevationM": 197.5,
+      "deltaM": 0.0036155473503072244
+    }
+  ],
+  "datasets": [
+    {
+      "name": "OpenStreetMap",
+      "version": "overpass-extract",
+      "license": "ODbL-1.0",
+      "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
+      "attribution": "© OpenStreetMap contributors",
+      "sourceUrl": "https://www.openstreetmap.org/copyright",
+      "changes": "Extracted building footprints and extruded them for Aether FPV.",
+      "commercialUse": true
+    },
+    {
+      "name": "AWS Terrain Tiles",
+      "version": "z14",
+      "license": "OGL-Canada / USGS public domain",
+      "licenseUrl": "https://open.canada.ca/en/open-government-licence-canada",
+      "attribution": "Canadian terrain contains information licensed under the Open Government Licence – Canada. 3DEP and other terrain data courtesy of the U.S. Geological Survey. Via AWS Terrain Tiles.",
+      "sourceUrl": "https://registry.opendata.aws/terrain-tiles/",
+      "changes": "Decoded Terrarium tiles into local NED heightfields.",
+      "commercialUse": true,
+      "imagerySources": [
+        "ned13/imgn46w074_13.tif"
+      ]
+    },
+    {
+      "name": "Ville de Montréal Bâtiments 3D 2020",
+      "version": "2020-LOD2",
+      "license": "CC-BY-4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution": "Bâtiments 3D 2020, Ville de Montréal, CC BY 4.0. Converted and simplified for Aether FPV.",
+      "sourceUrl": "https://donnees.montreal.ca/dataset/batiments-3d-2020-maquette-lod2-avec-textures",
+      "changes": "Slot reserved; municipal LOD2 archives are multi-gigabyte 3DM/GML and are merged when a converted extract is present.",
+      "commercialUse": true
+    }
+  ],
+  "googleHeightOffsetM": 0,
+  "osmBuildingCount": 12437,
+  "waterUrl": "/maps/montreal/water.json"
+}

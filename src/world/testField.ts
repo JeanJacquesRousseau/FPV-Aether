@@ -1,8 +1,10 @@
 import * as THREE from "three";
 import { GLTF_RENDER_BASIS } from "../physics/frames";
-import type { CollisionHit, Vec3 } from "../physics/types";
+import { quatFromYaw } from "../physics/math";
+import type { CollisionHit, GroundSample, Vec3 } from "../physics/types";
 import { buildBvh, installBvh } from "./bvh";
-import { groundHeightFromRay, raycastRoot } from "./raycast";
+import { groundDownFromRay, raycastNed } from "./nedCollision";
+import { alwaysReadySafety, type ClampMotionInput, type ClampMotionResult, type StreamingHold } from "./streamingSafety";
 import type { SpawnPoint, World, WorldLoadContext, WorldLoadResult } from "./types";
 
 function makeGridTexture(): THREE.CanvasTexture {
@@ -71,6 +73,7 @@ export class TestFieldWorld implements World {
   readonly renderBasis = GLTF_RENDER_BASIS;
   private readonly root = new THREE.Group();
   private loaded = false;
+  private readonly safety = alwaysReadySafety();
 
   async load(context: WorldLoadContext): Promise<WorldLoadResult> {
     installBvh();
@@ -111,7 +114,7 @@ export class TestFieldWorld implements World {
     context.scene.add(this.root);
     buildBvh(this.root);
     this.loaded = true;
-    return { ok: true, fallbackReason: null, attributions: [] };
+    return { ok: true, fallbackReason: null, attributions: [], attributionItems: [] };
   }
 
   unload(): void {
@@ -130,25 +133,42 @@ export class TestFieldWorld implements World {
   }
 
   getSpawnPoints(): SpawnPoint[] {
-    return [{ id: "pad", position: { x: 0, y: 0.2, z: 0 }, yawRad: 0 }];
+    return [{ id: "pad", position: { x: 0, y: 0, z: -1.2 }, yawRad: 0, orientation: quatFromYaw(0) }];
   }
 
   getRoot(): THREE.Object3D {
     return this.root;
   }
 
-  update(): void {
-    // Procedural field is static.
+  update(): void {}
+
+  setStreamingFocus(): void {}
+
+  getGroundDown(north: number, east: number): number | null {
+    if (!this.loaded) return 0;
+    return groundDownFromRay(this.root, north, east, 80, 160) ?? 0;
   }
 
-  getGroundHeight(x: number, z: number): number {
-    if (!this.loaded) return 0;
-    const height = groundHeightFromRay(this.root, x, z, 80, 160);
-    return height ?? 0;
+  sampleGround(north: number, east: number): GroundSample {
+    const down = this.getGroundDown(north, east);
+    if (down === null) return { loaded: false, down: null, surface: null, water: false };
+    return { loaded: true, down, surface: "terrain", water: false };
   }
 
   queryCollision(origin: Vec3, direction: Vec3, maxDistance: number): CollisionHit | null {
     if (!this.loaded) return null;
-    return raycastRoot(this.root, origin, direction, maxDistance);
+    return raycastNed(this.root, origin, direction, maxDistance);
+  }
+
+  isCollisionReady(position: Vec3, radiusM?: number): boolean {
+    return this.safety.isCollisionReady(position, radiusM);
+  }
+
+  clampToLoadedChunks(input: ClampMotionInput): ClampMotionResult {
+    return this.safety.clampToLoadedChunks(input);
+  }
+
+  getStreamingHold(): StreamingHold {
+    return this.safety.getStreamingHold();
   }
 }
