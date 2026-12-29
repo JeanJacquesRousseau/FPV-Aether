@@ -57,6 +57,22 @@ export function hoverThrottle(p: AircraftParams, mode: FlightModeId = "acro", in
   return (lo + hi) / 2;
 }
 
+/**
+ * Altitude-hold throttle. Altitude is up-positive, so a positive error
+ * (target above current) commands more throttle. NED down is positive.
+ */
+export function altitudeHoldThrottle(
+  sim: Simulator,
+  targetAltM: number,
+  hover: number,
+): number {
+  const altitudeM = -sim.body.s.p.z;
+  const errorM = targetAltM - altitudeM;
+  const climbMps = -sim.body.s.v.z;
+  const throttle = hover + 0.25 * errorM - 0.08 * climbMps;
+  return Math.max(0, Math.min(1, throttle));
+}
+
 export function predictedHover(p: AircraftParams, sim: Simulator): number {
   const wHover = Math.sqrt((p.mass.auwKg * G) / 4 / p.propulsion.kT);
   const wMax = p.propulsion.maxOmegaRadS * (sim.battery.voltage / p.propulsion.referenceVoltageV);
