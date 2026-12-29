@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   defaultBindingsForPad,
+  forgetFingerprintedProfile,
+  observeRestProof,
+  setMappingLocked,
   detectMovedAxis,
   loadPadBindings,
   readBoundAxis,
@@ -52,6 +55,10 @@ describe("gamepad bindings", () => {
     const rest = swappedPad({
       axes: [0, 0, 0, -1, 0, -1],
     });
+    setMappingLocked(false);
+    forgetFingerprintedProfile(rest.id);
+    observeRestProof(rest, 0);
+    observeRestProof(rest, 500);
     const bindings = defaultBindingsForPad(rest);
     const pad = swappedPad({
       axes: [0, 0, 0, -1, 0.7, -1],
