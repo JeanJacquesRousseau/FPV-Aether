@@ -13,6 +13,7 @@ import { CameraRig } from "./render/cameras";
 import { disposeObject, loadAircraftVisual } from "./render/aircraftVisual";
 import { createRenderer, resizeRenderer } from "./render/renderer";
 import { CALM_ENVIRONMENT } from "./environment/calm";
+import { beginFlight, shouldAdvanceFlight } from "./sim/flightGate";
 import { PHYSICS_DT, SimulationLoop } from "./sim/loop";
 import { requireElement } from "./ui/dom";
 import { DebugOverlay } from "./ui/debugOverlay";
@@ -115,17 +116,21 @@ export async function startApp(): Promise<void> {
     rig.setAspect(size.aspect);
 
     if (loop && world) {
-      loop.advance(frameDt, () => {
-        const command = input.sample(PHYSICS_DT);
-        return {
-          throttle: command.throttle,
-          roll: command.roll,
-          pitch: command.pitch,
-          yaw: command.yaw,
-          armed: input.isArmed(),
-          environment: CALM_ENVIRONMENT,
-        };
-      });
+      if (shouldAdvanceFlight(flying)) {
+        loop.advance(frameDt, () => {
+          const command = input.sample(PHYSICS_DT);
+          return {
+            throttle: command.throttle,
+            roll: command.roll,
+            pitch: command.pitch,
+            yaw: command.yaw,
+            armed: input.isArmed(),
+            environment: CALM_ENVIRONMENT,
+          };
+        });
+      } else {
+        input.sample(PHYSICS_DT);
+      }
       const events = input.consumeLatchedEvents();
       if (events.reset) {
         respawn();
@@ -235,6 +240,10 @@ export async function startApp(): Promise<void> {
     rig.setMode(flying ? "fpv" : "chase");
     syncCameraButton();
     if (!flying) settingsPanel.hide();
+    if (flying && loop) {
+      beginFlight(loop);
+      last = performance.now();
+    }
   }
 
   function syncCameraButton(): void {
