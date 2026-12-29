@@ -31,7 +31,9 @@ describe("F3-19 armed shape change", () => {
       now: () => now,
     });
     input.sample(0.001);
-    now = 500;
+    current = pad({ axes: [0, 0, 0, 0, 0, -1] });
+    input.sample(0.001);
+    current = pad();
     input.sample(0.001);
     current = pad({ buttons: [true, false, false, false] });
     input.sample(0.001);

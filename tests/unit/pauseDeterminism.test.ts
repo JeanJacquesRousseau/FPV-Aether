@@ -118,6 +118,8 @@ describe("pause failsafe", () => {
       input.sample(0.001);
       input.pollMenu(now);
     }
+    now += 1100;
+    input.sample(0.001);
     expect(input.isFailsafe()).toBe(false);
     expect(input.isArmed()).toBe(true);
   });

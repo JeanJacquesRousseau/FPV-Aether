@@ -6,6 +6,8 @@ import {
   forgetFingerprintedProfile,
   loadPadBindings,
   mappingReadable,
+  IDENTIFY_HINT,
+  dropConfirmedLayout,
   observeRestProof,
   resetRestProof,
   savePadBindings,
@@ -82,6 +84,7 @@ export class InputManager {
   private lastSeenPadShape = "";
   private keyboardArmReleased = false;
   private lastPresentMs: number | null = null;
+  private lastSampleMs: number | null = null;
   private eventLossStartMs: number | null = null;
   private lockedBindings: GamepadBindings | null = null;
   private lockedShape: { axes: number; buttons: number; mapping: string } | null = null;
@@ -101,7 +104,11 @@ export class InputManager {
     });
     target.addEventListener("gamepaddisconnected", (event) => {
       this.watch.noteDisconnected(event.gamepad.id, event.gamepad.index);
-      if (this.armed && this.eventLossStartMs === null) this.eventLossStartMs = this.now();
+      const latched = this.latchedPad;
+      const matchesLatched =
+        latched !== null && event.gamepad.id === latched.id && event.gamepad.index === latched.index;
+      if (this.armed && matchesLatched && this.eventLossStartMs === null) this.eventLossStartMs = this.now();
+      if (event.gamepad.id) dropConfirmedLayout(event.gamepad.id);
       this.onPadSlotChanged(event.gamepad.id);
     });
   }
@@ -137,8 +144,8 @@ export class InputManager {
 
   getOsdHint(): string | null {
     if (this.failsafe) return "RX LOSS / FAILSAFE";
+    if (this.needsBind()) return IDENTIFY_HINT;
     if (this.armBlockReason) return this.armBlockReason;
-    if (this.needsBind()) return "BIND AXES";
     if (!gamepadApiAvailable() && !this.readPad().connected) return "GAMEPAD API UNAVAILABLE";
     if (!this.readPad().connected) return "CONNECT CONTROLLER / PRESS ANY BUTTON";
     if (this.timestampWarning) return "CONTROLLER TIMESTAMP STALE";
@@ -158,6 +165,11 @@ export class InputManager {
     this.lockedBindings = null;
     this.lockedShape = null;
     this.eventLossStartMs = null;
+    this.failsafe = false;
+    this.failsafeStage = 0;
+    this.lossStartedMs = null;
+    this.requireRearm = false;
+    this.armBlockReason = null;
     setMappingLocked(false);
   }
 
@@ -263,6 +275,19 @@ export class InputManager {
   }
 
   sample(dt = PHYSICS_DT): PilotCommand {
+    const sampleNow = this.now();
+    if (
+      this.armed &&
+      !this.paused &&
+      !this.menuCaptured &&
+      this.lastSampleMs !== null &&
+      (sampleNow - this.lastSampleMs) / 1000 > this.failsafeGraceS
+    ) {
+      if (this.latchedPad) dropConfirmedLayout(this.latchedPad.id);
+      this.enterFailsafeStage2();
+    }
+    this.lastSampleMs = sampleNow;
+
     const pad = this.readPad();
     const presence = this.watch.observe(pad, this.now());
     this.timestampWarning = presence.timestampWarning;
@@ -320,8 +345,10 @@ export class InputManager {
         pad.mapping !== this.lockedShape.mapping) &&
       !mappingReadable(pad, this.lockedBindings);
 
+    const padLossApplies = this.latchedPad !== null;
     if (
       this.armed &&
+      padLossApplies &&
       (presence.justLost || shapeLoss || this.eventLossStartMs !== null || (this.lostWhilePaused && presence.lost)) &&
       this.failsafeStage === 0
     ) {
@@ -378,7 +405,7 @@ export class InputManager {
     }
 
     const processedAxes = { throttle: 0, yaw: 0, pitch: 0, roll: 0 };
-    if (pad.connected) {
+    if (pad.connected && !resolved.needsBind) {
       for (const name of AXIS_NAMES) {
         const raw = pad.axes[resolved.axes[name]] ?? 0;
         processedAxes[name] = processAxis(raw, this.settings.calibration[name], {
@@ -447,6 +474,9 @@ export class InputManager {
       this.armed = false;
       this.incrementalThrottle = 0;
     }
+
+    if (this.armBlockReason === "BIND AXES" && !resolved.needsBind) this.armBlockReason = null;
+    if (this.armBlockReason === "THROTTLE" && stickThrottle <= ARM_THROTTLE_MAX) this.armBlockReason = null;
 
     if (armToggle) {
       this.tryArm(pad, stickThrottle, source, resolved.needsBind, presence.lost);
@@ -556,9 +586,11 @@ export class InputManager {
     this.lockedShape = null;
     this.armed = false;
     this.incrementalThrottle = 0;
+    const lostId = this.latchedPad?.id;
     this.latchedPad = null;
     this.watch.reset();
     this.beginArmGate();
+    if (lostId) dropConfirmedLayout(lostId);
     setMappingLocked(false);
   }
 
