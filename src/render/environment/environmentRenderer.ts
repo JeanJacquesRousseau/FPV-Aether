@@ -186,7 +186,10 @@ export class EnvironmentRenderer {
   applyReleaseLook(preset: ReleasePreset): void {
     this.releaseLook = preset;
     this.renderer.toneMapping = THREE.AgXToneMapping;
-    this.renderer.toneMappingExposure = preset.exposure.toneMappingExposureAtDefaultEv;
+    // The interim release look still uses legacy lights (sun ~1.45, sky ~1.05).
+    // The preset's photometric exposure (~5e-5) requires lights in lux; applying it
+    // here makes every lit surface black. Keep exposure at 1 until physical lighting lands.
+    this.renderer.toneMappingExposure = 1;
     const fogColour = new THREE.Color(preset.sky.fogFallbackSrgb);
     this.scene.fog = new THREE.FogExp2(fogColour.getHex(), 1.9776 / preset.sky.visibilityM);
     if (this.scene.background instanceof THREE.Color) this.scene.background.copy(fogColour);
