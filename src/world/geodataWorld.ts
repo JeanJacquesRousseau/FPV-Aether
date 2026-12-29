@@ -8,8 +8,8 @@ import { resolveSpawn } from "../data/locationsCatalog";
 import { openDataAttributions } from "./attributions";
 import { buildBvh, installBvh } from "./bvh";
 import { raycastNedLocal } from "./nedCollision";
-import { buildBuildingsMesh, buildTerrainChunk, type BuildingFootprint } from "./meshBuild";
-import { isWaterSurface, type WaterPolygon } from "./waterMask";
+import { buildBuildingsMesh, buildTerrainChunk, buildTerrainSurfaces, type BuildingFootprint } from "./meshBuild";
+import { isWaterSurface, WaterPolygonIndex, type WaterPolygon } from "./waterMask";
 import {
   isOlympicLandmarkChunk,
   loadOlympicLandmark,
@@ -51,6 +51,7 @@ export class GeodataWorld implements World {
   private grid: TerrainGrid | null = null;
   private buildings: BuildingFootprint[] = [];
   private waterPolygons: WaterPolygon[] = [];
+  private waterIndex = new WaterPolygonIndex([]);
   private manifest: MapManifest | null = null;
   private readonly loadedChunks = new Set<string>();
   private readonly pendingChunks = new Set<string>();
@@ -81,6 +82,7 @@ export class GeodataWorld implements World {
       this.grid = decodeTerrainBin(terrainBuf);
       this.buildings = buildingsJson.buildings ?? [];
       this.waterPolygons = [];
+      this.waterIndex = new WaterPolygonIndex([]);
       if (manifest.waterUrl) {
         try {
           const waterJson = (await fetchJson(manifest.waterUrl)) as { polygons?: WaterPolygon[] };
@@ -89,6 +91,7 @@ export class GeodataWorld implements World {
           this.waterPolygons = [];
         }
       }
+      this.waterIndex = new WaterPolygonIndex(this.waterPolygons);
     } catch (error) {
       const message = error instanceof Error ? error.message : "open-data load failed";
       return {
@@ -133,6 +136,8 @@ export class GeodataWorld implements World {
     this.pendingChunks.clear();
     this.grid = null;
     this.buildings = [];
+    this.waterPolygons = [];
+    this.waterIndex = new WaterPolygonIndex([]);
     this.landmark = null;
     this.landmarkCollisionReady = false;
   }
@@ -212,21 +217,15 @@ export class GeodataWorld implements World {
       };
     }
     const elevationM = this.grid.originElev - terrain;
-    const water = isWaterSurface({
-      elevationM,
-      north,
-      east,
-      coastal: this.location.id === "cabarete" || this.location.id === "puerto-plata",
-      polygons: this.waterPolygons,
-    });
+    const water = this.isWaterAt(north, east, elevationM);
     return { loaded: true, down: terrain, surface: water ? "water" : "terrain", water };
   }
 
   queryCollision(origin: Vec3, direction: Vec3, maxDistance: number): CollisionHit | null {
     const building = this.rayOpenData(origin, direction, maxDistance);
     const terrain = this.rayTerrain(origin, direction, maxDistance);
-    if (building && terrain) return building.distance <= terrain.distance ? building : terrain;
-    return building ?? terrain;
+    const hit = building && terrain ? (building.distance <= terrain.distance ? building : terrain) : (building ?? terrain);
+    return hit ? this.tagWaterHit(hit) : null;
   }
 
   isCollisionReady(position: Vec3, radiusM = 0.2): boolean {
@@ -323,13 +322,29 @@ export class GeodataWorld implements World {
     const [ns, es] = id.split("_").map(Number);
     const minN = (ns ?? 0) * size;
     const minE = (es ?? 0) * size;
-    const terrain = buildTerrainChunk(this.grid, minN, minE, size);
-    terrain.name = `terrain-${id}`;
-    this.visualRoot.add(terrain);
-    const collisionTerrain = terrain.clone();
+    const surfaces = buildTerrainSurfaces(this.grid, minN, minE, size, (north, east, elevationM) =>
+      this.isWaterAt(north, east, elevationM),
+    );
+    if (surfaces.land) {
+      surfaces.land.name = `terrain-${id}`;
+      surfaces.land.userData.surface = "terrain";
+      this.visualRoot.add(surfaces.land);
+    }
+    const collisionTerrain = buildTerrainChunk(this.grid, minN, minE, size);
     collisionTerrain.name = `collision-terrain-${id}`;
+    collisionTerrain.userData.surface = "terrain";
     this.collisionRoot.add(collisionTerrain);
     this.addNedCollider(collisionTerrain);
+    if (surfaces.water) {
+      surfaces.water.name = `water-${id}`;
+      surfaces.water.userData.surface = "water";
+      this.visualRoot.add(surfaces.water);
+      const collisionWater = surfaces.water.clone();
+      collisionWater.name = `collision-water-${id}`;
+      collisionWater.userData.surface = "water";
+      this.collisionRoot.add(collisionWater);
+      this.addNedCollider(collisionWater);
+    }
 
     const buildings = this.buildings.filter((building) => {
       if (this.location.id === "mtl-olympic-stadium" && shouldSuppressOlympicOsmBuilding(building.id)) return false;
@@ -369,13 +384,34 @@ export class GeodataWorld implements World {
           point: { x: point.x, y: point.y, z: ground },
           normal: { x: 0, y: 0, z: -1 },
           distance: t,
-          surface: "terrain",
+          surface: this.isWaterAt(point.x, point.y, this.grid.originElev - ground) ? "water" : "terrain",
         };
       }
       prev = point;
       prevDown = ground;
     }
     return null;
+  }
+
+  private isWaterAt(north: number, east: number, elevationM: number): boolean {
+    return isWaterSurface({
+      elevationM,
+      north,
+      east,
+      coastal: this.location.id === "cabarete" || this.location.id === "puerto-plata",
+      polygons: this.waterPolygons,
+      index: this.waterIndex,
+    });
+  }
+
+  private tagWaterHit(hit: CollisionHit): CollisionHit {
+    if (hit.surface === "building" || hit.surface === "landmark") return hit;
+    if (!this.grid) return hit;
+    const elevationM = this.grid.originElev - hit.point.z;
+    if (this.isWaterAt(hit.point.x, hit.point.y, elevationM) || hit.surface === "water") {
+      return { ...hit, surface: "water" };
+    }
+    return hit;
   }
 
   private addNedCollider(source: THREE.Object3D): void {
@@ -387,6 +423,7 @@ export class GeodataWorld implements World {
       const mesh = new THREE.Mesh(geometry, material);
       const base = obj.name || source.name;
       mesh.name = source.name.includes("olympic") || source.name.includes("landmark") ? `landmark-${base}` : base;
+      mesh.userData.surface = obj.userData.surface ?? source.userData.surface;
       mesh.matrixAutoUpdate = false;
       mesh.matrix.identity();
       mesh.matrixWorld.identity();

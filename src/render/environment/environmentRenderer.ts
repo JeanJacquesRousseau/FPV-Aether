@@ -110,9 +110,11 @@ export class EnvironmentRenderer {
     root.traverse((obj) => {
       if (!(obj instanceof THREE.Mesh)) return;
       const materials = Array.isArray(obj.material) ? obj.material : [obj.material];
-      const waterMesh = /water|sea/i.test(obj.name);
+      const waterMesh =
+        obj.userData.surface === "water" ||
+        /water|sea/i.test(obj.name);
       for (const material of materials) {
-        if (waterMesh) {
+        if (waterMesh || material.userData.surface === "water") {
           material.userData.surface = "water";
           material.userData.environmentSkipWeather = true;
           continue;

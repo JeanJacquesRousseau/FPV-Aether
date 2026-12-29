@@ -42,6 +42,7 @@ test("Aether FPV loads, renders, and selectors work without console errors", asy
   await expect(page.getByTestId("google-toggle")).toBeDisabled();
   await page.getByTestId("fly-button").click();
   await expect(page.getByTestId("osd")).toBeVisible();
+  await expect.poll(async () => page.locator("#osd-alt").innerText()).toMatch(/ALT (9|10)\.[0-9]m/);
   await page.waitForTimeout(800);
   const sky = await canvas.evaluate((element) => {
     const canvasElement = element as HTMLCanvasElement;
@@ -63,10 +64,16 @@ test("Aether FPV loads, renders, and selectors work without console errors", asy
   expect(sky).toBeLessThan(0.7);
   const overlap = await page.evaluate(() => {
     const attribution = document.querySelector("[data-testid=attribution]")!.getBoundingClientRect();
-    const alt = document.querySelector("#osd-alt")!.getBoundingClientRect();
-    const speed = document.querySelector("#osd-speed")!.getBoundingClientRect();
     const hits = (a: DOMRect, b: DOMRect) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
-    return hits(attribution, alt) || hits(attribution, speed);
+    const osd = document.querySelector("[data-testid=osd]")!;
+    for (const child of osd.querySelectorAll("*")) {
+      if (hits(attribution, child.getBoundingClientRect())) return true;
+    }
+    for (const selector of ["[data-testid=input-hint]", "[data-testid=storage-notice]"]) {
+      const node = document.querySelector(selector);
+      if (node && !node.classList.contains("hidden") && hits(attribution, node.getBoundingClientRect())) return true;
+    }
+    return false;
   });
   expect(overlap).toBe(false);
   await page.getByTestId("menu-toggle").click();
@@ -81,6 +88,7 @@ test("Aether FPV loads, renders, and selectors work without console errors", asy
 
   await page.getByTestId("fly-button").click();
   await expect(page.getByTestId("flight-bar")).toBeVisible();
+  await expect(page.getByTestId("map-banner")).toBeHidden();
   await expect(page.getByTestId("osd")).toBeVisible();
   await expect(page.getByTestId("crosshair")).toBeVisible();
 

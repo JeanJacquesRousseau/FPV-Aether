@@ -38,9 +38,11 @@ A connected pad whose `mapping` is empty or unknown cannot arm until Bind axes h
 ## Arming and failsafe
 
 - Arming requires throttle `<= 0.05`. A blocked arm shows `THROTTLE` on the OSD.
+- Arming also requires a fresh rising edge of the arm input. The press must happen after the pad has been seen released, and after any connect, disarm, or failsafe. A button held through a failsafe never arms.
+- Non-standard DualShock 4 layouts are fingerprinted only while disarmed and at rest. The cache key is pad id, axis count, button count, and mapping. The detected profile is locked while armed and is fingerprinted again on every new connect while disarmed. A shape mismatch requires Bind axes.
 - The armed controller is latched by gamepad index and id. Another pad never takes over while armed.
 - RX loss fires only on `gamepaddisconnected`, the latched pad missing from `navigator.getGamepads()`, or `connected === false`. An unchanged timestamp is not treated as loss. A timestamp that stays frozen for 10 s or more is a warning only.
-- Failsafe stage 1 holds the last command for about 0.3 s of sim time. If the same latched pad returns before the grace ends, stage 1 cancels and flight continues. Only an expired grace enters stage 2, which zeros throttle and disarms.
+- Failsafe stage 1 holds the last command for about 0.3 s of wall-clock time, measured with `performance.now()` in the input layer. If the same latched pad returns before that wall time ends, stage 1 cancels and flight continues. If wall time since the loss is already past the grace when the next frame runs, including after an animation-frame suspension, the input layer enters stage 2 and disarms before any physics step. The physics core stays deterministic: it receives the resulting arm-state and RC-frame events. A replay records those events, not wall-clock timestamps.
 - After stage 2 the latch is released. Any connected, mapped pad can arm with throttle low and becomes the new latched pad.
 
 ## Restore defaults

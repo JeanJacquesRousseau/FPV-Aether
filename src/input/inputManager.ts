@@ -2,7 +2,10 @@ import { PHYSICS_DT } from "../sim/loop";
 import {
   cloneBindings,
   defaultBindingsForPad,
+  beginFingerprintConnect,
+  forgetFingerprintedProfile,
   savePadBindings,
+  setMappingLocked,
   type GamepadBindings,
 } from "./bindings";
 import { CalibrationSession } from "./calibration";
@@ -56,7 +59,7 @@ export class InputManager {
   private seenPad = false;
   private failsafe = false;
   private failsafeStage: 0 | 1 | 2 = 0;
-  private failsafeElapsed = 0;
+  private lossStartedMs: number | null = null;
   private requireRearm = false;
   private armBlockReason: string | null = null;
   private timestampWarning = false;
@@ -68,6 +71,12 @@ export class InputManager {
   private menuHoldDir = { x: 0, y: 0 };
   private prevMenuButtons: boolean[] = [];
   private lostWhilePaused = false;
+  private armPrevByPad = new Map<string, boolean>();
+  private armReleasedSinceGate = new Map<string, boolean>();
+  private lastArmPadKey = "";
+  private lastSeenPadId = "";
+  private lastSeenPadShape = "";
+  private keyboardArmReleased = false;
 
   constructor(settings: InputSettings, target: Window = window, options: InputManagerOptions = {}) {
     this.settings = settings;
@@ -76,6 +85,7 @@ export class InputManager {
     this.readPad = options.readPad ?? (() => readPreferredGamepad(this.armed ? this.latchedPad : null));
     this.now = options.now ?? (() => (typeof performance === "undefined" ? Date.now() : performance.now()));
     this.failsafeGraceS = options.failsafeGraceS ?? DEFAULT_FAILSAFE_GRACE_S;
+    this.beginArmGate();
     target.addEventListener("gamepadconnected", (event) => {
       this.watch.noteConnected(event.gamepad.id, event.gamepad.index);
     });
@@ -132,6 +142,8 @@ export class InputManager {
     this.incrementalThrottle = 0;
     this.latchedPad = null;
     this.watch.reset();
+    this.beginArmGate();
+    setMappingLocked(false);
   }
 
   getLastProcessed(): ProcessedInput | null {
@@ -239,6 +251,8 @@ export class InputManager {
     const pad = this.readPad();
     const presence = this.watch.observe(pad, this.now());
     this.timestampWarning = presence.timestampWarning;
+    this.notePadConnection(pad);
+    setMappingLocked(this.armed);
 
     if (this.paused || this.menuCaptured) {
       if (this.armed && presence.lost) this.lostWhilePaused = true;
@@ -278,31 +292,33 @@ export class InputManager {
     if (this.armed && (presence.justLost || (this.lostWhilePaused && presence.lost))) {
       this.lostWhilePaused = false;
       this.failsafeStage = 1;
-      this.failsafeElapsed = 0;
+      this.lossStartedMs = this.now();
       this.requireRearm = true;
+      this.beginArmGate();
     } else if (!presence.lost) {
       this.lostWhilePaused = false;
     }
 
     if (this.failsafeStage === 1) {
+      const wallElapsedS =
+        this.lossStartedMs === null ? 0 : Math.max(0, (this.now() - this.lossStartedMs) / 1000);
       const samePadBack =
         !presence.lost &&
         pad.connected &&
         this.latchedPad !== null &&
         pad.id === this.latchedPad.id &&
         pad.index === this.latchedPad.index;
-      if (samePadBack) {
+      // Wall-clock grace: a stalled frame that resumes after the grace disarms
+      // before any physics step, even if the pad is already back.
+      if (wallElapsedS >= this.failsafeGraceS) {
+        this.enterFailsafeStage2();
+      } else if (samePadBack) {
         this.failsafeStage = 0;
-        this.failsafeElapsed = 0;
+        this.lossStartedMs = null;
         this.requireRearm = false;
         this.failsafe = false;
-      } else {
-        this.failsafeElapsed += dt;
-        if (this.failsafeElapsed >= this.failsafeGraceS) {
-          this.enterFailsafeStage2();
-        } else if (this.lastCommand) {
-          return this.holdLastCommand(pad);
-        }
+      } else if (this.lastCommand) {
+        return this.holdLastCommand(pad);
       }
     }
 
@@ -376,7 +392,7 @@ export class InputManager {
       this.incrementalThrottle = throttle;
     }
 
-    const armToggle = this.buttonEdge(pad, resolved.buttons.arm) || keys.armPressed;
+    const armToggle = this.consumeArmEdge(pad, resolved.buttons.arm, keys.armPressed);
     const reset = this.buttonEdge(pad, resolved.buttons.reset) || keys.resetPressed;
     const cameraToggle = this.buttonEdge(pad, resolved.buttons.camera) || keys.cameraPressed;
     const debugToggle = this.buttonEdge(pad, resolved.buttons.debug) || keys.debugPressed;
@@ -452,6 +468,8 @@ export class InputManager {
       this.latchedPad = null;
       this.watch.reset();
       this.armBlockReason = null;
+      this.beginArmGate();
+      setMappingLocked(false);
       return;
     }
     if (needsBind && source === "gamepad") {
@@ -472,6 +490,7 @@ export class InputManager {
     this.failsafeStage = 0;
     this.requireRearm = false;
     this.armBlockReason = null;
+    setMappingLocked(true);
     if (pad.connected) {
       this.latchedPad = { index: pad.index, id: pad.id };
       this.watch.latch(pad.id, pad.index);
@@ -482,10 +501,13 @@ export class InputManager {
     this.failsafe = true;
     this.failsafeStage = 2;
     this.requireRearm = true;
+    this.lossStartedMs = null;
     this.armed = false;
     this.incrementalThrottle = 0;
     this.latchedPad = null;
     this.watch.reset();
+    this.beginArmGate();
+    setMappingLocked(false);
   }
 
   private holdLastCommand(pad: RawGamepadSnapshot): PilotCommand {
@@ -512,6 +534,60 @@ export class InputManager {
       invert: { ...resolved.hardwareInvert },
       buttons: { ...resolved.buttons },
     };
+  }
+
+  private notePadConnection(pad: RawGamepadSnapshot): void {
+    if (this.armed) return;
+    if (!pad.connected || !pad.id) {
+      if (this.lastSeenPadId) forgetFingerprintedProfile(this.lastSeenPadId);
+      this.lastSeenPadId = "";
+      this.lastSeenPadShape = "";
+      return;
+    }
+    const shape = `${pad.id}|${pad.axes.length}|${pad.buttons.length}|${pad.mapping}|${pad.index}`;
+    const freshConnect = this.lastSeenPadShape === "" || this.lastSeenPadShape !== shape;
+    if (this.lastSeenPadId && this.lastSeenPadId !== pad.id) {
+      forgetFingerprintedProfile(this.lastSeenPadId);
+    }
+    if (freshConnect) beginFingerprintConnect(pad.id);
+    this.lastSeenPadId = pad.id;
+    this.lastSeenPadShape = shape;
+  }
+
+  private beginArmGate(): void {
+    this.armReleasedSinceGate.clear();
+    this.keyboardArmReleased = false;
+  }
+
+  private consumeArmEdge(pad: RawGamepadSnapshot, armButton: number, keyboardPressed: boolean): boolean {
+    let padEdge = false;
+    if (pad.connected) {
+      const key = `${pad.index}:${pad.id}`;
+      if (key !== this.lastArmPadKey) {
+        // A newly selected pad starts from a fresh observation, not the previous pad's buttons.
+        this.armPrevByPad.delete(key);
+        this.lastArmPadKey = key;
+      }
+      const down = pad.buttons[armButton] === true;
+      if (!down) this.armReleasedSinceGate.set(key, true);
+      if (!this.armPrevByPad.has(key)) {
+        // First sight of this pad: a button already held is not a fresh press.
+        this.armPrevByPad.set(key, down);
+      } else {
+        const was = this.armPrevByPad.get(key) === true;
+        padEdge = down && !was && this.armReleasedSinceGate.get(key) === true;
+        this.armPrevByPad.set(key, down);
+      }
+    } else {
+      this.lastArmPadKey = "";
+    }
+
+    // Keyboard arm is already a keydown edge. After a disarm or failsafe, ignore a press
+    // until a sample arrives with Space up, then require a new keydown.
+    if (!keyboardPressed) this.keyboardArmReleased = true;
+    const keyboardEdge = keyboardPressed && this.keyboardArmReleased;
+    if (keyboardEdge) this.keyboardArmReleased = false;
+    return padEdge || keyboardEdge;
   }
 
   private buttonEdge(pad: RawGamepadSnapshot, index: number): boolean {

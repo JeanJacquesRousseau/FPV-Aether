@@ -27,6 +27,7 @@ import {
   locationHints,
 } from "./environment/worldBridge";
 import { EnvironmentRenderer } from "./render/environment/environmentRenderer";
+import { beginFlight, shouldAdvanceFlight } from "./sim/flightGate";
 import { PHYSICS_DT, SimulationLoop } from "./sim/loop";
 import { requireElement } from "./ui/dom";
 import { DebugOverlay } from "./ui/debugOverlay";
@@ -34,7 +35,8 @@ import { Osd } from "./ui/osd";
 import { SettingsPanel } from "./ui/settingsPanel";
 import type { WeatherPanel } from "./ui/weatherPanel";
 import { GeodataWorld } from "./world/geodataWorld";
-import { GOOGLE_MESSAGES, googleSupported, type GoogleSessionGuard } from "./world/googleGuard";
+import { GOOGLE_MESSAGES, googleSupported } from "./world/googleMessages";
+import type { GoogleSessionGuard } from "./world/googleGuard";
 import type { GoogleVisualLayer } from "./world/googleVisualLayer";
 import { hasGoogleMapsKey, resolveMapKeys } from "./world/mapKeys";
 import type { Attribution, World } from "./world/types";
@@ -102,6 +104,8 @@ export async function startApp(): Promise<void> {
   let usedFallback = false;
   let geometryLocationId = location.id;
   let previewConfig: import("./environment/types").EnvironmentConfig | null = null;
+  let worldLoading = false;
+  let mapBannerText = "";
 
   fillSelectors(aircraftCatalog, locationsCatalog, settings, spawnId);
   showAircraftNote(aircraft);
@@ -225,25 +229,31 @@ export async function startApp(): Promise<void> {
     const size = resizeRenderer(renderer, canvas);
     rig.setAspect(size.aspect);
 
-    const menu = input.pollMenu(now);
-    if (menu.openWeather) {
+    const menuNav = input.pollMenu(now);
+    if (menuNav.openWeather) {
       if (weatherOpen()) closeWeather(false);
       else void openWeather();
     }
     if (weatherOpen() && weatherPanel) {
-      if (menu.disconnected) {
+      if (menuNav.disconnected) {
         cancelWeatherPreview();
       } else {
-        if (menu.moveX || menu.moveY) weatherPanel.move(menu.moveX, menu.moveY);
-        if (menu.select) weatherPanel.select();
-        if (menu.cancel) weatherPanel.cancel();
-        if (menu.reset) weatherPanel.resetDefaults();
-        if (menu.tabNext || menu.tabPrev) weatherPanel.cycleQuality();
+        if (menuNav.moveX || menuNav.moveY) weatherPanel.move(menuNav.moveX, menuNav.moveY);
+        if (menuNav.select) weatherPanel.select();
+        if (menuNav.cancel) weatherPanel.cancel();
+        if (menuNav.reset) weatherPanel.resetDefaults();
+        if (menuNav.tabNext || menuNav.tabPrev) weatherPanel.cycleQuality();
       }
     }
 
-    if (loop && world) {
-      if (!paused) {
+    if (worldLoading) {
+      requireElement("loading-map").classList.remove("hidden");
+    } else if (loop && world) {
+      const preview = loop.getInterpolatedState();
+      const worldReady =
+        world.isCollisionReady(preview.position) &&
+        world.getGroundDown(preview.position.x, preview.position.y) !== null;
+      if (!paused && shouldAdvanceFlight(flying, worldReady)) {
         loop.advance(frameDt, () => {
           const command = input.sample(PHYSICS_DT);
           return {
@@ -257,6 +267,7 @@ export async function startApp(): Promise<void> {
         });
       } else {
         input.sample(PHYSICS_DT);
+        if (flying && loop && !paused) beginFlight(loop);
       }
       const events = input.consumeLatchedEvents();
       if (events.reset) {
@@ -283,25 +294,32 @@ export async function startApp(): Promise<void> {
       if (flying) osd.update(state, ground, aircraft.cellCount, frameDt, input.getOsdHint());
       const settingsOpen = settingsPanel.isOpen();
       const weatherMenuOpen = weatherOpen();
+      const hideBanners = settingsOpen || !flying || weatherMenuOpen;
       const inputHint = requireElement("input-hint");
       const hint = input.getOsdHint();
       const reconnectPrompt = hint === "CONNECT CONTROLLER / PRESS ANY BUTTON";
-      if (hint && !settingsOpen && (!weatherMenuOpen || reconnectPrompt)) {
+      if (hint && (!hideBanners || (reconnectPrompt && flying && !settingsOpen))) {
         inputHint.textContent = hint;
         inputHint.classList.remove("hidden");
       } else {
         inputHint.classList.add("hidden");
       }
       const storageNotice = requireElement("storage-notice");
-      if (!storage.persistent && !settingsOpen && !weatherMenuOpen) {
+      if (!storage.persistent && !hideBanners) {
         storageNotice.textContent = "Settings won't be saved";
         storageNotice.classList.remove("hidden");
       } else {
         storageNotice.classList.add("hidden");
       }
+      const mapBanner = requireElement("map-banner");
+      if (mapBannerText && !hideBanners) {
+        mapBanner.textContent = mapBannerText;
+        mapBanner.classList.remove("hidden");
+      } else {
+        mapBanner.classList.add("hidden");
+      }
       debug.update(input.getLastProcessed(), loop.getStats());
-      const hold = world.getStreamingHold();
-      requireElement("loading-map").classList.toggle("hidden", !hold.held);
+      requireElement("loading-map").classList.toggle("hidden", worldReady);
       const status = requireElement("status-line");
       status.textContent = flying
         ? `${aircraft.name} · ${location.name} · ${rig.mode === "fpv" ? "FPV" : "Chase"}`
@@ -347,30 +365,31 @@ export async function startApp(): Promise<void> {
   }
 
   async function reloadWorld(): Promise<void> {
+    worldLoading = true;
     googleLayer?.hide();
     if (world instanceof GeodataWorld) world.setOpenDataVisible(true);
     const keys = resolveMapKeys({
       googleMapsApiKey: settings.googleMapsApiKey,
       cesiumIonToken: settings.cesiumIonToken,
     });
-    const loaded = await loadLocationWorld(location, keys, { scene, camera: rig.active(), renderer }, world, spawnId);
-    world = loaded.world;
-    usedFallback = loaded.usedFallback;
-    geometryLocationId = usedFallback ? "test-field" : location.id;
-    attributionItems = loaded.attributionItems;
-    attachEnvironment();
-    const banner = requireElement("map-banner");
-    if (loaded.banner) {
-      banner.textContent = loaded.banner;
-      banner.classList.remove("hidden");
-    } else {
+    try {
+      const loaded = await loadLocationWorld(location, keys, { scene, camera: rig.active(), renderer }, world, spawnId);
+      world = loaded.world;
+      usedFallback = loaded.usedFallback;
+      geometryLocationId = usedFallback ? "test-field" : location.id;
+      attributionItems = loaded.attributionItems;
+      attachEnvironment();
+      mapBannerText = loaded.banner ?? "";
+      const banner = requireElement("map-banner");
       banner.classList.add("hidden");
+      renderAttributions(attributionItems, []);
+      rig.setFar(world.kind === "geodata" ? 50000 : 2000);
+      syncGoogleToggle();
+      respawn();
+      if (googleEnabled) await toggleGoogle(true);
+    } finally {
+      worldLoading = false;
     }
-    renderAttributions(attributionItems, []);
-    rig.setFar(world.kind === "geodata" ? 50000 : 2000);
-    syncGoogleToggle();
-    respawn();
-    if (googleEnabled) await toggleGoogle(true);
   }
 
   function respawn(): void {
@@ -471,6 +490,10 @@ export async function startApp(): Promise<void> {
     syncCameraButton();
     if (!flying) settingsPanel.hide();
     if (!flying && weatherOpen()) closeWeather(false);
+    if (flying && loop) {
+      beginFlight(loop);
+      last = performance.now();
+    }
   }
 
   function currentLocationWeather() {

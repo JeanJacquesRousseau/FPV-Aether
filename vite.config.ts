@@ -1,4 +1,5 @@
 import { defineConfig, type Plugin } from "vite";
+import { chunkBudgetKb, chunkSizeKb } from "./scripts/chunkBudgets";
 
 function emitDecodersOnce(): Plugin {
   return {
@@ -13,9 +14,29 @@ function emitDecodersOnce(): Plugin {
   };
 }
 
+function enforceChunkBudgets(): Plugin {
+  return {
+    name: "enforce-chunk-budgets",
+    generateBundle(_options, bundle) {
+      const failures: string[] = [];
+      for (const [fileName, item] of Object.entries(bundle)) {
+        if (item.type !== "chunk") continue;
+        const sizeKb = chunkSizeKb(item.code);
+        const budgetKb = chunkBudgetKb(fileName);
+        if (sizeKb > budgetKb) {
+          failures.push(`${fileName} is ${sizeKb.toFixed(2)} kB, over the ${budgetKb} kB budget`);
+        }
+      }
+      if (failures.length > 0) {
+        this.error(`Chunk budget exceeded:\n${failures.join("\n")}`);
+      }
+    },
+  };
+}
+
 export default defineConfig({
   base: "/",
-  plugins: [emitDecodersOnce()],
+  plugins: [emitDecodersOnce(), enforceChunkBudgets()],
   server: {
     host: "127.0.0.1",
     port: 5173,
@@ -29,6 +50,9 @@ export default defineConfig({
   build: {
     target: "es2022",
     sourcemap: false,
+    // The three vendor chunk is accepted up to 800 kB. Other chunks still fail
+    // the build above their own budgets in enforceChunkBudgets.
+    chunkSizeWarningLimit: 800,
     rollupOptions: {
       output: {
         manualChunks(id) {
