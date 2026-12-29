@@ -1,7 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { defaultSettings } from "../../src/input/settings";
 import { InputManager } from "../../src/input/inputManager";
 import type { RawGamepadSnapshot } from "../../src/input/types";
+import { resetInputState } from "../../src/input/bindings";
 
 function pad(partial: Partial<RawGamepadSnapshot> = {}): RawGamepadSnapshot {
   return {
@@ -27,6 +28,8 @@ function disconnected(): RawGamepadSnapshot {
     index: -1,
   };
 }
+
+beforeEach(() => resetInputState());
 
 describe("F23 failsafe grace recovery", () => {
   it("stays armed when the same latched pad returns within the grace window", () => {

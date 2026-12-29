@@ -1,7 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { defaultSettings } from "../../src/input/settings";
 import { InputManager } from "../../src/input/inputManager";
 import type { RawGamepadSnapshot } from "../../src/input/types";
+import { resetInputState } from "../../src/input/bindings";
 
 const ID = "Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 09cc)";
 
@@ -16,6 +17,8 @@ function pad(axes: number[], buttons: boolean[] = [false, false, false, false]):
     index: 0,
   };
 }
+
+beforeEach(() => resetInputState());
 
 describe("F3-12 DS4 layout lock", () => {
   it("keeps RX-then-L2 through the QA stick and trigger sequence while armed", () => {

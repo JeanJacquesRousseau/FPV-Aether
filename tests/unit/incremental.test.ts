@@ -1,7 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { defaultSettings } from "../../src/input/settings";
 import { InputManager } from "../../src/input/inputManager";
 import { stepIncrementalThrottle } from "../../src/input/mapping";
+import { resetInputState } from "../../src/input/bindings";
 
 const fakeWindow = {
   addEventListener(type: string, listener: (event: KeyboardEvent) => void) {
@@ -13,6 +14,8 @@ const fakeWindow = {
   down?: (event: KeyboardEvent) => void;
   up?: (event: KeyboardEvent) => void;
 };
+
+beforeEach(() => resetInputState());
 
 describe("incremental throttle", () => {
   it("F11: default incremental rate is 0.8/s", () => {
