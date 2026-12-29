@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { localTimeToUtc } from "../../environment/solar";
+import { lightingFactors, type LightingFactors } from "../../environment/lighting";
 import { QUALITY_BUDGETS, particleCount } from "../../environment/quality";
 import type { EnvironmentModel } from "../../environment/environment";
 import type { EnvironmentConfig, EnvironmentLocation, QualityTier } from "../../environment/types";
@@ -53,6 +54,8 @@ export class EnvironmentRenderer {
   private localHour = 12;
   private lastSunUpdate = -1;
   private dayFactor = 1;
+  private sunElevationDeg = 90;
+  private readonly lighting: LightingFactors = { opticalDepth: 0, cloud: 1, horizon: 1, direct: 1 };
   private precipOffset = new THREE.Vector3();
   private lastSimTime = 0;
   private frameMs = 0;
@@ -147,8 +150,15 @@ export class EnvironmentRenderer {
     this.wetUniform.value = wetness;
     this.snowUniform.value = snowDepthM;
     const overcast = THREE.MathUtils.smoothstep(config.visual.cloudCover, 0.25, 1);
-    this.hemi.intensity = 1.05 + 0.2 * overcast + (snowDepthM > 0.05 ? 0.15 : 0);
-    this.sun.intensity = 1.45 * (1 - 0.55 * overcast) * Math.max(0.18, this.dayFactor);
+    const light = lightingFactors(config, this.sunElevationDeg, this.lighting);
+    // Convert part of the sunlight intercepted by clouds into diffuse skylight;
+    // the remainder is reflected upward by the cloud layer.
+    const horizontal = Math.max(0, Math.sin(this.sunElevationDeg * Math.PI / 180));
+    const diffused = 1.45 * (1 - light.cloud) *
+      Math.min(0.35 * horizontal + 0.15 * this.dayFactor, 0.5 * light.horizon * horizontal);
+    this.hemi.intensity = 1.05 + diffused + (snowDepthM > 0.05 ? 0.15 : 0);
+    this.sun.intensity = 1.45 * light.direct;
+    this.sun.visible = this.sun.intensity > 0;
     const horizon = new THREE.Color().setHSL(0.58, 0.35 * (1 - overcast), 0.62 - 0.12 * overcast);
     if (this.scene.fog instanceof THREE.FogExp2) this.scene.fog.color.copy(horizon);
     if (this.scene.background instanceof THREE.Color) this.scene.background.copy(horizon);
@@ -292,6 +302,7 @@ export class EnvironmentRenderer {
     this.sun.position.set(direction.x * dist, direction.y * dist, direction.z * dist);
     this.sun.target.position.set(0, 0, 0);
     const elev = solar.elevationDeg;
+    this.sunElevationDeg = elev;
     const day = THREE.MathUtils.smoothstep(elev, -4, 3);
     this.dayFactor = day;
     const warm = THREE.MathUtils.clamp(1 - elev / 40, 0, 1);

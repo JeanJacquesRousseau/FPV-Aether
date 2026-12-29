@@ -100,6 +100,8 @@ export interface BuildingProxy {
   readonly halfWidthM: number;
   /** Bearing of the length axis, degrees true, clockwise from north. */
   readonly headingDeg: number;
+  /** Optional precomputed [cos(headingDeg), sin(headingDeg), headingDeg], filled when map chunks are loaded. */
+  readonly axis?: readonly [number, number, number];
   readonly roofType?: string;
   readonly sourceId?: string;
   readonly source?: "building" | "landmark";
@@ -118,6 +120,10 @@ export interface EnvironmentWorld {
   getWaterSurfaceElevationM?(north: number, east: number): number | null;
   /** Calls visitor for buildings whose influence may reach this point. Use a spatial index. */
   forEachNearbyBuilding?(north: number, east: number, visitor: (building: BuildingProxy) => void): void;
+  /** Optional direct access to the same ordered candidate list, without a callback per building. */
+  getNearbyBuildings?(north: number, east: number): readonly BuildingProxy[];
+  /** Increment whenever map data changes. Providers exposing this permit caching across samples. */
+  readonly revision?: number;
   getDataQuality?(north: number, east: number): EnvironmentDataQuality | null;
 }
 

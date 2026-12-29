@@ -234,7 +234,8 @@ export class EnvironmentModel implements EnvironmentProvider {
     const speed = this.heightSpeed;
     this.heightSpeed = speed;
     this.heightSpeedH = h;
-    const sh = this.shelter.sample(p.x, p.y, alt, this.dir.north, this.dir.east, speed, w.shelteringEnabled);
+    const sh = this.shelter.sample(p.x, p.y, alt, this.dir.north, this.dir.east, speed, w.shelteringEnabled,
+      w.profile === "uniform" || w.veeringDegAt300m === 0);
     const hs = speed * sh.horizontalFactor;
     out.x = this.dir.north * hs + 0;
     out.y = this.dir.east * hs + 0;

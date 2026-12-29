@@ -1,6 +1,9 @@
 import { clamp, type BuildingProxy, type EnvironmentWorld, type ShelterSample } from "./types";
 
 const DEG = Math.PI / 180;
+const GRID_H = 2;
+const GRID_V = 2;
+const GRID_MASK = 511;
 
 function smooth(lo: number, hi: number, x: number): number {
   const t = clamp((x - lo) / (hi - lo), 0, 1);
@@ -29,6 +32,7 @@ export class ShelterModel {
   private cacheEnabled = false;
   private count = 0;
   private readonly index = new Map<string, number>();
+  private identity = new WeakMap<BuildingProxy, number>();
   private norths = new Float64Array(32);
   private easts = new Float64Array(32);
   private bases = new Float64Array(32);
@@ -45,6 +49,8 @@ export class ShelterModel {
   private wakeCross = new Float64Array(32);
   private sideCross = new Float64Array(32);
   private roofCross = new Float64Array(32);
+  private shapeSeen = new Int32Array(32);
+  private shapeGeneration = 1;
   private shapeDn = Number.NaN;
   private shapeDe = Number.NaN;
   private seen = new Int32Array(32);
@@ -54,13 +60,30 @@ export class ShelterModel {
     if (this.seenCount === this.seen.length) this.growSeen();
   };
 
+
+  // Bounded, reusable grid of shelter coefficients for chunked worlds (2 m in N, E and altitude).
+  private readonly vertexCoords = new Float64Array(512 * 3);
+  private readonly vertexValues = new Float64Array(512 * 3);
+  private readonly vertexValid = new Uint8Array(512);
+  private readonly cellValues = new Float64Array(24);
+  private gridWorld: EnvironmentWorld | null = null;
+  private gridRevision = -1;
+  private gridDn = NaN;
+  private gridDe = NaN;
+  private gridValid = false;
+  private gi = 0; private gj = 0; private gk = 0;
+
   constructor(public world: EnvironmentWorld) {}
 
   setWorld(world: EnvironmentWorld): void {
     this.world = world;
     this.index.clear();
     this.count = 0;
+    this.identity = new WeakMap();
     this.cacheNorth = Number.NaN;
+    this.gridValid = false;
+    this.gridWorld = null;
+    this.vertexValid.fill(0);
   }
 
   private grow(): void {
@@ -86,6 +109,9 @@ export class ShelterModel {
     this.wakeCross = copy(this.wakeCross);
     this.sideCross = copy(this.sideCross);
     this.roofCross = copy(this.roofCross);
+    const nextShapes = new Int32Array(n);
+    nextShapes.set(this.shapeSeen);
+    this.shapeSeen = nextShapes;
   }
 
   private growSeen(): void {
@@ -97,7 +123,10 @@ export class ShelterModel {
   private slot(b: BuildingProxy): number {
     const existing = this.index.get(b.id);
     const heightM = b.topElevationM - b.baseElevationM;
-    if (existing !== undefined && this.heights[existing] === heightM && this.norths[existing] === b.centerNorth) return existing;
+    if (existing !== undefined && this.heights[existing] === heightM && this.norths[existing] === b.centerNorth) {
+      if (this.world.revision !== undefined) this.identity.set(b, existing);
+      return existing;
+    }
     const i = existing ?? this.count++;
     if (i >= this.norths.length) this.grow();
     const wakeLength = Math.min(6 * heightM, 300);
@@ -115,27 +144,31 @@ export class ShelterModel {
     this.wakes[i] = wakeLength;
     this.reach2[i] = reach * reach;
     this.expScale[i] = Math.min(2.5 * heightM, 125);
-    this.shapeDn = Number.NaN;
+    this.shapeSeen[i] = 0;
+    if (this.world.revision !== undefined) this.identity.set(b, i);
     return i;
   }
 
   private refreshShapes(): void {
     if (this.shapeDn === this.dn && this.shapeDe === this.de) return;
+    this.shapeGeneration++;
+    this.shapeDn = this.dn; this.shapeDe = this.de;
+  }
+
+  private refreshShape(i: number): void {
+    if (this.shapeSeen[i] === this.shapeGeneration) return;
+    this.shapeSeen[i] = this.shapeGeneration;
     const dn = this.dn, de = this.de;
     const rn = -de, re = dn;
-    for (let i = 0; i < this.count; i++) {
-      const cb = this.cbs[i]!, sb = this.sbs[i]!;
-      const halfL = this.halfL[i]!, halfW = this.halfW[i]!;
-      this.depths[i] = Math.abs(cb * dn + sb * de) * halfL + Math.abs(-sb * dn + cb * de) * halfW;
-      const width = Math.abs(cb * rn + sb * re) * halfL + Math.abs(-sb * rn + cb * re) * halfW;
-      const height = this.heights[i]!;
-      this.widths[i] = width;
-      this.wakeCross[i] = 1.15 * (width + 0.15 * this.wakes[i]!) + 0.5;
-      this.sideCross[i] = width + 0.6 * height + 0.5;
-      this.roofCross[i] = 1.2 * width + 0.5;
-    }
-    this.shapeDn = dn;
-    this.shapeDe = de;
+    const cb = this.cbs[i]!, sb = this.sbs[i]!;
+    const halfL = this.halfL[i]!, halfW = this.halfW[i]!;
+    this.depths[i] = Math.abs(cb * dn + sb * de) * halfL + Math.abs(-sb * dn + cb * de) * halfW;
+    const width = Math.abs(cb * rn + sb * re) * halfL + Math.abs(-sb * rn + cb * re) * halfW;
+    const height = this.heights[i]!;
+    this.widths[i] = width;
+    this.wakeCross[i] = 1.15 * (width + 0.15 * this.wakes[i]!) + 0.5;
+    this.sideCross[i] = width + 0.6 * height + 0.5;
+    this.roofCross[i] = 1.2 * width + 0.5;
   }
 
   private apply(i: number): void {
@@ -194,7 +227,55 @@ export class ShelterModel {
     this.wake = Math.max(this.wake, 0.5 * axial * Math.max(side * verticalMask, roof));
   }
 
-  sample(north: number, east: number, altitudeMsl: number, dirNorth: number, dirEast: number, speedMps: number, enabled = true): ShelterSample {
+  /** Chunked worlds use trilinear interpolation of lazily computed, deterministic shelter coefficients. */
+  sample(north: number, east: number, altitudeMsl: number, dirNorth: number, dirEast: number, speedMps: number, enabled = true, interpolateGrid = true): ShelterSample {
+    const w = this.world;
+    if (!interpolateGrid || !enabled || speedMps <= 0 || w.revision === undefined || w.getNearbyBuildings === undefined ||
+        !Number.isFinite(north) || !Number.isFinite(east) || !Number.isFinite(altitudeMsl))
+      return this.analyticSample(north, east, altitudeMsl, dirNorth, dirEast, speedMps, enabled);
+
+    if (this.gridWorld !== w || this.gridRevision !== w.revision ||
+        this.gridDn !== dirNorth || this.gridDe !== dirEast) {
+      this.vertexValid.fill(0);
+      this.gridValid = false;
+      this.gridWorld = w; this.gridRevision = w.revision;
+      this.gridDn = dirNorth; this.gridDe = dirEast;
+    }
+    const fn = north / GRID_H, fe = east / GRID_H, fv = altitudeMsl / GRID_V;
+    const i = Math.floor(fn), j = Math.floor(fe), k = Math.floor(fv);
+    const g = this.cellValues;
+    if (!this.gridValid || i !== this.gi || j !== this.gj || k !== this.gk) {
+      for (let c = 0; c < 8; c++) {
+        const a = i + (c & 1), b = j + ((c >> 1) & 1), d = k + ((c >> 2) & 1);
+        const slot = (Math.imul(a, 73856093) ^ Math.imul(b, 19349663) ^ Math.imul(d, 83492791)) & GRID_MASK;
+        const q = slot * 3;
+        if (this.vertexValid[slot] !== 1 || this.vertexCoords[q] !== a ||
+            this.vertexCoords[q + 1] !== b || this.vertexCoords[q + 2] !== d) {
+          const v = this.analyticSample(a * GRID_H, b * GRID_H, d * GRID_V, dirNorth, dirEast, 1, true);
+          this.vertexCoords[q] = a; this.vertexCoords[q + 1] = b; this.vertexCoords[q + 2] = d;
+          this.vertexValues[q] = v.horizontalFactor;
+          this.vertexValues[q + 1] = v.upwardMps;
+          this.vertexValues[q + 2] = v.turbulenceMultiplier;
+          this.vertexValid[slot] = 1;
+        }
+        g[c * 3] = this.vertexValues[q]!;
+        g[c * 3 + 1] = this.vertexValues[q + 1]!;
+        g[c * 3 + 2] = this.vertexValues[q + 2]!;
+      }
+      this.gridValid = true;
+      this.gi = i; this.gj = j; this.gk = k;
+    }
+    const x = fn - i, y = fe - j, z = fv - k;
+    const r = this.result;
+    r.horizontalFactor = interpolate(g, 0, x, y, z);
+    r.upwardMps = speedMps * interpolate(g, 1, x, y, z);
+    r.turbulenceMultiplier = interpolate(g, 2, x, y, z);
+    // The shared result no longer holds the last analytic value.
+    this.cacheNorth = Number.NaN;
+    return r;
+  }
+
+  private analyticSample(north: number, east: number, altitudeMsl: number, dirNorth: number, dirEast: number, speedMps: number, enabled = true): ShelterSample {
     const r = this.result;
     if (
       enabled && speedMps > 0 &&
@@ -204,16 +285,39 @@ export class ShelterModel {
     r.horizontalFactor = 1;
     r.upwardMps = 0;
     r.turbulenceMultiplier = 1;
-    if (!enabled || speedMps <= 0) return r;
+    if (!enabled || speedMps <= 0) {
+      this.cacheNorth = Number.NaN;
+      return r;
+    }
 
     const w = this.world;
     this.north = north; this.east = east; this.alt = altitudeMsl;
     this.dn = dirNorth; this.de = dirEast; this.speed = speedMps;
     this.deficit = 0; this.speedup = 0; this.wake = 0; this.vertical = 0;
     this.seenCount = 0;
-    w.forEachNearbyBuilding?.(north, east, this.collect);
+    if (w.getNearbyBuildings !== undefined) {
+      const list = w.getNearbyBuildings(north, east);
+      for (let i = 0; i < list.length; i++) {
+        const building = list[i]!;
+        let index = this.identity.get(building);
+        if (index === undefined) {
+          index = this.slot(building);
+          this.identity.set(building, index);
+        }
+        this.seen[this.seenCount++] = index;
+        if (this.seenCount === this.seen.length) this.growSeen();
+      }
+    } else {
+      w.forEachNearbyBuilding?.(north, east, this.collect);
+    }
     this.refreshShapes();
-    for (let k = 0; k < this.seenCount; k++) this.apply(this.seen[k]!);
+    const shapeSeen = this.shapeSeen;
+    const generation = this.shapeGeneration;
+    for (let k = 0; k < this.seenCount; k++) {
+      const i = this.seen[k]!;
+      if (shapeSeen[i] !== generation) this.refreshShape(i);
+      this.apply(i);
+    }
 
     let slope = 0;
     let lee = 0;
@@ -248,4 +352,14 @@ export class ShelterModel {
     this.cacheEnabled = enabled;
     return r;
   }
+}
+
+function interpolate(g: Float64Array, o: number, x: number, y: number, z: number): number {
+  const a = g[o]! + (g[o + 3]! - g[o]!) * x;
+  const b = g[o + 6]! + (g[o + 9]! - g[o + 6]!) * x;
+  const c = g[o + 12]! + (g[o + 15]! - g[o + 12]!) * x;
+  const d = g[o + 18]! + (g[o + 21]! - g[o + 18]!) * x;
+  const lo = a + (b - a) * y;
+  const hi = c + (d - c) * y;
+  return lo + (hi - lo) * z;
 }
