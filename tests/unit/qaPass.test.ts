@@ -157,6 +157,78 @@ describe("F41 coherent layout detector", () => {
   }
 });
 
+describe("F3-28 replaced pad resets detection", () => {
+  it("confirms a layout A pad that replaces an all-zero 8-axis pad with the same id", () => {
+    const h = harness();
+    const blank = snap({
+      mapping: "",
+      axes: [0, 0, 0, 0, 0, 0, 0, 0],
+      buttons: Array(18).fill(false),
+    });
+    h.setPads([blank]);
+    h.sample();
+    h.advance(700);
+    blank.buttons[0] = true;
+    h.sample();
+    blank.buttons[0] = false;
+    h.sample();
+    expect(h.input.isArmed()).toBe(false);
+    expect(h.input.getArmBlockReason()).toBe("BIND AXES");
+
+    const layoutA = snap({
+      mapping: "",
+      axes: [0, 0, 0, -1, 0, -1, 0, 0],
+      buttons: Array(18).fill(false),
+      timestamp: 2,
+    });
+    h.setPads([layoutA]);
+    h.sample();
+    h.advance(900);
+    h.sample();
+    expect(h.input.needsBind()).toBe(true);
+
+    layoutA.axes = [0, 0, 0, 0.5, 0, -1, 0, 0];
+    h.sample();
+    layoutA.axes = [0, 0, 0, -1, 0, -1, 0, 0];
+    h.sample();
+    expect(h.input.needsBind()).toBe(false);
+    expect(h.input.getBindings().axes.roll).toBe(2);
+    layoutA.buttons[0] = true;
+    h.sample();
+    expect(h.input.isArmed()).toBe(true);
+  });
+
+  it("resets detection when the replacement pad reports a new axis count", () => {
+    const h = harness();
+    const blank = snap({
+      mapping: "",
+      axes: [0, 0, 0, 0, 0, 0, 0, 0],
+      buttons: Array(18).fill(false),
+    });
+    h.setPads([blank]);
+    h.sample();
+    h.advance(700);
+    blank.buttons[0] = true;
+    h.sample();
+    expect(h.input.isArmed()).toBe(false);
+
+    const layoutA = snap({
+      mapping: "",
+      axes: [0, 0, 0, -1, 0, -1],
+      buttons: Array(18).fill(false),
+      timestamp: 2,
+    });
+    h.setPads([layoutA]);
+    h.sample();
+    h.advance(900);
+    h.sample();
+    layoutA.axes = [0, 0, 0, 0.5, 0, -1];
+    h.sample();
+    expect(h.input.needsBind()).toBe(false);
+    expect(h.input.getBindings().axes.roll).toBe(2);
+  });
+});
+
 describe("N20 slow trigger travel", () => {
   it("confirms layout A after a slow L2 press from rest", () => {
     let current = snap({ mapping: "", axes: [...A], buttons: [false, false, false, false] });
