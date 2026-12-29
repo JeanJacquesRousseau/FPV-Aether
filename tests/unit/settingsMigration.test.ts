@@ -1,5 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
+import { resetInputState } from "../../src/input/bindings";
 import { loadSettings, SETTINGS_KEY, SETTINGS_KEY_V1 } from "../../src/input/settings";
+
+beforeEach(() => resetInputState());
 
 function memoryStore(initial: Record<string, string> = {}) {
   const data = { ...initial };
