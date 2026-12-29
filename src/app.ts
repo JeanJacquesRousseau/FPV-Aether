@@ -148,6 +148,7 @@ export async function startApp(): Promise<void> {
     last = now;
     const size = resizeRenderer(renderer, canvas);
     rig.setAspect(size.aspect);
+    syncOsdSafeTop(flying);
 
     if (loop && world) {
       if (shouldAdvanceFlight(flying)) {
@@ -205,7 +206,7 @@ export async function startApp(): Promise<void> {
           -groundUp,
           aircraft.cellCount,
           frameDt,
-          model.getCrashHint?.() ?? input.getOsdHint(),
+          osdHint(model.getCrashHint?.() ?? input.getOsdHint()),
           telemetry,
           flightModeLabel(telemetry?.mode ?? model.getFlightMode?.() ?? "acro", aircraft.physics.control.firmware),
         );
@@ -323,7 +324,22 @@ export async function startApp(): Promise<void> {
     }
   }
 
-  function syncCameraButton(): void {
+  function osdHint(hint: string | null): string | null {
+  if (hint === "CONNECT CONTROLLER / PRESS ANY BUTTON" || hint === "GAMEPAD API UNAVAILABLE") return null;
+  return hint;
+}
+
+function syncOsdSafeTop(flying: boolean): void {
+  if (!flying) {
+    document.documentElement.style.setProperty("--osd-safe-top", "96px");
+    return;
+  }
+  const bar = requireElement("flight-bar");
+  const bottom = bar.getBoundingClientRect().bottom;
+  document.documentElement.style.setProperty("--osd-safe-top", `${Math.ceil(bottom + 10)}px`);
+}
+
+function syncCameraButton(): void {
     requireElement("camera-toggle").textContent = rig.mode === "fpv" ? "Chase cam" : "FPV cam";
   }
 }
