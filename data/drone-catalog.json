@@ -21,7 +21,7 @@
     "genericInertia": "Generic classes: 30% of mass at four motor positions; remaining 70% in a central box. See each field provenance.",
     "fullThrottleDrag": "Applies to freestyle5 and race5: iflight-nazgul-evoque-f5-v3, geprc-mark5, emax-hawk-apex, generic-5-freestyle and generic-5-race. Keep each reference speed v. Use full-throttle thrust at full charge, including battery sag. With omega=maxOmegaRadS*V/referenceVoltageV, P_e=4*kQ*omega^3/electricalEfficiency+auxiliaryPowerW. Solve V=OCV_full-internalResistanceOhm*P_e/V for the high-voltage solution. Then T=4*kT*omega^2, and the derived reference tilt is theta=acos(m*g/T). Apply correctedDrag with this theta; the resulting required thrust equals T. This places steady full-throttle level flight at the catalog reference speed.",
     "hoverCalibration": "Derived endurance calibration. Hover electrical power=sum(kQ*omega^3)/electricalEfficiency+auxiliaryPowerW, with omega=sqrt(m*g/4/kT) for maintained hover. Battery current follows I from P=V*I and V=OCV(SoC)-I*R; integrate until usableFraction of capacity is consumed. Prefer published hover time, otherwise published flight time as a proxy, otherwise a labeled class-typical estimate. Ranges use midpoints except where noted per aircraft. Electrical efficiency remains 0.8 because no independent efficiency data justify changing it. All aircraft are calibrated to altitude-maintaining hover, from full charge until usable capacity is consumed, with no wind at ISA. Recorded endurance uses the full simulator, including its default battery cooling from 20 °C toward the 15 °C ISA ambient temperature and the resulting capacity and resistance changes. This is the canonical definition corresponding to the planned physics v1.3 P-BAT-03 altitude-hold test. Historical fixed-throttle results, where retained, describe the superseded test in which the aircraft descends as voltage drops.",
-    "djiFpvDrag": "QA F4-16: DJI FPV (dji-fpv) is an exception to the shared drag recipe. Derived nonnegative linear and quadratic drag. Body-x drag lx*vx + kx*vx^2 equals m*g*sin(theta) at 15 m/s, 25 deg (Normal) and 27 m/s, 45 deg (Sport). ky=1.15*kx and ly=lx. Manual mode uses full-throttle thrust at full charge including battery sag, calculated as in fullThrottleDrag. Full-throttle voltage is 22.1812 V and thrust is 42.8200 N. With these body-x coefficients, Manual level flight at 39 m/s occurs at 56.9432 deg; body-z quadratic drag is kz=(T-m*g*cos(theta))/(v*sin(theta))^2, with lz=0. This Manual angle differs from acos(m*g/T), because the resulting total aerodynamic drag is not purely horizontal. Assuming purely horizontal drag at all three points, with Manual fixed at acos(m*g/T), does not give a nonnegative exact fit. Effective CdA is the horizontal drag component at the Manual reference point divided by 0.5*rho*v^2.",
+    "djiFpvDrag": "QA F4-16: DJI FPV (dji-fpv) is an exception to the shared drag recipe. Derived nonnegative linear and quadratic drag. Body-x drag lx*vx + kx*vx^2 equals m*g*sin(theta) at 15 m/s, 25 deg (Normal) and 27 m/s, 45 deg (Sport). ky=1.15*kx and ly=lx. Manual mode uses full-throttle thrust at full charge including battery sag, calculated as in fullThrottleDrag. Full-throttle voltage is 22.1812 V and thrust is 42.8200 N. With these body-x coefficients, Manual level flight at 39 m/s occurs at 56.9432 deg; body-z quadratic drag is kz=(T-m*g*cos(theta))/(v*sin(theta))^2, with lz=0. This Manual angle differs from acos(m*g/T), because the resulting total aerodynamic drag is not purely horizontal. Assuming purely horizontal drag at all three points, with Manual fixed at acos(m*g/T), does not give a nonnegative exact fit. Effective CdA is the horizontal drag component at the Manual reference point divided by 0.5*rho*v^2. With physics v1.3.1, only body-y quadratic drag was revised: ky=kx × (178 × 127)/(232 × 127), using DJI dimensions without propellers and assuming the same effective drag coefficient for front and side. Linear rotor drag remains equal on x and y. Body x and z are retained because full-throttle Manual level flight at 39 m/s requires body-z drag T − m*g*cos(theta), about 35–42 N.",
     "contact": "Optional geometry.contact uses body FRD metres from the CG, with z positive down. Motor bell radii are half of published outer motor diameters where found; otherwise, for a named stator size, estimate outer diameter as 1.25 × stator diameter. Vertical positions and landing-gear placement are estimates. Fields without supporting dimensions or motor data are omitted and use physics defaults."
   },
   "aircraft": [
@@ -1030,7 +1030,7 @@
         "rotorDragScalesWithRpm": false,
         "quadDrag": {
           "x": 0.008441,
-          "y": 0.0097072,
+          "y": 0.0064763,
           "z": 0.036095
         },
         "linRotorDrag": {
@@ -1253,7 +1253,7 @@
         "aero": {
           "provenance": "derived",
           "source": "Derived multi-mode fit to published DJI FPV speeds: https://www.dji.com/support/product/dji-fpv. See assumptions.djiFpvDrag.",
-          "note": "Derived simulation estimate; DJI does not publish drag coefficients."
+          "note": "Derived simulation estimate; DJI does not publish drag coefficients. Body-y quadratic drag uses the ratio of side to frontal bounding areas without propellers."
         },
         "propulsion.electricalEfficiency": {
           "provenance": "estimate",
@@ -1367,7 +1367,7 @@
             "dimensionlessCd": 1.83366,
             "quadDrag": {
               "x": 0.008441,
-              "y": 0.0097072,
+              "y": 0.0064763,
               "z": 0.036095
             },
             "linRotorDrag": {
@@ -1409,7 +1409,33 @@
                 "bodyXTargetN": 6.53653,
                 "bodyZDragN": 38.5655
               }
-            ]
+            ],
+            "axisAreaEstimate": {
+              "provenance": "estimate",
+              "source": "https://www.dji.com/support/product/dji-fpv",
+              "basis": "Bounding rectangles from DJI dimensions without propellers, 178 × 232 × 127 mm. These overestimate the solid projected areas; DJI does not publish projected areas or drag coefficients.",
+              "boundingAreaM2": {
+                "x": 0.029464,
+                "y": 0.022606,
+                "z": 0.041296
+              },
+              "boundingAreaWithPropellersM2": {
+                "x": 0.039624,
+                "y": 0.032385,
+                "z": 0.07956
+              },
+              "quadraticCdA_m2": {
+                "x": 0.013781,
+                "y": 0.010574,
+                "z": 0.058931
+              },
+              "effectiveCdOnBoundingArea": {
+                "x": 0.4677,
+                "y": 0.4677,
+                "z": 1.427
+              },
+              "previousQuadDragY": 0.0097072
+            }
           },
           "motorTimeConstantUpS": 0.03,
           "motorTimeConstantDownS": 0.0375,
@@ -1731,7 +1757,7 @@
             "effectiveCdA_m2": 0.0385229,
             "quadratic": {
               "x": 0.008441,
-              "y": 0.0097072,
+              "y": 0.0064763,
               "z": 0.036095
             },
             "linear": {
@@ -20831,6 +20857,10 @@
     {
       "scope": "ducted aircraft and contact geometry",
       "change": "QA N15/N16: corrected estimated Avata 2 and DJI Neo wheelbases to fit published envelopes, recomputed inertia and drag reference area, added ductGeometry for eight ducted aircraft, and added optional geometry.contact where supported."
+    },
+    {
+      "scope": "dji-fpv",
+      "change": "Physics v1.3.1: changed body-y quadratic drag from 0.0097072 to 0.0064763 using the ratio of DJI side and frontal bounding dimensions; retained body x and z."
     }
   ],
   "djiEquivalent": {

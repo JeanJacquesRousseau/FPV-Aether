@@ -86,6 +86,19 @@ const visualSchema = z.looseObject({
   proceduralShape: z.string().min(1),
   primaryColor: z.string().min(1),
   ducts: z.boolean(),
+  ductGeometry: z
+    .looseObject({
+      segmentsByLod: z.tuple([z.number().int().min(3), z.number().int().min(3), z.number().int().min(3)]),
+      tipClearanceM: z.number().positive(),
+      innerRadiusM: z.number().positive(),
+      wallThicknessM: z.number().positive(),
+      outerRadiusM: z.number().positive(),
+      outerSupportLengthM: z.number().positive(),
+      outerSupportWidthM: z.number().positive(),
+      adjacentGapM: z.number(),
+      mergedShroud: z.boolean(),
+    })
+    .optional(),
   transform: z.looseObject({
     units: z.literal("m"),
     upAxis: z.literal("+Y"),

@@ -54,6 +54,24 @@ export const aircraftParamsSchema = z.looseObject({
     propDiameterM: z.number().positive(),
     layout: z.literal("quadX"),
     propsIn: z.boolean(),
+    contact: z
+      .looseObject({
+        frameBottomZM: z.number().optional(),
+        frameRadiusM: z.number().positive().optional(),
+        motorBellRadiusM: z.number().positive().optional(),
+        motorZM: z.number().optional(),
+        landingGear: z
+          .array(
+            z.looseObject({
+              x: z.number(),
+              y: z.number(),
+              z: z.number(),
+              radiusM: z.number().positive(),
+            }),
+          )
+          .optional(),
+      })
+      .optional(),
   }),
   inertia: z.looseObject({
     ixx: z.number().positive(),

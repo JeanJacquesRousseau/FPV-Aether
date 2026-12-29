@@ -82,6 +82,17 @@ interface AircraftDefinition {
     proceduralShape: string;
     primaryColor: string;
     ducts: boolean;
+    ductGeometry?: {
+      segmentsByLod: [number, number, number];
+      tipClearanceM: number;
+      innerRadiusM: number;
+      wallThicknessM: number;
+      outerRadiusM: number;
+      outerSupportLengthM: number;
+      outerSupportWidthM: number;
+      adjacentGapM: number;
+      mergedShroud: boolean;
+    };
     transform: {
       units: "m";
       upAxis: "+Y";
