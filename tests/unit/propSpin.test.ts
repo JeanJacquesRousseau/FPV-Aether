@@ -4,7 +4,13 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { parseAircraftCatalog } from "../../src/data/aircraftCatalog";
 import * as THREE from "three";
-import { collectPropPivots, createProceduralAircraft, updateAircraftVisual } from "../../src/render/aircraftVisual";
+import {
+  bladeTipRadiusM,
+  collectPropPivots,
+  createProceduralAircraft,
+  ductInnerRadiusM,
+  updateAircraftVisual,
+} from "../../src/render/aircraftVisual";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
 
@@ -85,7 +91,7 @@ describe("procedural propeller animation", () => {
     }
   });
 
-  it("places every blade root at 0.12 D and every tip at D/2", () => {
+  it("places every blade root at 0.12 D and every tip at the allowed radius", () => {
     const catalog = parseAircraftCatalog(JSON.parse(readFileSync(join(root, "public/data/aircraft.json"), "utf8")));
     expect(catalog.aircraft).toHaveLength(23);
     for (const aircraft of catalog.aircraft) {
@@ -97,7 +103,7 @@ describe("procedural propeller animation", () => {
           const pivot = lod.getObjectByName(prop.node);
           if (!pivot) throw new Error(`${aircraft.id} missing ${prop.node} on lod-${level}`);
           const hub = prop.diameterM * 0.12;
-          const tip = prop.diameterM * 0.5;
+          const tip = bladeTipRadiusM(aircraft, prop.diameterM);
           const tolerance = prop.diameterM * 0.005;
           const measured = bladeRadii(pivot);
           expect(measured.blades).toBe(prop.blades);
@@ -105,6 +111,28 @@ describe("procedural propeller animation", () => {
           expect(measured.root).toBeLessThan(hub + tolerance);
           expect(measured.tip).toBeGreaterThan(tip - tolerance);
           expect(measured.tip).toBeLessThan(tip + tolerance);
+          expect(prop.diameterM).toBe(aircraft.physics.geometry.propDiameterM);
+        }
+      }
+    }
+  });
+
+  it("keeps every ducted blade tip inside the duct inner radius", () => {
+    const catalog = parseAircraftCatalog(JSON.parse(readFileSync(join(root, "public/data/aircraft.json"), "utf8")));
+    const ducted = catalog.aircraft.filter((aircraft) => aircraft.visual.ducts);
+    expect(ducted).toHaveLength(8);
+    for (const aircraft of ducted) {
+      const model = createProceduralAircraft(aircraft);
+      for (const level of [0, 1, 2]) {
+        const lod = model.getObjectByName(`lod-${level}`);
+        if (!lod) throw new Error(`${aircraft.id} missing lod-${level}`);
+        for (const prop of aircraft.visual.propellers) {
+          const pivot = lod.getObjectByName(prop.node);
+          if (!pivot) throw new Error(`${aircraft.id} missing ${prop.node} on lod-${level}`);
+          const inner = ductInnerRadiusM(aircraft, prop.diameterM);
+          const measured = bladeRadii(pivot);
+          expect(measured.tip, `${aircraft.id} lod-${level} ${prop.node}`).toBeLessThan(inner);
+          expect(prop.diameterM).toBe(aircraft.physics.geometry.propDiameterM);
         }
       }
     }

@@ -86,14 +86,57 @@ export function createPrimitiveQuad(aircraft: AircraftDefinition): THREE.Group {
   return createProceduralAircraft(aircraft);
 }
 
+const DUCT_CENTER_RADIUS = 0.56;
+const DUCT_TUBE_RADIUS = 0.06;
+
+function numericField(record: unknown, keys: string[]): number | null {
+  if (!record || typeof record !== "object") return null;
+  const values = record as Record<string, unknown>;
+  for (const key of keys) {
+    const value = values[key];
+    if (typeof value === "number" && Number.isFinite(value) && value >= 0) return value;
+  }
+  return null;
+}
+
+/** Inner radius of the procedural duct torus, or a catalog override when present. */
+export function ductInnerRadiusM(aircraft: AircraftDefinition, diameterM: number): number {
+  const visual = aircraft.visual as Record<string, unknown>;
+  const specs = (aircraft as Record<string, unknown>).specs;
+  return (
+    numericField(visual, ["ductInnerRadiusM"]) ??
+    numericField(specs, ["ductInnerRadiusM"]) ??
+    diameterM * (DUCT_CENTER_RADIUS - DUCT_TUBE_RADIUS)
+  );
+}
+
+/** Catalog/spec tip clearance when present, otherwise 0.02 D. */
+export function ductTipClearanceM(aircraft: AircraftDefinition, diameterM: number): number {
+  const visual = aircraft.visual as Record<string, unknown>;
+  const specs = (aircraft as Record<string, unknown>).specs;
+  return (
+    numericField(visual, ["ductTipClearanceM", "tipClearanceM", "ductClearanceM"]) ??
+    numericField(specs, ["ductTipClearanceM", "tipClearanceM", "ductClearanceM"]) ??
+    diameterM * 0.02
+  );
+}
+
+/** Open props reach D/2. Ducted tips stop short of the duct inner radius. Catalog D is unchanged. */
+export function bladeTipRadiusM(aircraft: AircraftDefinition, diameterM: number): number {
+  const openTip = diameterM * 0.5;
+  if (!aircraft.visual.ducts) return openTip;
+  return Math.min(openTip, ductInnerRadiusM(aircraft, diameterM) - ductTipClearanceM(aircraft, diameterM));
+}
+
 function createBladeGeometry(
   diameterM: number,
+  tipRadiusM: number,
   angleRad: number,
   direction: "clockwise" | "counterclockwise",
   segments: number,
 ): THREE.BufferGeometry {
   const hub = diameterM * 0.12;
-  const tip = diameterM * 0.5;
+  const tip = tipRadiusM;
   const leadSign = direction === "counterclockwise" ? 1 : -1;
   const positions: number[] = [];
   const indices: number[] = [];
@@ -191,9 +234,10 @@ function buildLod(aircraft: AircraftDefinition, level: 0 | 1 | 2): THREE.Group {
       roughness: 0.35,
     });
     const segments = level === 0 ? 8 : level === 1 ? 4 : 2;
+    const tipRadius = bladeTipRadiusM(aircraft, prop.diameterM);
     for (let i = 0; i < prop.blades; i++) {
       const blade = new THREE.Mesh(
-        createBladeGeometry(prop.diameterM, (i * Math.PI * 2) / prop.blades, prop.direction, segments),
+        createBladeGeometry(prop.diameterM, tipRadius, (i * Math.PI * 2) / prop.blades, prop.direction, segments),
         bladeMat,
       );
       blade.name = `${prop.node}-blade-${i}`;
@@ -202,7 +246,7 @@ function buildLod(aircraft: AircraftDefinition, level: 0 | 1 | 2): THREE.Group {
     pivot.add(blades);
 
     const blur = new THREE.Mesh(
-      new THREE.RingGeometry(hubRadius, prop.diameterM * 0.5, level === 0 ? 24 : 12),
+      new THREE.RingGeometry(hubRadius, tipRadius, level === 0 ? 24 : 12),
       new THREE.MeshStandardMaterial({
         color: 0xd8dee6,
         transparent: true,
@@ -219,7 +263,12 @@ function buildLod(aircraft: AircraftDefinition, level: 0 | 1 | 2): THREE.Group {
 
     if (aircraft.visual.ducts && level < 2) {
       const duct = new THREE.Mesh(
-        new THREE.TorusGeometry(prop.diameterM * 0.56, prop.diameterM * 0.06, level === 0 ? 10 : 6, level === 0 ? 20 : 10),
+        new THREE.TorusGeometry(
+          prop.diameterM * DUCT_CENTER_RADIUS,
+          prop.diameterM * DUCT_TUBE_RADIUS,
+          level === 0 ? 10 : 6,
+          level === 0 ? 20 : 10,
+        ),
         darkMat,
       );
       duct.rotation.x = Math.PI / 2;
