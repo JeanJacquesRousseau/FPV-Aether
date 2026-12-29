@@ -68,8 +68,8 @@ export function updateAircraftVisual(visual: AircraftVisual, state: VisualSpinSt
   const pivots = collectPropPivots(visual.root, aircraft);
   visual.propPivots = pivots;
   const byNode = new Map(aircraft.visual.propellers.map((prop) => [prop.node, prop]));
-  const speed = state.armed ? 40 + state.throttle * 220 : 0;
-  const spinning = state.armed && state.throttle > 0.08;
+  const fraction = state.armed ? state.throttle : 0;
+  const speed = fraction * 260;
   for (const pivot of pivots) {
     const prop = byNode.get(pivot.name);
     if (!prop) continue;
@@ -77,13 +77,69 @@ export function updateAircraftVisual(visual: AircraftVisual, state: VisualSpinSt
     pivot.rotateOnAxis(axis, prop.rotationSign * speed * state.dt);
     const blur = pivot.getObjectByName(`${prop.node}-blur`);
     const blades = pivot.getObjectByName(`${prop.node}-blades`);
-    if (blades) blades.visible = !spinning;
-    if (blur) blur.visible = spinning;
+    if (blades) blades.visible = fraction < 0.35;
+    if (blur) blur.visible = fraction >= 0.15;
   }
 }
 
 export function createPrimitiveQuad(aircraft: AircraftDefinition): THREE.Group {
   return createProceduralAircraft(aircraft);
+}
+
+function createBladeGeometry(
+  diameterM: number,
+  angleRad: number,
+  direction: "clockwise" | "counterclockwise",
+  segments: number,
+): THREE.BufferGeometry {
+  const hub = diameterM * 0.12;
+  const tip = diameterM * 0.5;
+  const leadSign = direction === "counterclockwise" ? 1 : -1;
+  const positions: number[] = [];
+  const indices: number[] = [];
+
+  const station = (u: number): THREE.Vector3[] => {
+    const radius = hub + (tip - hub) * u;
+    const chord = diameterM * (0.12 - 0.07 * u);
+    const thickness = diameterM * (0.015 - 0.01 * u);
+    const pitch = ((30 - 20 * u) * Math.PI) / 180;
+    const halfAngle = chord / (2 * radius);
+    const corners: THREE.Vector3[] = [];
+    for (const side of [1, -1] as const) {
+      const sampleAngle = angleRad + leadSign * side * halfAngle;
+      const radial = new THREE.Vector3(Math.cos(sampleAngle) * radius, 0, Math.sin(sampleAngle) * radius);
+      const lift = side * Math.sin(pitch) * (chord / 2);
+      corners.push(radial.clone().add(new THREE.Vector3(0, lift + thickness / 2, 0)));
+      corners.push(radial.clone().add(new THREE.Vector3(0, lift - thickness / 2, 0)));
+    }
+    return corners;
+  };
+
+  for (let i = 0; i <= segments; i++) {
+    for (const corner of station(i / segments)) positions.push(corner.x, corner.y, corner.z);
+  }
+  for (let i = 0; i < segments; i++) {
+    const a = i * 4;
+    const quads = [
+      [0, 1, 5, 4],
+      [2, 6, 7, 3],
+      [0, 4, 6, 2],
+      [1, 3, 7, 5],
+    ];
+    for (const [p, q, r, s] of quads) {
+      indices.push(a + p!, a + q!, a + r!, a + p!, a + r!, a + s!);
+    }
+  }
+  // Cap the root and tip so the blade is closed.
+  indices.push(0, 2, 3, 0, 3, 1);
+  const tipBase = segments * 4;
+  indices.push(tipBase, tipBase + 1, tipBase + 3, tipBase, tipBase + 3, tipBase + 2);
+
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  return geometry;
 }
 
 function applyAssetTransform(root: THREE.Group, aircraft: AircraftDefinition): void {
@@ -115,10 +171,12 @@ function buildLod(aircraft: AircraftDefinition, level: 0 | 1 | 2): THREE.Group {
     const pivot = new THREE.Group();
     pivot.name = prop.node;
     pivot.position.set(prop.positionM[0], prop.positionM[1], prop.positionM[2]);
+    const hubRadius = prop.diameterM * 0.12;
     const motor = new THREE.Mesh(
-      new THREE.CylinderGeometry(prop.diameterM * 0.08, prop.diameterM * 0.09, prop.diameterM * 0.12, level === 0 ? 12 : 8),
+      new THREE.CylinderGeometry(hubRadius, hubRadius, prop.diameterM * 0.12, level === 0 ? 12 : 8),
       motorMat,
     );
+    motor.name = `${prop.node}-hub`;
     motor.position.y = -prop.diameterM * 0.04;
     pivot.add(motor);
 
@@ -130,23 +188,19 @@ function buildLod(aircraft: AircraftDefinition, level: 0 | 1 | 2): THREE.Group {
       opacity: 0.9,
       roughness: 0.35,
     });
-    const bladeRadius = prop.diameterM * 0.46;
+    const segments = level === 0 ? 8 : level === 1 ? 4 : 2;
     for (let i = 0; i < prop.blades; i++) {
       const blade = new THREE.Mesh(
-        new THREE.BoxGeometry(bladeRadius, 0.0025, prop.diameterM * 0.12),
+        createBladeGeometry(prop.diameterM, (i * Math.PI * 2) / prop.blades, prop.direction, segments),
         bladeMat,
       );
-      // BoxGeometry is centered; shift it so the blade starts at the hub and ends at the tip.
-      blade.position.x = bladeRadius / 2;
-      const bladeRoot = new THREE.Group();
-      bladeRoot.rotation.y = (i * Math.PI * 2) / prop.blades;
-      bladeRoot.add(blade);
-      blades.add(bladeRoot);
+      blade.name = `${prop.node}-blade-${i}`;
+      blades.add(blade);
     }
     pivot.add(blades);
 
     const blur = new THREE.Mesh(
-      new THREE.RingGeometry(prop.diameterM * 0.12, prop.diameterM * 0.5, level === 0 ? 24 : 12),
+      new THREE.RingGeometry(hubRadius, prop.diameterM * 0.5, level === 0 ? 24 : 12),
       new THREE.MeshStandardMaterial({
         color: 0xd8dee6,
         transparent: true,

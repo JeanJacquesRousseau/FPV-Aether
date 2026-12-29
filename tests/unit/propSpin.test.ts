@@ -5,7 +5,6 @@ import { describe, expect, it } from "vitest";
 import { parseAircraftCatalog } from "../../src/data/aircraftCatalog";
 import * as THREE from "three";
 import { collectPropPivots, createProceduralAircraft, updateAircraftVisual } from "../../src/render/aircraftVisual";
-import type { AircraftDefinition } from "../../src/data/aircraftCatalog";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
 
@@ -48,75 +47,81 @@ describe("procedural propeller animation", () => {
     }
   });
 
-  it("counts one outward blade tip per blade on every LOD", () => {
+  it("spins motors 0-3 clockwise, counterclockwise, counterclockwise, clockwise", () => {
     const catalog = parseAircraftCatalog(JSON.parse(readFileSync(join(root, "public/data/aircraft.json"), "utf8")));
-    const base = catalog.aircraft.find((craft) => craft.id === "generic-5-freestyle");
-    if (!base) throw new Error("missing freestyle");
-
-    for (const blades of [2, 3, 4]) {
-      const aircraft = withBladeCount(base, blades);
+    const expected = [
+      { direction: "clockwise", rotationSign: -1 },
+      { direction: "counterclockwise", rotationSign: 1 },
+      { direction: "counterclockwise", rotationSign: 1 },
+      { direction: "clockwise", rotationSign: -1 },
+    ] as const;
+    for (const aircraft of catalog.aircraft) {
+      for (const prop of aircraft.visual.propellers) {
+        expect(prop.direction).toBe(expected[prop.motorIndex]!.direction);
+        expect(prop.rotationSign).toBe(expected[prop.motorIndex]!.rotationSign);
+      }
       const model = createProceduralAircraft(aircraft);
-      const diameter = aircraft.visual.propellers[0]!.diameterM;
-      const tipRadius = diameter * 0.46;
+      const pivot = model.getObjectByName("prop_0");
+      if (!pivot) throw new Error("missing prop_0");
+      const before = pivot.quaternion.clone();
+      updateAircraftVisual(
+        { root: model, source: "procedural", propPivots: collectPropPivots(model, aircraft) },
+        { armed: true, throttle: 0.5, dt: 0.05 },
+        aircraft,
+      );
+      expect(pivot.quaternion.equals(before)).toBe(false);
+      const spun = new THREE.Vector3(1, 0, 0).applyQuaternion(pivot.quaternion);
+      // Clockwise viewed from above moves local +X toward +Z.
+      expect(spun.z).toBeGreaterThan(0);
+    }
+  });
+
+  it("places every blade root at 0.12 D and every tip at D/2", () => {
+    const catalog = parseAircraftCatalog(JSON.parse(readFileSync(join(root, "public/data/aircraft.json"), "utf8")));
+    expect(catalog.aircraft).toHaveLength(23);
+    for (const aircraft of catalog.aircraft) {
+      const model = createProceduralAircraft(aircraft);
       for (const level of [0, 1, 2]) {
         const lod = model.getObjectByName(`lod-${level}`);
-        if (!lod) throw new Error(`missing lod-${level}`);
-        const pivot = lod.getObjectByName("prop_0");
-        if (!pivot) throw new Error(`missing prop_0 on lod-${level}`);
-        const tips = bladeTips(pivot, tipRadius);
-        expect(tips).toHaveLength(blades);
-        for (const tip of tips) {
-          expect(tip.radius).toBeGreaterThan(tipRadius * 0.95);
-          expect(tip.radius).toBeLessThan(tipRadius * 1.05);
-          expect(tip.inward).toBeGreaterThan(-tipRadius * 0.05);
+        if (!lod) throw new Error(`${aircraft.id} missing lod-${level}`);
+        for (const prop of aircraft.visual.propellers) {
+          const pivot = lod.getObjectByName(prop.node);
+          if (!pivot) throw new Error(`${aircraft.id} missing ${prop.node} on lod-${level}`);
+          const hub = prop.diameterM * 0.12;
+          const tip = prop.diameterM * 0.5;
+          const tolerance = prop.diameterM * 0.005;
+          const measured = bladeRadii(pivot);
+          expect(measured.blades).toBe(prop.blades);
+          expect(measured.root).toBeGreaterThan(hub - tolerance);
+          expect(measured.root).toBeLessThan(hub + tolerance);
+          expect(measured.tip).toBeGreaterThan(tip - tolerance);
+          expect(measured.tip).toBeLessThan(tip + tolerance);
         }
       }
     }
   });
 });
 
-function withBladeCount(aircraft: AircraftDefinition, blades: number): AircraftDefinition {
-  return {
-    ...aircraft,
-    visual: {
-      ...aircraft.visual,
-      propellers: aircraft.visual.propellers.map((prop) => ({ ...prop, blades })),
-    },
-  };
-}
-
-function bladeTips(pivot: THREE.Object3D, tipRadius: number): Array<{ radius: number; inward: number }> {
+function bladeRadii(pivot: THREE.Object3D): { blades: number; root: number; tip: number } {
   pivot.updateMatrixWorld(true);
   const hub = new THREE.Vector3();
   pivot.getWorldPosition(hub);
-  const tips: Array<{ radius: number; inward: number }> = [];
   const bladeRoot = pivot.getObjectByName(`${pivot.name}-blades`);
-  if (!bladeRoot) return tips;
-  for (const bladeGroup of bladeRoot.children) {
-    let farthest = 0;
-    let tipAngle = 0;
-    const samples: THREE.Vector3[] = [];
-    bladeGroup.traverse((obj) => {
+  if (!bladeRoot) return { blades: 0, root: 0, tip: 0 };
+  let root = Number.POSITIVE_INFINITY;
+  let tip = 0;
+  for (const blade of bladeRoot.children) {
+    blade.traverse((obj) => {
       if (!(obj instanceof THREE.Mesh)) return;
       const position = obj.geometry.getAttribute("position");
       const vertex = new THREE.Vector3();
       for (let i = 0; i < position.count; i++) {
         vertex.fromBufferAttribute(position, i).applyMatrix4(obj.matrixWorld);
-        const local = vertex.clone().sub(hub);
-        samples.push(local);
-        const radial = Math.hypot(local.x, local.z);
-        if (radial > farthest) {
-          farthest = radial;
-          tipAngle = Math.atan2(local.z, local.x);
-        }
+        const radial = Math.hypot(vertex.x - hub.x, vertex.z - hub.z);
+        root = Math.min(root, radial);
+        tip = Math.max(tip, radial);
       }
     });
-    const axis = new THREE.Vector3(Math.cos(tipAngle), 0, Math.sin(tipAngle));
-    let inward = 0;
-    for (const sample of samples) {
-      inward = Math.min(inward, sample.dot(axis));
-    }
-    if (Math.abs(farthest - tipRadius) <= tipRadius * 0.08) tips.push({ radius: farthest, inward });
   }
-  return tips;
+  return { blades: bladeRoot.children.length, root, tip };
 }
