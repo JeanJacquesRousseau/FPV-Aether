@@ -44,6 +44,10 @@ export class SettingsPanel {
     this.panel.classList.add("hidden");
   }
 
+  isOpen(): boolean {
+    return !this.panel.classList.contains("hidden");
+  }
+
   refreshCalibrationStatus(): void {
     requireElement("cal-status").textContent = this.calibration.statusText();
   }

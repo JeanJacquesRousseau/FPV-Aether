@@ -172,18 +172,21 @@ export async function startApp(): Promise<void> {
       const groundUp = world.getGroundHeight(renderPosition.x, renderPosition.z);
       const telemetry = model.getTelemetry?.();
       if (flying) osd.update(state, -groundUp, aircraft.cellCount, frameDt, input.getOsdHint(), telemetry);
+      const settingsOpen = settingsPanel.isOpen();
       const inputHint = requireElement("input-hint");
       const hint = input.getOsdHint();
-      if (hint) {
+      if (hint && !settingsOpen) {
         inputHint.textContent = hint;
         inputHint.classList.remove("hidden");
       } else {
         inputHint.classList.add("hidden");
       }
       const storageNotice = requireElement("storage-notice");
-      if (!storage.persistent) {
+      if (!storage.persistent && !settingsOpen) {
         storageNotice.textContent = "Settings won't be saved";
         storageNotice.classList.remove("hidden");
+      } else {
+        storageNotice.classList.add("hidden");
       }
       debug.update(input.getLastProcessed(), loop.getStats(), telemetry);
       const status = requireElement("status-line");

@@ -147,11 +147,24 @@ export class InputManager {
     }
 
     if (this.failsafeStage === 1) {
-      this.failsafeElapsed += dt;
-      if (this.failsafeElapsed >= this.failsafeGraceS) {
-        this.enterFailsafeStage2();
-      } else if (this.lastCommand) {
-        return this.holdLastCommand(pad);
+      const samePadBack =
+        !presence.lost &&
+        pad.connected &&
+        this.latchedPad !== null &&
+        pad.id === this.latchedPad.id &&
+        pad.index === this.latchedPad.index;
+      if (samePadBack) {
+        this.failsafeStage = 0;
+        this.failsafeElapsed = 0;
+        this.requireRearm = false;
+        this.failsafe = false;
+      } else {
+        this.failsafeElapsed += dt;
+        if (this.failsafeElapsed >= this.failsafeGraceS) {
+          this.enterFailsafeStage2();
+        } else if (this.lastCommand) {
+          return this.holdLastCommand(pad);
+        }
       }
     }
 
@@ -311,10 +324,11 @@ export class InputManager {
       this.armBlockReason = "THROTTLE";
       return;
     }
-    if (this.requireRearm && (lost || (!pad.connected && source !== "keyboard"))) {
+    if (this.requireRearm && !pad.connected && source !== "keyboard") {
       this.armBlockReason = "RX LOSS / FAILSAFE";
       return;
     }
+    void lost;
     this.armed = true;
     this.failsafe = false;
     this.failsafeStage = 0;
@@ -333,6 +347,7 @@ export class InputManager {
     this.armed = false;
     this.incrementalThrottle = 0;
     this.latchedPad = null;
+    this.watch.reset();
   }
 
   private holdLastCommand(pad: RawGamepadSnapshot): PilotCommand {

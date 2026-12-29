@@ -36,12 +36,13 @@ export class GamepadWatch {
 
   observe(pad: RawGamepadSnapshot, nowMs: number): GamepadWatchState {
     const wasLost = this.lost;
-    const present =
+    const listed =
       pad.connected &&
       pad.id.length > 0 &&
-      !this.eventDisconnected &&
       (this.liveIndex < 0 || pad.index === this.liveIndex) &&
       (this.liveId.length === 0 || pad.id === this.liveId);
+    if (listed) this.eventDisconnected = false;
+    const present = listed && !this.eventDisconnected;
 
     if (present) {
       if (!this.liveId) {

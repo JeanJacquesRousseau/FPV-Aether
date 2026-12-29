@@ -55,7 +55,7 @@ interface AircraftDefinition {
   camera: {
     node: string;
     positionM: Vec3;
-    uptiltDeg: number;          // -90 .. 90, and within minTiltDeg..maxTiltDeg
+    uptiltDeg: number;          // catalog range, including -90 .. 60, and within minTiltDeg..maxTiltDeg
     minTiltDeg: number;
     maxTiltDeg: number;
     mountType: "fixed" | "gimbal-1axis" | "gimbal-3axis";
