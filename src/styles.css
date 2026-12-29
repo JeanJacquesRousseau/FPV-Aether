@@ -287,12 +287,15 @@ fieldset {
 
 .attribution {
   position: absolute;
-  left: 12px;
-  top: 78px;
-  max-width: min(420px, calc(100% - 24px));
+  right: 12px;
+  bottom: 72px;
+  left: auto;
+  top: auto;
+  max-width: min(360px, calc(100% - 24px));
   color: #f4f7f6;
   font-size: 11px;
   line-height: 1.3;
+  text-align: right;
   text-shadow: 0 1px 2px #000;
   z-index: 3;
   pointer-events: none;
