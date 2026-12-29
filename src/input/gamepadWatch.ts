@@ -41,7 +41,11 @@ export class GamepadWatch {
       pad.id.length > 0 &&
       (this.liveIndex < 0 || pad.index === this.liveIndex) &&
       (this.liveId.length === 0 || pad.id === this.liveId);
-    if (listed) this.eventDisconnected = false;
+    // A disconnect event wins over a stale getGamepads() list until a fresh connect
+    // or a timestamp advance on the same pad.
+    if (this.eventDisconnected && listed && this.lastTimestamp !== 0 && pad.timestamp !== this.lastTimestamp) {
+      this.eventDisconnected = false;
+    }
     const present = listed && !this.eventDisconnected;
 
     if (present) {

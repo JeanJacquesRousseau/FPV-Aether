@@ -87,6 +87,7 @@ test("Aether FPV loads, renders, and selectors work without console errors", asy
 
   await page.getByTestId("fly-button").click();
   await expect(page.getByTestId("flight-bar")).toBeVisible();
+  await expect(page.getByTestId("map-banner")).toBeHidden();
   await expect(page.getByTestId("osd")).toBeVisible();
   await expect(page.getByTestId("crosshair")).toBeVisible();
 
