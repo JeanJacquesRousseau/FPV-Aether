@@ -85,15 +85,19 @@ export async function startApp(): Promise<void> {
   let googleEnabled = false;
   let googleLocked = false;
 
-  async function ensureGoogleLayer(): Promise<{ guard: GoogleSessionGuard; layer: GoogleVisualLayer }> {
-    if (googleGuard && googleLayer) return { guard: googleGuard, layer: googleLayer };
-    const [{ createBrowserGoogleGuard }, { GoogleVisualLayer }] = await Promise.all([
-      import("./world/googleGuard"),
-      import("./world/googleVisualLayer"),
-    ]);
+  async function ensureGoogleGuard(): Promise<GoogleSessionGuard> {
+    if (googleGuard) return googleGuard;
+    const { createBrowserGoogleGuard } = await import("./world/googleGuard");
     googleGuard = createBrowserGoogleGuard();
-    googleLayer = new GoogleVisualLayer(googleGuard);
-    return { guard: googleGuard, layer: googleLayer };
+    return googleGuard;
+  }
+
+  async function ensureGoogleLayer(): Promise<{ guard: GoogleSessionGuard; layer: GoogleVisualLayer }> {
+    const guard = await ensureGoogleGuard();
+    if (googleLayer) return { guard, layer: googleLayer };
+    const { GoogleVisualLayer } = await import("./world/googleVisualLayer");
+    googleLayer = new GoogleVisualLayer(guard);
+    return { guard, layer: googleLayer };
   }
 
   let aircraft = findAircraft(aircraftCatalog, settings.selectedAircraftId);
@@ -618,6 +622,15 @@ export async function startApp(): Promise<void> {
       renderer,
     }, true);
     if (!result.ok) {
+      if (result.message === GOOGLE_MESSAGES.unsupported) {
+        googleEnabled = false;
+        googleLayer?.dispose();
+        googleLayer = null;
+        if (world instanceof GeodataWorld) world.setOpenDataVisible(true);
+        showMapBanner(GOOGLE_MESSAGES.unsupported);
+        syncGoogleToggle();
+        return;
+      }
       failGoogleLayer(result.message ?? GOOGLE_MESSAGES.load);
       return;
     }
