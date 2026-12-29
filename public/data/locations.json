@@ -55,8 +55,8 @@
           "lon": -70.686823,
           "headingDeg": 305,
           "aglM": 2.5,
-          "terrainElevationM": 8.489,
-          "altM": 10.989,
+          "terrainElevationM": 11.875,
+          "altM": 14.375,
           "validated": true,
           "source": "Malec\u00f3n hero build, conditioned GLO-30 grid"
         },
@@ -67,8 +67,8 @@
           "lon": -70.684991,
           "headingDeg": 310,
           "aglM": 3,
-          "terrainElevationM": 6.608,
-          "altM": 9.608,
+          "terrainElevationM": 6.083,
+          "altM": 9.083,
           "validated": true,
           "source": "Malec\u00f3n hero build, conditioned GLO-30 grid"
         },
@@ -79,8 +79,8 @@
           "lon": -70.688834,
           "headingDeg": 300,
           "aglM": 3,
-          "terrainElevationM": 7.303,
-          "altM": 10.303,
+          "terrainElevationM": 7.394,
+          "altM": 10.394,
           "validated": true,
           "source": "Malec\u00f3n hero build, conditioned GLO-30 grid"
         },

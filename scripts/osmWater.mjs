@@ -341,9 +341,11 @@ export function coastlineToPolygons(elements, bbox) {
   const chains = assembleCoastChains(ways, bbox);
   const polygons = [];
   const open = [];
+  const islands = [];
   for (const chain of chains) {
     if (chain.length >= 4 && nearlySame(chain[0], chain[chain.length - 1])) {
-      // Closed coastline rings are islands (land). Sea assembly uses open chains.
+      // Closed coastline rings are islands. They become holes in the sea polygon.
+      islands.push(closeRing(chain));
       continue;
     }
     if (!onBoundary(chain[0], bbox) || !onBoundary(chain[chain.length - 1], bbox)) {
@@ -382,6 +384,20 @@ export function coastlineToPolygons(elements, bbox) {
       index = best;
     }
     polygons.push({ outer: closeRing(ring), inners: [] });
+  }
+  for (const island of islands) {
+    const [lat, lon] = ringCentroid(island);
+    let best = -1;
+    let bestArea = Infinity;
+    for (let i = 0; i < polygons.length; i++) {
+      if (!pointInRing(lat, lon, polygons[i].outer)) continue;
+      const area = Math.abs(ringArea(polygons[i].outer));
+      if (area < bestArea) {
+        bestArea = area;
+        best = i;
+      }
+    }
+    if (best >= 0) polygons[best].inners.push(island);
   }
   return polygons;
 }

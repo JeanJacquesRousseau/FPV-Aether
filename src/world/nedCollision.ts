@@ -82,9 +82,9 @@ export function raycastNedLocal(
   const surface =
     tagged === "water" || name.includes("water")
       ? "water"
-      : name.includes("landmark")
+      : tagged === "landmark" || name.includes("landmark")
         ? "landmark"
-        : name.includes("building")
+        : tagged === "building" || tagged === "prop" || name.includes("building")
           ? "building"
           : "terrain";
   const material =

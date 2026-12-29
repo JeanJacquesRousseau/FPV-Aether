@@ -5,13 +5,14 @@ export function materialFromOsmTags(tags = {}, surface) {
   const materialTag = String(tags.material ?? tags["building:material"] ?? tags.surface ?? "").toLowerCase();
   if (materialTag.includes("wood") || materialTag.includes("timber")) return "wood";
   if (materialTag.includes("concrete")) return "concrete";
-  if (materialTag.includes("asphalt") || materialTag.includes("paved")) return "asphalt";
-  if (materialTag.includes("snow") || materialTag.includes("ice")) return "snow";
+  if (materialTag.includes("asphalt") || (materialTag.includes("paved") && !materialTag.includes("unpaved"))) return "asphalt";
+  if (materialTag === "snow" || materialTag === "ice") return "snow";
   if (tags.natural === "snow" || tags.natural === "glacier" || tags.landuse === "winter_sports") return "snow";
   if (tags.waterway || tags.natural === "water" || tags.water) return "water";
   if (tags.highway) {
     if (tags.highway === "boardwalk" || tags.surface === "wood") return "wood";
     if (tags.surface === "concrete") return "concrete";
+    if (tags.highway === "track" || tags.highway === "path" || tags.surface === "unpaved" || tags.surface === "grass" || tags.surface === "dirt" || tags.surface === "ground" || tags.surface === "gravel") return "grass";
     return "asphalt";
   }
   if (tags.building) {

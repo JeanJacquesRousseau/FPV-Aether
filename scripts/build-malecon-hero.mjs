@@ -275,9 +275,8 @@ function buildGrid(dem, ring, coast, seaPoly, authored) {
       } else if (shoreM < 15 && !authored.beach(north, east)) {
         height = Math.max(height, 0.6);
       }
-      if (!sea && authored.promenade(north, east)) height = authored.deckM;
-      else if (!sea && authored.road(north, east)) height = Math.max(0.8, Math.min(height, authored.deckM - 0.15));
-      else if (!sea && authored.fort(north, east)) height = Math.max(height, authored.fortM);
+      // Keep the promenade and avenue on the raw GLO-30 surface. The seawall mesh is the drop to the sea.
+      if (!sea && authored.fort(north, east)) height = Math.max(height, authored.fortM);
       heights[r * cols + c] = height;
     }
   }
@@ -287,7 +286,7 @@ function buildGrid(dem, ring, coast, seaPoly, authored) {
     for (let c = 1; c < cols - 1; c++) {
       const north = ring.minNorth + r * ring.cellM;
       const east = ring.minEast + c * ring.cellM;
-      if (pointInRing(north, east, seaPoly) || authored.promenade(north, east) || authored.road(north, east)) continue;
+      if (pointInRing(north, east, seaPoly)) continue;
       const window = [];
       for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) window.push(heights[(r + dr) * cols + (c + dc)]);
       window.sort((a, b) => a - b);
@@ -505,10 +504,13 @@ async function main() {
       const dn = cur[0] - prev[0];
       const de = cur[1] - prev[1];
       const len = Math.hypot(dn, de) || 1;
+      const north = cur[0] + (-de / len) * offset;
+      const east = cur[1] + (dn / len) * offset;
+      if (buildings.some((building) => pointInRing(north, east, building.ring))) return;
       props.push({
         kind,
-        north: cur[0] + (-de / len) * offset,
-        east: cur[1] + (dn / len) * offset,
+        north,
+        east,
         authored: true,
       });
     };
@@ -688,7 +690,9 @@ async function main() {
     if (location.id === "puerto-plata") {
       location.name = "Puerto Plata — Malecón";
       location.defaultSpawnId = "pp-malecon-promenade";
-      location.spawns = spawns.map(({ north, east, ...spawn }) => spawn);
+      const rebuilt = spawns.map(({ north, east, ...spawn }) => spawn);
+      const rebuiltIds = new Set(rebuilt.map((spawn) => spawn.id));
+      location.spawns = rebuilt.concat(location.spawns.filter((spawn) => !rebuiltIds.has(spawn.id)));
     }
   }
   writeFileSync(catalogPath, JSON.stringify(catalog, null, 2) + "\n");

@@ -47,6 +47,7 @@ interface MapManifest {
   waterUrl?: string;
   surfacesUrl?: string;
   heroUrl?: string;
+  bounds?: { playable?: { ned?: { minNorth: number; maxNorth: number; minEast: number; maxEast: number } } };
   waterDepthUrl?: string;
   waterDepthHeaderUrl?: string;
   surfaceMaterialUrl?: string;
@@ -128,8 +129,12 @@ export class GeodataWorld implements World {
         }));
       }
       this.waterIndex = new WaterPolygonIndex(this.waterPolygons);
+      this.carveWater();
       if (manifest.heroUrl) {
         this.hero = (await fetchJson(manifest.heroUrl)) as MaleconHeroData;
+        this.hero.props = this.hero.props.filter(
+          (prop) => !this.buildings.some((building) => pointInRingNed(prop.north, prop.east, building.ring)),
+        );
       }
       if (manifest.waterDepthUrl && manifest.waterDepthHeaderUrl) {
         this.depthHeader = (await fetchJson(manifest.waterDepthHeaderUrl)) as RasterHeader;
@@ -181,13 +186,17 @@ export class GeodataWorld implements World {
       if (this.manifest?.terrain.backdropUrl) {
         backdrop = decodeBackdrop(await fetchBuffer(this.manifest.terrain.backdropUrl));
       }
-      const built = buildMaleconHero(this.hero, this.grid, backdrop);
+      const bounds = this.manifest?.bounds?.playable?.ned;
+      const built = buildMaleconHero(this.hero, this.grid, backdrop, bounds);
       this.visualRoot.add(built.visual);
       for (const child of [...built.collision.children]) {
         this.collisionRoot.add(child);
         this.addNedCollider(child);
       }
       this.collisionRoot.visible = false;
+      buildBvh(this.collisionRoot);
+      buildBvh(this.collisionNed);
+      buildBvh(this.collisionStructures);
     }
 
     const items = openDataAttributions(this.location.id);
@@ -403,23 +412,24 @@ export class GeodataWorld implements World {
     }
     const terrain = terrainDown(this.grid, north, east);
     if (terrain === null) return { loaded: false, down: null, surface: null, water: false };
-    const nearbyBuilding = (this.buildingCells.get(`${Math.floor(north / 64)}_${Math.floor(east / 64)}`) ?? []).length > 0;
-    const hit = nearbyBuilding || this.landmarkCollisionReady
-      ? this.rayOpenData({ x: north, y: east, z: terrain - 400 }, { x: 0, y: 0, z: 1 }, 800, true)
-      : null;
+    const hit = this.rayOpenData({ x: north, y: east, z: terrain - 400 }, { x: 0, y: 0, z: 1 }, 800, true);
     const roofOrWall = hit && hit.surface !== "water" && hit.surface !== "terrain" && hit.point.z < terrain - 0.05;
     if (roofOrWall && hit) {
       return {
         loaded: true,
         down: hit.point.z,
-        surface: hit.surface ?? (this.landmarkCollisionReady ? "landmark" : "building"),
+        surface: hit.surface ?? "building",
         water: false,
+        material: hit.surface === "landmark" ? "concrete" : hit.material ?? "concrete",
       };
     }
     const elevationM = this.grid.originElev - terrain;
     const water = this.isWaterAt(north, east, elevationM);
-    const material = this.hero ? heroMaterialAt(this.hero, north, east, water) : water ? "water" : "grass";
-    return { loaded: true, down: terrain, surface: water ? "water" : "terrain", water, material };
+    if (water) {
+      return { loaded: true, down: this.grid.originElev, surface: "water", water: true, material: "water" };
+    }
+    const material = this.hero ? heroMaterialAt(this.hero, north, east, false) : "grass";
+    return { loaded: true, down: terrain, surface: "terrain", water: false, material };
   }
 
   queryCollision(origin: Vec3, direction: Vec3, maxDistance: number): CollisionHit | null {
@@ -427,17 +437,30 @@ export class GeodataWorld implements World {
     // The 20 m terrain mesh is two planes per cell, so a mesh ray can differ
     // from that sampler by more than 0.10 m even on open terrain.
     const building = this.rayOpenData(origin, direction, maxDistance, true);
+    const water = this.rayWater(origin, direction, maxDistance);
     const terrain = this.rayTerrain(origin, direction, maxDistance);
-    const hit = building && terrain ? (building.distance <= terrain.distance ? building : terrain) : (building ?? terrain);
+    const terrainInWater =
+      terrain && this.grid
+        ? this.isWaterAt(terrain.point.x, terrain.point.y, this.grid.originElev - terrain.point.z)
+        : false;
+    const solidTerrain = terrainInWater ? null : terrain;
+    const ground = water && solidTerrain ? (water.distance <= solidTerrain.distance ? water : solidTerrain) : (water ?? solidTerrain);
+    const hit = building && ground ? (building.distance <= ground.distance ? building : ground) : (building ?? ground);
     return hit ? this.decorateHit(hit) : null;
   }
 
   sweepCollision(from: Vec3, to: Vec3, radius: number): SweepCollisionHit {
-    const sweep = sweepNedLocal(this.collisionNed, from, to, radius);
+    const structures = sweepNedLocal(this.collisionStructures, from, to, radius);
+    const ground = this.sweepGround(from, to, radius);
+    const sweep = structures.hit && (!ground.hit || structures.toi <= ground.toi) ? structures : ground;
     if (!sweep.hit) return sweep;
+    if (sweep.material === "water") return sweep;
     const elevationM = this.grid ? this.grid.originElev - sweep.point.z : 0;
-    if (this.isWaterAt(sweep.point.x, sweep.point.y, elevationM)) {
+    if (this.isWaterAt(sweep.point.x, sweep.point.y, elevationM) && sweep.material !== "concrete") {
       return { ...sweep, material: "water" };
+    }
+    if (this.hero && sweep.material !== "concrete") {
+      return { ...sweep, material: heroMaterialAt(this.hero, sweep.point.x, sweep.point.y, false) };
     }
     return sweep;
   }
@@ -618,9 +641,18 @@ export class GeodataWorld implements World {
         surface: this.isWaterAt(origin.x, origin.y, this.grid.originElev - ground) ? "water" : "terrain",
       };
     }
-    const steps = Math.max(2, Math.ceil(maxDistance / 4));
+    const steps = Math.max(2, Math.ceil(maxDistance / 2));
+    let prevT = 0;
     let prev = origin;
     let prevDown = terrainDown(this.grid, origin.x, origin.y);
+    if (prevDown !== null && origin.z >= prevDown) {
+      return {
+        point: { x: origin.x, y: origin.y, z: prevDown },
+        normal: { x: 0, y: 0, z: -1 },
+        distance: 0,
+        surface: "terrain",
+      };
+    }
     for (let i = 1; i <= steps; i++) {
       const t = (i / steps) * maxDistance;
       const point = {
@@ -629,18 +661,156 @@ export class GeodataWorld implements World {
         z: origin.z + dir.z * t,
       };
       const ground = terrainDown(this.grid, point.x, point.y);
-      if (ground !== null && prevDown !== null && prev.z <= prevDown && point.z >= ground) {
+      if (ground !== null && prevDown !== null && prev.z < prevDown && point.z >= ground) {
+        let lo = prevT;
+        let hi = t;
+        for (let step = 0; step < 18; step++) {
+          const mid = (lo + hi) / 2;
+          const sample = {
+            x: origin.x + dir.x * mid,
+            y: origin.y + dir.y * mid,
+            z: origin.z + dir.z * mid,
+          };
+          const midGround = terrainDown(this.grid, sample.x, sample.y);
+          if (midGround !== null && sample.z >= midGround) hi = mid;
+          else lo = mid;
+        }
+        const hitPoint = {
+          x: origin.x + dir.x * hi,
+          y: origin.y + dir.y * hi,
+          z: origin.z + dir.z * hi,
+        };
+        const hitGround = terrainDown(this.grid, hitPoint.x, hitPoint.y) ?? hitPoint.z;
         return {
-          point: { x: point.x, y: point.y, z: ground },
+          point: { x: hitPoint.x, y: hitPoint.y, z: hitGround },
           normal: { x: 0, y: 0, z: -1 },
-          distance: t,
-          surface: this.isWaterAt(point.x, point.y, this.grid.originElev - ground) ? "water" : "terrain",
+          distance: hi,
+          surface: "terrain",
         };
       }
+      prevT = t;
       prev = point;
       prevDown = ground;
     }
     return null;
+  }
+
+  private rayWater(origin: Vec3, direction: Vec3, maxDistance: number): CollisionHit | null {
+    if (!this.grid) return null;
+    const length = Math.hypot(direction.x, direction.y, direction.z);
+    if (length < 1e-12) return null;
+    const dir = { x: direction.x / length, y: direction.y / length, z: direction.z / length };
+    const seaDown = this.grid.originElev;
+    if (Math.abs(dir.z) < 1e-8) return null;
+    const distance = (seaDown - origin.z) / dir.z;
+    if (distance < 0 || distance > maxDistance) return null;
+    const point = {
+      x: origin.x + dir.x * distance,
+      y: origin.y + dir.y * distance,
+      z: seaDown,
+    };
+    const terrain = terrainDown(this.grid, point.x, point.y);
+    const elevationM = terrain === null ? 0 : this.grid.originElev - terrain;
+    if (!this.isWaterAt(point.x, point.y, elevationM)) return null;
+    return {
+      point,
+      normal: { x: 0, y: 0, z: -1 },
+      distance,
+      surface: "water",
+      material: "water",
+    };
+  }
+
+  private surfaceDown(north: number, east: number): number | null {
+    if (!this.grid) return null;
+    const terrain = terrainDown(this.grid, north, east);
+    if (terrain === null) return null;
+    const elevationM = this.grid.originElev - terrain;
+    return this.isWaterAt(north, east, elevationM) ? this.grid.originElev : terrain;
+  }
+
+  private waterElevation(north: number, east: number): number {
+    if (!this.grid) return 0;
+    const terrain = terrainDown(this.grid, north, east);
+    return terrain === null ? 0 : this.grid.originElev - terrain;
+  }
+
+  private sweepGround(from: Vec3, to: Vec3, radius: number): SweepCollisionHit {
+    const miss: SweepCollisionHit = {
+      hit: false,
+      toi: 1,
+      point: { x: 0, y: 0, z: 0 },
+      normal: { x: 0, y: 0, z: -1 },
+      material: "grass",
+      startedInside: false,
+    };
+    if (!this.grid) return miss;
+    const delta = { x: to.x - from.x, y: to.y - from.y, z: to.z - from.z };
+    const length = Math.hypot(delta.x, delta.y, delta.z);
+    const steps = Math.max(2, Math.ceil(length / 0.25));
+    const contact = (toi: number) => {
+      const point = {
+        x: from.x + delta.x * toi,
+        y: from.y + delta.y * toi,
+        z: from.z + delta.z * toi,
+      };
+      const ground = this.surfaceDown(point.x, point.y);
+      return ground !== null && point.z + radius >= ground - 1e-4 ? ground : null;
+    };
+    const startGround = contact(0);
+    if (startGround !== null) {
+      return {
+        hit: true,
+        toi: 0,
+        point: { x: from.x, y: from.y, z: startGround },
+        normal: { x: 0, y: 0, z: -1 },
+        material: this.isWaterAt(from.x, from.y, this.waterElevation(from.x, from.y)) ? "water" : "grass",
+        startedInside: true,
+      };
+    }
+    let prev = 0;
+    for (let i = 1; i <= steps; i++) {
+      const toi = i / steps;
+      if (contact(toi) === null) {
+        prev = toi;
+        continue;
+      }
+      let lo = prev;
+      let hi = toi;
+      for (let step = 0; step < 16; step++) {
+        const mid = (lo + hi) / 2;
+        if (contact(mid) === null) lo = mid;
+        else hi = mid;
+      }
+      const point = { x: from.x + delta.x * hi, y: from.y + delta.y * hi, z: from.z + delta.z * hi };
+      const ground = this.surfaceDown(point.x, point.y) ?? point.z;
+      const water = this.isWaterAt(point.x, point.y, this.waterElevation(point.x, point.y));
+      return {
+        hit: true,
+        toi: hi,
+        point: { x: point.x, y: point.y, z: ground },
+        normal: { x: 0, y: 0, z: -1 },
+        material: water ? "water" : this.hero ? heroMaterialAt(this.hero, point.x, point.y, false) : "grass",
+        startedInside: false,
+      };
+    }
+    return miss;
+  }
+
+  /** Keep the seabed below sea level so the water surface stays the contact plane. */
+  private carveWater(): void {
+    if (this.location.id !== "puerto-plata" && this.location.id !== "cabarete") return;
+    if (!this.grid) return;
+    const grid = this.grid;
+    for (let row = 0; row < grid.rows; row++) {
+      const north = grid.minNorth + row * grid.cellM;
+      for (let col = 0; col < grid.cols; col++) {
+        const east = grid.minEast + col * grid.cellM;
+        const index = row * grid.cols + col;
+        const height = grid.heights[index] ?? grid.originElev;
+        if (this.waterIndex.contains(north, east) && height > -0.5) grid.heights[index] = -0.5;
+      }
+    }
   }
 
   private isWaterAt(north: number, east: number, elevationM: number): boolean {

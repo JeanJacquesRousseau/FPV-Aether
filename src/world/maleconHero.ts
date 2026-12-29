@@ -56,18 +56,41 @@ function nedMesh(geometry: THREE.BufferGeometry, color: number, surface: string,
 function wallGeometry(line: Array<[number, number]>, grid: TerrainGrid, _dropM: number): THREE.BufferGeometry {
   const positions: number[] = [];
   const indices: number[] = [];
+    const thickness = 1.6;
   for (let i = 0; i < line.length - 1; i++) {
     const a = line[i]!;
     const b = line[i + 1]!;
+    const dn = b[0] - a[0];
+    const de = b[1] - a[1];
+    const len = Math.hypot(dn, de) || 1;
+    // Landward face stays on the seawall line. Thickness extends seaward.
+    const nn = (de / len) * thickness;
+    const ne = (-dn / len) * thickness;
     const ha = sampleTerrainHeight(grid, a[0], a[1]) ?? grid.originElev;
     const hb = sampleTerrainHeight(grid, b[0], b[1]) ?? grid.originElev;
+    const topA = grid.originElev - Math.max(ha, 1.2);
+    const topB = grid.originElev - Math.max(hb, 1.2);
+    const bottom = grid.originElev + 1.5;
+    const corners = [
+      [a[0], a[1]],
+      [b[0], b[1]],
+      [b[0] + nn, b[1] + ne],
+      [a[0] + nn, a[1] + ne],
+    ];
     const base = positions.length / 3;
-    const topA = grid.originElev - ha;
-    const topB = grid.originElev - hb;
-    // Drop the face to sea level so a ray 1 m above the water meets the wall.
-    const seaDown = grid.originElev;
-    positions.push(a[0], a[1], topA, b[0], b[1], topB, a[0], a[1], seaDown, b[0], b[1], seaDown);
-    indices.push(base, base + 1, base + 2, base + 1, base + 3, base + 2);
+    for (const [north, east] of corners) positions.push(north!, east!, topA);
+    for (const [north, east] of corners) positions.push(north!, east!, bottom);
+    // Two long faces, two caps, top and bottom. Thickness stops a fast ray from slipping through.
+    const faces = [
+      [0, 1, 4, 1, 5, 4],
+      [1, 2, 5, 2, 6, 5],
+      [2, 3, 6, 3, 7, 6],
+      [3, 0, 7, 0, 4, 7],
+      [0, 2, 1, 0, 3, 2],
+      [4, 5, 6, 4, 6, 7],
+    ];
+    for (const face of faces) for (const index of face) indices.push(base + index);
+    void topB;
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
@@ -110,6 +133,7 @@ export function buildMaleconHero(
   hero: MaleconHeroData,
   grid: TerrainGrid,
   backdrop: TerrainGrid | null,
+  playable?: { minNorth: number; maxNorth: number; minEast: number; maxEast: number },
 ): { visual: THREE.Group; collision: THREE.Group } {
   const visual = new THREE.Group();
   visual.name = "malecon-hero";
@@ -194,7 +218,16 @@ export function buildMaleconHero(
         const north = backdrop.minNorth + r * step * backdrop.cellM;
         const east = backdrop.minEast + c * step * backdrop.cellM;
         const height = sampleTerrainHeight(backdrop, north, east) ?? 0;
-        positions.push(north, east, backdrop.originElev - height);
+        const insidePlayable =
+          playable &&
+          north >= playable.minNorth &&
+          north <= playable.maxNorth &&
+          east >= playable.minEast &&
+          east <= playable.maxEast;
+        const local = insidePlayable ? sampleTerrainHeight(grid, north, east) : null;
+        // Keep the coarse backdrop under the playable surface.
+        const drawn = local === null ? height - 1 : Math.min(height, local) - 1.5;
+        positions.push(north, east, backdrop.originElev - drawn);
       }
     }
     for (let r = 0; r < rows - 1; r++) {

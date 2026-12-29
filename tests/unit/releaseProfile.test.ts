@@ -37,6 +37,11 @@ describe("release profile", () => {
       "pp-malecon-promenade",
       "pp-malecon-east",
       "pp-malecon-west",
+    ]);
+    expect(visibleLocations(locations, true).find((item) => item.id === "puerto-plata")!.spawns.map((item) => item.id)).toEqual([
+      "pp-malecon-promenade",
+      "pp-malecon-east",
+      "pp-malecon-west",
       "pp-fortaleza-approach",
       "pp-puntilla-overlook",
       "pp-long-beach",
@@ -66,7 +71,7 @@ describe("release profile", () => {
       lon: -70.686823,
       headingDeg: 305,
       aglM: 2.5,
-      mapsTerrainElevationM: 8.489,
+      mapsTerrainElevationM: 12.5,
     });
     expect(RELEASE_PROFILE.spawns[1]).toMatchObject({
       id: "pp-malecon-east",
@@ -105,7 +110,8 @@ describe("release profile", () => {
     expect(aircraft.aircraft.some((item) => item.id === "dji-avata-2")).toBe(true);
     expect(locations.locations.some((item) => item.id === "cabarete")).toBe(true);
     const puerto = locations.locations.find((item) => item.id === "puerto-plata")!;
-    expect(applyReleaseSpawns(puerto).spawns).toHaveLength(6);
+    expect(applyReleaseSpawns(puerto).spawns).toHaveLength(3);
+    expect(applyReleaseSpawns(puerto, true).spawns).toHaveLength(6);
     expect(puerto.spawns.length).toBeGreaterThan(2);
   });
 

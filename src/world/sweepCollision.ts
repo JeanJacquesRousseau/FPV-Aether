@@ -27,9 +27,28 @@ function materialOf(object: THREE.Object3D): SurfaceMaterial {
   return "grass";
 }
 
+function segmentDistance(
+  triangle: ExtendedTriangle,
+  start: THREE.Vector3,
+  end: THREE.Vector3,
+  closest: THREE.Vector3,
+  radius: number,
+): number {
+  const step = Math.max(0.005, Math.min(0.05, radius || 0.05));
+  const samples = Math.max(8, Math.ceil(start.distanceTo(end) / step));
+  let best = Infinity;
+  const centre = new THREE.Vector3();
+  for (let i = 0; i <= samples; i++) {
+    centre.copy(start).lerp(end, i / samples);
+    triangle.closestPointToPoint(centre, closest);
+    best = Math.min(best, closest.distanceTo(centre));
+  }
+  return best;
+}
+
 /**
- * Sphere sweep against NED collision meshes using three-mesh-bvh shapecast.
- * Vertices are already in NED and mesh world matrices are identity.
+ * Conservative sphere sweep against NED collision meshes.
+ * A contact at the end of the motion counts, and a thin triangle between samples is not skipped.
  */
 export function sweepNedLocal(root: THREE.Object3D, from: Vec3, to: Vec3, radius: number): SweepCollisionHit {
   root.updateMatrixWorld(true);
@@ -47,47 +66,60 @@ export function sweepNedLocal(root: THREE.Object3D, from: Vec3, to: Vec3, radius
   let startedInside = false;
   let hitAny = false;
 
-  const sphereStart = new THREE.Sphere(start, radius);
   const closest = new THREE.Vector3();
+  const centre = new THREE.Vector3();
 
   root.traverse((obj) => {
-    if (!(obj instanceof THREE.Mesh) || !obj.geometry.boundsTree) return;
+    if (!(obj instanceof THREE.Mesh) || !obj.geometry.boundsTree) {
+      return;
+    }
     obj.geometry.boundsTree.shapecast({
       intersectsBounds: (box: Box3) => box.intersectsBox(sweepBox),
       intersectsTriangle: (triangle: ExtendedTriangle) => {
         triangle.closestPointToPoint(start, closest);
-        if (closest.distanceTo(start) <= radius + 1e-4) startedInside = true;
+        const startGap = closest.distanceTo(start);
+        if (startGap <= radius + 1e-4) startedInside = true;
+        if (segmentDistance(triangle, start, end, closest, radius) > radius + 1e-4) return false;
 
-        const samples = Math.max(2, Math.ceil(length / Math.max(radius * 0.5, 0.25)));
-        for (let i = 0; i <= samples; i++) {
-          const toi = i / samples;
-          const centre = start.clone().addScaledVector(direction, length * toi);
-          triangle.closestPointToPoint(centre, closest);
-          const dist = closest.distanceTo(centre);
-          if (dist <= radius + 1e-4) {
-            if (toi < bestToi) {
-              bestToi = toi;
-              bestPoint.copy(closest);
-              bestNormal.copy(triangle.getNormal(new THREE.Vector3()));
-              if (bestNormal.dot(direction) > 0) bestNormal.negate();
-              bestMaterial = materialOf(obj);
-              hitAny = true;
+        let hitToi = startGap <= radius + 1e-4 ? 0 : 1;
+        if (hitToi > 0) {
+          let lo = 0;
+          let hi = 1;
+          const probes = Math.max(16, Math.ceil(length / Math.max(0.005, Math.min(0.05, radius || 0.05))));
+          for (let i = 1; i <= probes; i++) {
+            const toi = i / probes;
+            centre.copy(start).addScaledVector(direction, length * toi);
+            triangle.closestPointToPoint(centre, closest);
+            if (closest.distanceTo(centre) <= radius + 1e-4) {
+              hi = toi;
+              break;
             }
-            break;
+            lo = toi;
           }
+          for (let step = 0; step < 18; step++) {
+            const mid = (lo + hi) / 2;
+            centre.copy(start).addScaledVector(direction, length * mid);
+            triangle.closestPointToPoint(centre, closest);
+            if (closest.distanceTo(centre) <= radius + 1e-4) hi = mid;
+            else lo = mid;
+          }
+          hitToi = hi;
+        }
+        centre.copy(start).addScaledVector(direction, length * hitToi);
+        triangle.closestPointToPoint(centre, closest);
+        if (closest.distanceTo(centre) <= radius + 1e-3 && hitToi <= bestToi) {
+          const hi = hitToi;
+          bestToi = hi;
+          bestPoint.copy(closest);
+          bestNormal.copy(triangle.getNormal(new THREE.Vector3()));
+          if (bestNormal.dot(direction) > 0) bestNormal.negate();
+          bestMaterial = materialOf(obj);
+          hitAny = true;
         }
         return false;
       },
     });
   });
-
-  if (!hitAny && !startedInside) {
-    // startedInside can still be true with no later contact if the sphere begins overlapping.
-    root.traverse((obj) => {
-      if (!(obj instanceof THREE.Mesh) || !obj.geometry.boundsTree) return;
-      if (obj.geometry.boundsTree.intersectsSphere(sphereStart)) startedInside = true;
-    });
-  }
 
   if (!hitAny && !startedInside) return miss();
   if (!hitAny && startedInside) {

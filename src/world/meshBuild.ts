@@ -115,8 +115,10 @@ function terrainMeshFromIndices(
     for (let c = 0; c < cols; c++) {
       const east = minE + c * cell;
       const height = sampleTerrainHeight(grid, north, east) ?? grid.originElev;
-      positions.push(north, east, grid.originElev - height);
-      waterAt.push(isWater ? isWater(north, east, height) : false);
+      const wet = isWater ? isWater(north, east, height) : false;
+      // The sea surface is sea level, independent of the DEM under it.
+      positions.push(north, east, wet && surface === "water" ? grid.originElev : grid.originElev - height);
+      waterAt.push(wet);
     }
   }
   // Winding chosen so the NED normal points toward -Down (up). After the NED
@@ -129,10 +131,9 @@ function terrainMeshFromIndices(
       // because two of its four corners are water.
       const emit = (ia: number, ib: number, ic: number) => {
         if (isWater) {
-          const north = (positions[ia * 3]! + positions[ib * 3]! + positions[ic * 3]!) / 3;
-          const east = (positions[ia * 3 + 1]! + positions[ib * 3 + 1]! + positions[ic * 3 + 1]!) / 3;
-          const down = (positions[ia * 3 + 2]! + positions[ib * 3 + 2]! + positions[ic * 3 + 2]!) / 3;
-          const triangleWater = isWater(north, east, grid.originElev - down);
+          const wetCount = (waterAt[ia] ? 1 : 0) + (waterAt[ib] ? 1 : 0) + (waterAt[ic] ? 1 : 0);
+          // A shoreline triangle follows the water index at its vertices, not only the centroid.
+          const triangleWater = wetCount >= 2;
           if (surface === "water" && !triangleWater) return;
           if (surface === "land" && triangleWater) return;
         }
