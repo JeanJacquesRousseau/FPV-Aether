@@ -49,7 +49,7 @@ describe("arming and pad latch", () => {
     now = 16;
     input.sample(0.001);
     current = pad({ timestamp: 2, axes: [0, -0.6, 0.4, 0], buttons: [false, false, false, false] });
-    now = 2316;
+    for (now = 216; now <= 2316; now += 200) input.sample(0.001);
     const command = input.sample(0.001);
     expect(input.isFailsafe()).toBe(false);
     expect(input.isArmed()).toBe(true);
