@@ -11,3 +11,5 @@ playwright/.cache
 !.env.example
 public/draco
 public/basis
+models/dji-fpv/reference-local/
+models/dji-fpv/screens/compare-*.png

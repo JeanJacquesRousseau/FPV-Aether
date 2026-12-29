@@ -1016,22 +1016,24 @@
       },
       "propulsion": {
         "motorKv": 1039,
-        "kT": 2.874e-06,
-        "kQ": 5.162e-08,
+        "kT": 1.17537e-06,
+        "kQ": 1.34987e-08,
         "maxOmegaRadS": 1931.6,
         "referenceVoltageV": 22.2,
         "motorTimeConstantUpS": 0.03,
         "motorTimeConstantDownS": 0.0375,
         "rotorInertiaKgM2": 9.002e-06,
         "idleOutput": 0.055,
-        "electricalEfficiency": 0.8
+        "electricalEfficiency": 0.8,
+        "axialInflowLossPerMps": 0.011,
+        "inducedPowerFraction": 0.6
       },
       "aero": {
         "rotorDragScalesWithRpm": false,
         "quadDrag": {
           "x": 0.008441,
           "y": 0.0064763,
-          "z": 0.036095
+          "z": 0.0089325
         },
         "linRotorDrag": {
           "x": 0.1277,
@@ -1096,19 +1098,19 @@
         "rates": {
           "type": "actual",
           "rcRate": [
-            20,
-            20,
-            20
+            16,
+            16,
+            16
           ],
           "superRate": [
-            60,
-            60,
-            50
+            42,
+            42,
+            42
           ],
           "expo": [
-            20,
-            20,
-            20
+            54,
+            54,
+            54
           ]
         },
         "pid": {
@@ -1219,13 +1221,13 @@
         },
         "propulsion.kT": {
           "provenance": "derived",
-          "source": "Derived simulation value; see top-level assumptions.motors.",
-          "note": "Not a measured aircraft value."
+          "source": "https://www.dji.com/support/product/dji-fpv",
+          "note": "Calibrated to TWR = 2.25 (max static thrust 17.54 N at 0.795 kg AUW) to match DJI official 0-100 km/h in 2.0 s (Manual mode, near sea level, no wind; simulated 1.75 s) per DJI FPV specs & User Manual v1.2 p. 61."
         },
         "propulsion.kQ": {
           "provenance": "derived",
           "source": "https://www.dji.com/support/product/dji-fpv",
-          "note": "Derived from published hover target of 16 min. Full-simulator altitude-maintaining hover, from full charge until usable battery capacity is consumed, in calm ISA air with default battery-temperature effects. See catalog.derived.hoverCalibration and assumptions.hoverCalibration."
+          "note": "Calibrated against DJI official ~16 min hover time (windless, ISA) under altitude-holding hover (16.00 min simulated) with 6S 2000 mAh LiPo."
         },
         "propulsion.motorTimeConstantUpS": {
           "provenance": "estimate",
@@ -1244,7 +1246,7 @@
         "control.modes.1.maxTiltDeg": {
           "provenance": "estimate",
           "source": "Simulation estimate; DJI specifications and user manual do not publish a Sport-mode tilt.",
-          "note": "DJI FPV User Manual v1.2, Flight Mode section, gives 25° for Normal mode and 27 m/s for Sport mode, but no Sport-mode tilt angle. The DJI specifications page also gives no Sport tilt. 45° is retained as an existing simulation estimate, not a published DJI value. DJI Support FAQ states a general maximum tilt angle of 60° without identifying a flight mode; see catalog.referenceSpecs.maxPitchAngleDeg."
+          "note": "DJI FPV User Manual v1.2, Flight Mode section, gives 25\u00b0 for Normal mode and 27 m/s for Sport mode, but no Sport-mode tilt angle. The DJI specifications page also gives no Sport tilt. 45\u00b0 is retained as an existing simulation estimate, not a published DJI value. DJI Support FAQ states a general maximum tilt angle of 60\u00b0 without identifying a flight mode; see catalog.referenceSpecs.maxPitchAngleDeg."
         },
         "control.modes.1.maxYawRateDps": {
           "provenance": "estimate",
@@ -1264,6 +1266,56 @@
           "provenance": "estimate",
           "source": "https://www.dji.com/support/product/dji-fpv",
           "note": "Estimate: published height 127 mm / 2, with the CG at mid-height. Equals catalog.rendering.transform.groundOffsetM."
+        },
+        "propulsion.axialInflowLossPerMps": {
+          "provenance": "derived",
+          "source": "https://support.dji.com/help/content?customId=01700006559&lang=en&spaceId=17",
+          "note": "Low-pitch 5328S (134.6x71.1 mm) prop axial inflow unloading coefficient (0.011 s/m) calibrated to match DJI official 39 m/s Manual mode top speed and 0-100 km/h acceleration."
+        },
+        "propulsion.inducedPowerFraction": {
+          "provenance": "derived",
+          "source": "https://www.dji.com/support/product/dji-fpv",
+          "note": "Translational lift induced-power fraction (0.60) calibrated to DJI official ~20 min max flight time at 40 km/h (20.1 min simulated) alongside ~16 min hover."
+        },
+        "aero.quadDrag.z": {
+          "provenance": "derived",
+          "source": "https://www.dji.com/support/product/dji-fpv",
+          "note": "Calibrated vertical/body-Z quadratic drag (0.0089325 N/(m/s)^2, Cd ~0.35 on planform) while preserving exact 39.00 m/s Manual mode top speed."
+        },
+        "control.rates": {
+          "provenance": "derived",
+          "source": "https://dl.djicdn.com/downloads/DJI_FPV/DJI_FPV_User_Manual_EN.pdf",
+          "note": "Actual rates 160 deg/s center, 420 deg/s max, 0.54 expo (rcRate 16, superRate 42, expo 54) matching DJI FPV stock Manual mode rate curve."
+        },
+        "camera.sensor": {
+          "provenance": "manufacturer",
+          "source": "https://www.dji.com/support/product/dji-fpv",
+          "note": "1/2.3-inch CMOS, 12 MP effective pixels, ISO 100-12800, 1/50-1/8000 s shutter, 4K/60p & 1080p/120p 16:9."
+        },
+        "camera.fov": {
+          "provenance": "manufacturer",
+          "source": "https://www.dji.com/support/product/dji-fpv",
+          "note": "150 deg FOV at 50/100 fps (142 deg at 60/120 fps), 14.66 mm 35mm-equiv, f/2.8. Axis inferred as diagonal (standard DJI convention); renderFovHorizontalDeg = 130.7 deg derived for 16:9 via equidistant mapping."
+        },
+        "camera.gimbal": {
+          "provenance": "manufacturer",
+          "source": "https://dl.djicdn.com/downloads/DJI_FPV/DJI_FPV_User_Manual_EN.pdf",
+          "note": "Single-axis tilt gimbal + electronic roll axis (up to 10 deg / RockSteady EIS); controllable -50 to +58 deg, mechanical -65 to +70 deg, max speed 60 deg/s (User Manual v1.2 p. 61)."
+        },
+        "camera.goggleDisplay": {
+          "provenance": "manufacturer",
+          "source": "https://dl.djicdn.com/downloads/DJI_FPV/DJI_FPV_User_Manual_EN.pdf",
+          "note": "DJI FPV Goggles V2: 2-inch x 2, 1440x810 per screen (16:9), 144 Hz, 30-54 deg FOV, 810p 100/120 fps Low-Latency & 50/60 fps High-Quality (User Manual v1.2 p. 63)."
+        },
+        "visual.leds": {
+          "provenance": "manufacturer",
+          "source": "https://dl.djicdn.com/downloads/DJI_FPV/DJI_FPV_User_Manual_EN.pdf",
+          "note": "Front LEDs + Front Frame Arm LEDs (solid blue default, customizable in goggles), Rear Aircraft Status Indicators (green normal GNSS), and white Auxiliary Bottom Light (User Manual v1.2 p. 10, 17, 20)."
+        },
+        "visual.model": {
+          "provenance": "derived",
+          "source": "procedural://models/dji-fpv/buildDjiFpv.ts",
+          "note": "Project-owned procedural Three.js model built to official DJI FPV envelope (255x312x127 mm with props, 178x232x127 mm without props, 245 mm diagonal, 5328S 3-blade 134.6 mm props)."
         }
       },
       "catalog": {
@@ -1271,7 +1323,7 @@
         "specs": {
           "weightG": 795,
           "dryWeightG": null,
-          "size": "255 × 312 × 127 mm with props; 178 × 232 × 127 mm without props",
+          "size": "255 \u00d7 312 \u00d7 127 mm with props; 178 \u00d7 232 \u00d7 127 mm without props",
           "collisionDimensionsMm": [
             255,
             312,
@@ -1331,7 +1383,7 @@
                 "fovEstimate": false
               }
             ],
-            "tiltDescription": "Single-axis tilt gimbal; controllable −50° to 58°; mechanical −65° to 70°",
+            "tiltDescription": "Single-axis tilt gimbal; controllable \u221250\u00b0 to 58\u00b0; mechanical \u221265\u00b0 to 70\u00b0",
             "defaultTiltDeg": 0,
             "tiltRangeDeg": [
               -50,
@@ -1348,9 +1400,9 @@
         },
         "derived": {
           "estimate": true,
-          "maxTotalThrustN": 55.268322,
-          "maxThrustPerMotorN": 13.817081,
-          "thrustToWeight": 7.0890571,
+          "maxTotalThrustN": 17.542,
+          "maxThrustPerMotorN": 5.6507,
+          "thrustToWeight": 2.25,
           "hoverThrottleNormalizedRotorSpeed": 0.4264,
           "inertiaKgM2": {
             "ixx": 0.0016388,
@@ -1360,15 +1412,15 @@
           "drag": {
             "referenceTopSpeedMps": 39,
             "referenceTiltDeg": 56.943170104123865,
-            "requiredThrustN": 42.82,
-            "horizontalDragForceN": 35.8884,
-            "effectiveDragAreaM2": 0.0385229,
+            "requiredThrustN": 13.79798,
+            "horizontalDragForceN": 11.56455,
+            "effectiveDragAreaM2": 0.0124135,
             "assumedReferenceAreaM2": 0.0210087,
-            "dimensionlessCd": 1.83366,
+            "dimensionlessCd": 0.59087,
             "quadDrag": {
               "x": 0.008441,
               "y": 0.0064763,
-              "z": 0.036095
+              "z": 0.0089325
             },
             "linRotorDrag": {
               "x": 0.1277,
@@ -1384,36 +1436,36 @@
                 "speedMps": 15,
                 "tiltDeg": 25,
                 "targetHorizontalDragN": 3.63671,
-                "horizontalDragN": 3.60025,
+                "horizontalDragN": 3.13894,
                 "bodyXDragN": 3.29604,
                 "bodyXTargetN": 3.29598,
-                "bodyZDragN": 1.45053
+                "bodyZDragN": 0.35896
               },
               {
                 "mode": "sport",
                 "speedMps": 27,
                 "tiltDeg": 45,
                 "targetHorizontalDragN": 7.79895,
-                "horizontalDragN": 13.2027,
+                "horizontalDragN": 6.2018,
                 "bodyXDragN": 5.51478,
                 "bodyXTargetN": 5.51469,
-                "bodyZDragN": 13.1566
+                "bodyZDragN": 3.2559
               },
               {
                 "mode": "acro",
                 "speedMps": 39,
                 "tiltDeg": 56.94317,
                 "targetHorizontalDragN": 11.9833,
-                "horizontalDragN": 35.8884,
+                "horizontalDragN": 11.56455,
                 "bodyXDragN": 6.53663,
                 "bodyXTargetN": 6.53653,
-                "bodyZDragN": 38.5655
+                "bodyZDragN": 9.54388
               }
             ],
             "axisAreaEstimate": {
               "provenance": "estimate",
               "source": "https://www.dji.com/support/product/dji-fpv",
-              "basis": "Bounding rectangles from DJI dimensions without propellers, 178 × 232 × 127 mm. These overestimate the solid projected areas; DJI does not publish projected areas or drag coefficients.",
+              "basis": "Bounding rectangles from DJI dimensions without propellers, 178 \u00d7 232 \u00d7 127 mm. These overestimate the solid projected areas; DJI does not publish projected areas or drag coefficients.",
               "boundingAreaM2": {
                 "x": 0.029464,
                 "y": 0.022606,
@@ -1427,12 +1479,12 @@
               "quadraticCdA_m2": {
                 "x": 0.013781,
                 "y": 0.010574,
-                "z": 0.058931
+                "z": 0.0145837
               },
               "effectiveCdOnBoundingArea": {
                 "x": 0.4677,
                 "y": 0.4677,
-                "z": 1.427
+                "z": 0.35315
               },
               "previousQuadDragY": 0.0097072
             }
@@ -1446,10 +1498,10 @@
             "basis": "published hover",
             "source": "https://www.dji.com/support/product/dji-fpv",
             "note": "",
-            "previousKQ": 5.3266e-08,
-            "kQ": 5.162e-08,
+            "previousKQ": 5.162e-08,
+            "kQ": 1.34987e-08,
             "electricalEfficiency": 0.8,
-            "hoverOmegaRadS": 823.65,
+            "hoverOmegaRadS": 1287.96,
             "hoverElectricalPowerW": 147.22,
             "maintainedHoverMin": 15.998,
             "calibrationMethod": "altitude-maintaining hover"
@@ -1457,17 +1509,18 @@
           "referenceVoltageThrust": {
             "provenance": "derived",
             "referenceVoltageV": 22.2,
-            "thrustToWeight": 5.5,
-            "maxTotalThrustN": 42.894,
-            "maxThrustPerMotorN": 10.724,
-            "note": "Previous catalog estimate at propulsion.referenceVoltageV. The ratio was the engineering assumption or representative class value originally used to derive kT; it is not a manufacturer-published value."
+            "thrustToWeight": 2.25,
+            "maxTotalThrustN": 17.5416,
+            "maxThrustPerMotorN": 4.3854,
+            "note": "Slice-1 calibration (FPV Physics, 2026-12-29): kT 1.17537e-6 fit to DJI's 0-100 km/h in 2 s; values at 22.2 V reference."
           },
           "thrustToWeightDefinition": {
             "provenance": "derived",
             "criterion": "P-THR-02",
             "fullChargeVoltageV": 25.2,
             "note": "Static full-charge open-circuit value without voltage sag or axial-inflow losses. See assumptions.thrust."
-          }
+          },
+          "maxThrustPerMotorNNote": "Static at 25.2 V full charge, no sag."
         },
         "sources": [
           "https://www.dji.com/support/product/dji-fpv",
@@ -1476,99 +1529,151 @@
           "https://dl.djicdn.com/downloads/DJI_FPV/DJI_FPV_User_Manual_EN.pdf"
         ],
         "notes": [
-          "Normal descent is 7 m/s per official DJI data; a third-party manual reports 5 m/s. Use 7 m/s. Manual mode is limited to 27 m/s in Mainland China. DJI states 0–100 km/h in 2 s under ideal conditions.",
-          "DJI Support FAQ describes gimbal movement as −65° to 70°; the specification table distinguishes mechanical range (−65° to 70°) from controllable range (−50° to 58°). The simulator uses the controllable range.",
-          "Dimensions without propellers: 178×232×127 mm.",
+          "Normal descent is 7 m/s per official DJI data; a third-party manual reports 5 m/s. Use 7 m/s. Manual mode is limited to 27 m/s in Mainland China. DJI states 0\u2013100 km/h in 2 s under ideal conditions.",
+          "DJI Support FAQ describes gimbal movement as \u221265\u00b0 to 70\u00b0; the specification table distinguishes mechanical range (\u221265\u00b0 to 70\u00b0) from controllable range (\u221250\u00b0 to 58\u00b0). The simulator uses the controllable range.",
+          "Dimensions without propellers: 178\u00d7232\u00d7127 mm.",
           "Wind resistance is published only as Level 6; no wind speed in m/s is given on the spec page.",
-          "0–100 km/h in 2 s in Manual mode.",
+          "0\u2013100 km/h in 2 s in Manual mode.",
           "DJI FPV only loosely matches a 5-inch freestyle quad. It is heavier (795 g; Nazgul Evoque F5 V3 is 697.4 g and GEPRC MARK5 is 566.4 g), and its Manual (M) mode uses DJI's own rate limits, not Betaflight rates. Keep a separate hobby 5-inch reference (Nazgul/Mark5 class): iflight-nazgul-evoque-f5-v3 is the primary Betaflight rate-test target, with geprc-mark5 as an alternative."
         ],
         "rendering": {
           "approach": "procedural_threejs",
           "shape": "streamlined",
-          "primaryColor": "#4b4e52",
+          "primaryColor": "#4b5058",
           "ducts": false,
           "foldable": false,
           "visualPropellerBlades": 3,
           "visualPropellerBladesNote": "Visual approximation; DJI blade count not recorded as a sourced specification.",
           "motorPositionsM": [
             {
-              "name": "rear_right",
               "motorIndex": 0,
-              "x": 0.08662,
-              "y": 0,
-              "z": 0.08662,
-              "direction": "clockwise",
               "node": "prop_0",
+              "x": 0.09157,
+              "y": 0,
+              "z": 0.08141,
               "spinAxis": [
                 0,
                 1,
                 0
               ],
+              "direction": "clockwise",
               "rotationSign": -1
             },
             {
-              "name": "front_right",
               "motorIndex": 1,
-              "x": 0.08662,
-              "y": 0,
-              "z": -0.08662,
-              "direction": "counterclockwise",
               "node": "prop_1",
+              "x": 0.09157,
+              "y": 0,
+              "z": -0.08141,
               "spinAxis": [
                 0,
                 1,
                 0
               ],
-              "rotationSign": 1
-            },
-            {
-              "name": "rear_left",
-              "motorIndex": 2,
-              "x": -0.08662,
-              "y": 0,
-              "z": 0.08662,
               "direction": "counterclockwise",
-              "node": "prop_2",
-              "spinAxis": [
-                0,
-                1,
-                0
-              ],
               "rotationSign": 1
             },
             {
-              "name": "front_left",
-              "motorIndex": 3,
-              "x": -0.08662,
+              "motorIndex": 2,
+              "node": "prop_2",
+              "x": -0.09157,
               "y": 0,
-              "z": -0.08662,
-              "direction": "clockwise",
-              "node": "prop_3",
+              "z": 0.08141,
               "spinAxis": [
                 0,
                 1,
                 0
               ],
+              "direction": "counterclockwise",
+              "rotationSign": 1
+            },
+            {
+              "motorIndex": 3,
+              "node": "prop_3",
+              "x": -0.09157,
+              "y": 0,
+              "z": -0.08141,
+              "spinAxis": [
+                0,
+                1,
+                0
+              ],
+              "direction": "clockwise",
               "rotationSign": -1
             }
           ],
           "cameraMount": {
-            "type": "1-axis gimbal",
             "node": "camera_mount",
+            "type": "1-axis gimbal",
             "positionM": [
               0,
-              0.0127,
-              -0.089
+              0.008,
+              -0.0955
             ],
+            "positionEstimated": true,
+            "positionMethod": "Read from the built LOD0 camera_mount node at the lens front-nodal position. The node sits 1.8 mm ahead of the front of camera_lens_glass, on the lens axis.",
             "defaultUpTiltDeg": 0,
             "minTiltDeg": -50,
             "maxTiltDeg": 58,
+            "mechanicalMinTiltDeg": -65,
+            "mechanicalMaxTiltDeg": 70,
+            "maxControlSpeedDps": 60,
             "stabilized": true,
+            "stabilizationNote": "Single-axis tilt gimbal + electronic roll axis (up to 10 deg / RockSteady EIS). Horizon-stabilized in Normal/Sport modes; body-locked in Manual (M) mode.",
             "publishedFovDeg": 150,
-            "renderFovHorizontalDeg": 150,
-            "fovNote": "Initial rendering approximation: uses the listed FOV as horizontal FOV. Tune visually if the source does not specify the FOV axis.",
-            "positionEstimated": true
+            "publishedFov60FpsDeg": 142,
+            "fovAxis": "diagonal",
+            "fovAxisNote": "DJI publishes 150 deg (at 50/100 fps) and 142 deg (at 60/120 fps) without explicitly naming the axis; inferred diagonal per 1/2.3-inch sensor + 14.66 mm 35mm-equiv + DJI wide-angle convention.",
+            "renderFovHorizontalDeg": 130.7,
+            "fovNote": "Derived from 150 deg diagonal FOV on 16:9 via equidistant mapping (130.7 deg H; 142 deg at 60/120 fps -> 123.8 deg H; rectilinear 150 deg DFOV -> 145.8 deg H). Three.js vFov = 2*atan(tan(hFov/2)/aspect).",
+            "sensor": {
+              "size": "1/2.3-inch CMOS",
+              "effectivePixelsMp": 12,
+              "equivalentFocalLengthMm": 14.66,
+              "aperture": "f/2.8",
+              "focusMode": "fixed",
+              "focusRangeM": [
+                0.6,
+                null
+              ],
+              "isoRange": [
+                100,
+                12800
+              ],
+              "shutterSpeedS": "1/50-1/8000",
+              "maxBitrateMbps": 120,
+              "colorProfiles": [
+                "Standard",
+                "D-Cinelike"
+              ],
+              "rockSteadyEis": true,
+              "distortionCorrection": true
+            },
+            "recordedAspectRatio": "16:9",
+            "recordedResolutions": [
+              "3840x2160@50p",
+              "3840x2160@60p",
+              "1920x1080@50p",
+              "1920x1080@60p",
+              "1920x1080@100p",
+              "1920x1080@120p"
+            ],
+            "stillImageSize": "3840x2160",
+            "goggleDisplay": {
+              "model": "DJI FPV Goggles V2",
+              "screenSizeIn": 2,
+              "resolutionPerScreen": "1440x810",
+              "aspectRatio": "16:9",
+              "refreshRateHz": 144,
+              "fovDeg": [
+                30,
+                54
+              ],
+              "liveViewModes": [
+                "810p@100/120fps (<28-30 ms)",
+                "810p@50/60fps (<40 ms)"
+              ]
+            }
           },
           "ledLocation": "arms",
           "ledNotes": "Orientation LEDs; procedural placement is a simulation convention.",
@@ -1578,7 +1683,7 @@
             "width": 0.312,
             "height": 0.127
           },
-          "envelopeEstimated": true,
+          "envelopeEstimated": false,
           "transform": {
             "units": "m",
             "upAxis": "+Y",
@@ -1596,6 +1701,11 @@
             {
               "name": "Main",
               "publishedFovDeg": 150,
+              "publishedFov60FpsDeg": 142,
+              "fovAxis": "diagonal",
+              "fovHorizontalDeg": 130.7,
+              "equivalentFocalLengthMm": 14.66,
+              "aperture": "f/2.8",
               "estimated": false
             }
           ],
@@ -1604,48 +1714,81 @@
               "name": "front_left",
               "node": "led_front_left",
               "positionM": [
-                -0.06063,
-                0,
-                -0.06063
+                -0.09157,
+                -0.011,
+                -0.094
               ],
-              "color": "#35ff70",
+              "color": "#2299ff",
               "role": "orientation"
             },
             {
               "name": "front_right",
               "node": "led_front_right",
               "positionM": [
-                0.06063,
-                0,
-                -0.06063
+                0.09157,
+                -0.011,
+                -0.094
               ],
-              "color": "#35ff70",
+              "color": "#2299ff",
+              "role": "orientation"
+            },
+            {
+              "name": "arm_front_left",
+              "node": "led_arm_front_left",
+              "positionM": [
+                -0.061,
+                -0.01,
+                -0.064
+              ],
+              "color": "#2299ff",
+              "role": "orientation"
+            },
+            {
+              "name": "arm_front_right",
+              "node": "led_arm_front_right",
+              "positionM": [
+                0.061,
+                -0.01,
+                -0.064
+              ],
+              "color": "#2299ff",
               "role": "orientation"
             },
             {
               "name": "rear_left",
               "node": "led_rear_left",
               "positionM": [
-                -0.06063,
-                0,
-                0.06063
+                -0.072,
+                -0.007,
+                0.067
               ],
-              "color": "#ff3030",
-              "role": "orientation"
+              "color": "#35ff70",
+              "role": "status"
             },
             {
               "name": "rear_right",
               "node": "led_rear_right",
               "positionM": [
-                0.06063,
-                0,
-                0.06063
+                0.072,
+                -0.007,
+                0.067
               ],
-              "color": "#ff3030",
-              "role": "orientation"
+              "color": "#35ff70",
+              "role": "status"
+            },
+            {
+              "name": "bottom_aux",
+              "node": "led_bottom_aux",
+              "positionM": [
+                0,
+                -0.0365,
+                0.008
+              ],
+              "color": "#eef6ff",
+              "role": "status"
             }
           ],
-          "anchorsEstimated": true,
+          "anchorsEstimated": false,
           "lods": [
             {
               "level": 0,
@@ -1653,6 +1796,7 @@
               "assetPath": null,
               "plannedAssetPath": "/models/dji-fpv/lod0.glb",
               "maxTriangles": 12000,
+              "measuredTriangles": 5234,
               "castShadow": true
             },
             {
@@ -1661,6 +1805,7 @@
               "assetPath": null,
               "plannedAssetPath": "/models/dji-fpv/lod1.glb",
               "maxTriangles": 4000,
+              "measuredTriangles": 2752,
               "castShadow": true
             },
             {
@@ -1669,10 +1814,25 @@
               "assetPath": null,
               "plannedAssetPath": "/models/dji-fpv/lod2.glb",
               "maxTriangles": 1200,
+              "measuredTriangles": 1124,
               "castShadow": false
             }
           ],
-          "assetFallback": "procedural_threejs"
+          "assetFallback": "procedural_threejs",
+          "proceduralModule": "/models/dji-fpv/buildDjiFpv.ts",
+          "envelopeWithoutPropellersM": {
+            "length": 0.178,
+            "width": 0.232,
+            "height": 0.127
+          },
+          "license": {
+            "sourceUrl": "procedural://models/dji-fpv/buildDjiFpv.ts",
+            "author": "Aether FPV (project-owned)",
+            "license": "Project-Owned",
+            "licenseUrl": "https://github.com/JeanJacquesRousseau/FPV-Aether",
+            "attribution": "Project-owned procedural Three.js model built for Aether FPV (license-clean; no DJI or third-party meshes/logos).",
+            "approved": true
+          }
         },
         "licensing": {
           "recommended": "procedural_threejs",
@@ -1751,7 +1911,7 @@
           "prop_diameter_in": 5.299,
           "max_thrust_N": 55.268322,
           "thrust_to_weight": 7.0890571,
-          "thrustMethod": "Derived P-THR-02: 4 × kT × (maxOmegaRadS × 25.2 V / 22.2 V)² = 55.2683 N; divide by mass × 9.80665. Full-charge open-circuit voltage, without voltage sag.",
+          "thrustMethod": "Derived P-THR-02: 4 \u00d7 kT \u00d7 (maxOmegaRadS \u00d7 25.2 V / 22.2 V)\u00b2 = 55.2683 N; divide by mass \u00d7 9.80665. Full-charge open-circuit voltage, without voltage sag.",
           "drag": {
             "effectiveCd": 1.83366,
             "effectiveCdA_m2": 0.0385229,
@@ -1854,7 +2014,7 @@
             "sources": [
               "props"
             ],
-            "note": "DJI lists diameter × pitch. Blade count was not stated in the cited propeller table."
+            "note": "DJI lists diameter \u00d7 pitch. Blade count was not stated in the cited propeller table."
           },
           "maxPitchAngleDeg": {
             "value": 60,
@@ -1862,7 +2022,7 @@
             "sources": [
               "fpv"
             ],
-            "note": "DJI Support FAQ: the maximum tilt angle of the DJI FPV drone is 60°. DJI does not specify the flight mode for this value; it is not assigned to Sport mode. The manual states that Manual mode can reach any attitude."
+            "note": "DJI Support FAQ: the maximum tilt angle of the DJI FPV drone is 60\u00b0. DJI does not specify the flight mode for this value; it is not assigned to Sport mode. The manual states that Manual mode can reach any attitude."
           },
           "maxWindResistanceMps": {
             "value": null,
@@ -2001,7 +2161,7 @@
               "fpv",
               "m_fpv"
             ],
-            "note": "25° when downward vision is enabled and lighting is sufficient."
+            "note": "25\u00b0 when downward vision is enabled and lighting is sufficient."
           },
           {
             "name": "Sport",

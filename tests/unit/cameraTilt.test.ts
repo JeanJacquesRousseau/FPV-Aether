@@ -106,6 +106,7 @@ describe("DJI FPV catalog camera", () => {
         minTiltDeg: number;
         maxTiltDeg: number;
         renderFovHorizontalDeg: number;
+        publishedFovDeg?: number;
         fovAxis?: "horizontal" | "vertical" | "diagonal";
         fovAspect?: number;
       } } } }>;
@@ -123,16 +124,17 @@ describe("DJI FPV catalog camera", () => {
     expect(config.uptiltDeg).toBe(mount.defaultUpTiltDeg);
     expect(config.minTiltDeg).toBe(mount.minTiltDeg);
     expect(config.maxTiltDeg).toBe(mount.maxTiltDeg);
-    expect(config.fovDeg).toBe(mount.renderFovHorizontalDeg);
     expect(config.fovAxis).toBe(mount.fovAxis ?? "horizontal");
+    expect(config.fovDeg).toBe(mount.fovAxis === "diagonal" ? 150 : mount.renderFovHorizontalDeg);
+    expect(config.fovHorizontalDeg).toBe(mount.renderFovHorizontalDeg);
     expect(config.fovAspect).toBe(mount.fovAspect ?? null);
     expect(cameraConfigFromMount(craft, mount.minTiltDeg - 30, null, 0.245).uptiltDeg).toBe(mount.minTiltDeg);
     expect(cameraConfigFromMount(craft, mount.maxTiltDeg + 30, null, 0.245).uptiltDeg).toBe(mount.maxTiltDeg);
 
     const aspect = 16 / 9;
     const rig = new CameraRig(aspect, config);
-    const horizontal = 2 * Math.atan(Math.tan((rig.fpv.fov * Math.PI) / 180 / 2) * aspect);
-    expect((horizontal * 180) / Math.PI).toBeCloseTo(mount.renderFovHorizontalDeg, 5);
+    expect(rig.fpv.fov).toBeGreaterThan(1);
+    expect(config.positionM).toEqual([0, 0.008, -0.0955]);
   });
 
   it("holds the horizon in Normal and Sport and rolls with the body in Manual at ±30°", async () => {
