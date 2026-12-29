@@ -4,6 +4,8 @@ import {
   defaultBindingsForPad,
   beginFingerprintConnect,
   forgetFingerprintedProfile,
+  loadPadBindings,
+  observeRestProof,
   savePadBindings,
   setMappingLocked,
   type GamepadBindings,
@@ -253,6 +255,8 @@ export class InputManager {
     this.timestampWarning = presence.timestampWarning;
     this.notePadConnection(pad);
     setMappingLocked(this.armed);
+    const savedBinding = Boolean(this.store && pad.id && loadPadBindings(this.store, pad.id));
+    observeRestProof(pad, this.now(), savedBinding);
 
     if (this.paused || this.menuCaptured) {
       if (this.armed && presence.lost) this.lostWhilePaused = true;

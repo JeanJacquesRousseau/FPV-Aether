@@ -1,4 +1,5 @@
-import { readFileSync, existsSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, existsSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as THREE from "three";
 import { describe, expect, it, beforeAll, vi } from "vitest";
@@ -96,5 +97,5 @@ describe("QA PR3 maps", () => {
     results.water = out;
   });
 
-  it("dump", () => { writeFileSync("/tmp/pr3-qamaps.json", JSON.stringify(results, null, 1)); });
+  it("dump", () => { writeFileSync(join(mkdtempSync(join(tmpdir(), "pr3-qamaps-")), "pr3-qamaps.json"), JSON.stringify(results, null, 1)); });
 });

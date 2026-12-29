@@ -20,11 +20,15 @@ function pad(axes: number[], buttons: boolean[] = [false, false, false, false]):
 describe("F3-12 DS4 layout lock", () => {
   it("keeps RX-then-L2 through the QA stick and trigger sequence while armed", () => {
     let current = pad([0, 0, 0, -1, 0, -1]);
+    let now = 0;
     const input = new InputManager(defaultSettings(), { addEventListener() {}, removeEventListener() {} } as unknown as Window, {
       store: null,
       readPad: () => current,
+      now: () => now,
     });
 
+    input.sample(0.001);
+    now = 500;
     input.sample(0.001);
     expect(input.getBindings().axes.roll).toBe(2);
     expect(input.getBindings().axes.pitch).toBe(4);

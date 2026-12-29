@@ -1,4 +1,5 @@
-import { readFileSync, existsSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, existsSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as THREE from "three";
 import { it, vi } from "vitest";
@@ -35,5 +36,5 @@ it("debug", async () => {
     out[lid + "/" + sid].bboxes = w.collisionRoot.children.map((m: any) => { m.geometry.computeBoundingBox(); const b = m.geometry.boundingBox; return m.name + " z[" + b.min.z.toFixed(0) + "," + b.max.z.toFixed(0) + "] n[" + b.min.x.toFixed(0) + "," + b.max.x.toFixed(0) + "] e[" + b.min.y.toFixed(0) + "," + b.max.y.toFixed(0) + "] tris=" + (m.geometry.index.count/3); }).filter((s: string) => s.includes("buildings") || true).slice(0, 40);
     { const m = w.collisionRoot.children.find((c: any) => c.name === "collision-buildings-0_0"); if (m) { const pos = m.geometry.attributes.position; const idx = m.geometry.index; let worst: any = null; for (let t = 0; t < idx.count; t += 3) { const zs = [0,1,2].map(k => pos.getZ(idx.getX(t+k))); const xs=[0,1,2].map(k=>pos.getX(idx.getX(t+k))); const ys=[0,1,2].map(k=>pos.getY(idx.getX(t+k))); const span = Math.max(...xs)-Math.min(...xs) + Math.max(...ys)-Math.min(...ys); if (!worst || span > worst.span) worst = { t, span, xs, ys, zs, idx: [0,1,2].map(k=>idx.getX(t+k)) }; } out[lid + "/" + sid].worstTri = worst; } }
   }
-  writeFileSync("/tmp/pr3-debug.json", JSON.stringify(out, null, 1));
+  writeFileSync(join(mkdtempSync(join(tmpdir(), "pr3-debug-")), "pr3-debug.json"), JSON.stringify(out, null, 1));
 });

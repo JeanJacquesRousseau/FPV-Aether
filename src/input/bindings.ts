@@ -112,12 +112,20 @@ export function setMappingLocked(locked: boolean): void {
   mappingLocked = locked;
 }
 
+/** Clear every cached layout and unlock mapping. Tests use this between cases. */
+export function clearFingerprintedProfiles(): void {
+  fingerprintedProfiles.clear();
+  mappingLocked = false;
+  restProof = null;
+}
+
 /** Forget a cached layout so a later disarmed connect can fingerprint again. */
 export function forgetFingerprintedProfile(padId: string): void {
   if (mappingLocked || !padId) return;
   for (const key of [...fingerprintedProfiles.keys()]) {
     if (key === padId || key.startsWith(`${padId}|`)) fingerprintedProfiles.delete(key);
   }
+  if (restProof && (restProof.key === padId || restProof.key.startsWith(`${padId}|`))) restProof = null;
 }
 
 /** Drop cached layouts for this pad so the next disarmed rest sample fingerprints again. */
@@ -139,24 +147,82 @@ export function defaultBindingsForPad(pad: FingerprintPad): GamepadBindings {
   return cloneBindings(STANDARD_BINDINGS);
 }
 
+export const REST_PROOF_MS = 500;
+const PROOF_STICK_REST = 0.1;
+const PROOF_TRIGGER_REST = 0.1;
+const PROOF_FULL_DEFLECT = 0.99;
+
+const CANDIDATE_PROFILES = [
+  { id: "rx-then-l2", bindings: DS4_BT_RX_THEN_L2, sticks: [0, 1, 2, 4], triggers: [3, 5] },
+  { id: "l2-then-rx", bindings: DS4_BT_L2_THEN_RX, sticks: [0, 1, 3, 4], triggers: [2, 5] },
+] as const;
+
+/** Union of stick axes across both candidate layouts. */
+const CANDIDATE_STICK_AXES = [0, 1, 2, 3, 4];
+
+let restProof: { key: string; profileId: string; startedMs: number } | null = null;
+
+function profileFitsRest(axes: number[], profile: (typeof CANDIDATE_PROFILES)[number]): boolean {
+  const sticksRest = profile.sticks.every((index) => near(axes[index], 0, PROOF_STICK_REST));
+  const triggersRest = profile.triggers.every((index) => near(axes[index], -1, PROOF_TRIGGER_REST));
+  return sticksRest && triggersRest;
+}
+
+function candidateStickAtFullDeflection(axes: number[], fitting: (typeof CANDIDATE_PROFILES)[number] | null): boolean {
+  return CANDIDATE_STICK_AXES.some((index) => {
+    // A trigger at rest sits at -1. That axis is a stick only for the other profile.
+    if (fitting && (fitting.triggers as readonly number[]).includes(index)) return false;
+    return Math.abs(axes[index] ?? 0) >= PROOF_FULL_DEFLECT;
+  });
+}
+
+/**
+ * Confirm a mapping "" layout only after a rest proof.
+ * A single snapshot cannot tell a trigger at rest (-1) from a stick at full deflection (-1).
+ */
+export function observeRestProof(pad: FingerprintPad, nowMs: number, hasSavedBinding = false): void {
+  if (mappingLocked || hasSavedBinding) return;
+  if (!pad.id || pad.mapping !== "") {
+    restProof = null;
+    return;
+  }
+  if (!(isDualShock4Product(pad.id) || isDualShock4Id(pad.id))) {
+    restProof = null;
+    return;
+  }
+  const key = fingerprintCacheKey(pad);
+  if (fingerprintedProfiles.has(key)) return;
+  if (pad.axes.length < 6) {
+    restProof = null;
+    return;
+  }
+
+  const fitting = CANDIDATE_PROFILES.filter((profile) => profileFitsRest(pad.axes, profile));
+  const unique = fitting.length === 1 ? fitting[0] : null;
+  if (!unique || candidateStickAtFullDeflection(pad.axes, unique)) {
+    restProof = null;
+    return;
+  }
+  if (!restProof || restProof.key !== key || restProof.profileId !== unique.id) {
+    restProof = { key, profileId: unique.id, startedMs: nowMs };
+    return;
+  }
+  if (nowMs - restProof.startedMs >= REST_PROOF_MS) {
+    fingerprintedProfiles.set(key, cloneBindings(unique.bindings));
+    restProof = null;
+  }
+}
+
+export function resetRestProof(): void {
+  restProof = null;
+}
+
 function resolveFingerprintedProfile(pad: FingerprintPad): GamepadBindings | null {
   const key = pad.id ? fingerprintCacheKey(pad) : "";
   if (key && fingerprintedProfiles.has(key) && pad.mapping !== "standard") {
     return cloneBindings(fingerprintedProfiles.get(key)!);
   }
-  // A cached layout for the same id but a different axis count, button count, or mapping is a mismatch.
-  if (pad.id && pad.mapping !== "standard") {
-    for (const cached of fingerprintedProfiles.keys()) {
-      if (cached.startsWith(`${pad.id}|`) && cached !== key) return null;
-    }
-  }
-  // Fingerprint only while disarmed, and only from a resting pose.
-  if (mappingLocked) return null;
-  const fingerprinted = fingerprintDs4BtProfile(pad);
-  if (fingerprinted && key) {
-    fingerprintedProfiles.set(key, fingerprinted);
-    return fingerprinted;
-  }
+  // Unconfirmed layouts are not cached and are not treated as known.
   return null;
 }
 
