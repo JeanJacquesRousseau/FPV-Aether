@@ -199,6 +199,7 @@ export class WeatherPanel {
     buttons.forEach((button, index) => {
       button.classList.toggle("selected", button.dataset.preset === this.state.presetId);
       button.classList.toggle("focused", index === this.focus);
+      button.dataset.focused = index === this.focus ? "true" : "false";
     });
     const quality = this.root.querySelector<HTMLSelectElement>("#weather-quality");
     if (quality) quality.value = this.state.quality;

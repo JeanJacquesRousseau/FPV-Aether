@@ -214,7 +214,10 @@ export async function startApp(): Promise<void> {
     rig.setAspect(size.aspect);
 
     const menu = input.pollMenu(now);
-    if (menu.openWeather && !weatherPanel.isOpen()) openWeather();
+    if (menu.openWeather) {
+      if (weatherPanel.isOpen()) closeWeather(false);
+      else openWeather();
+    }
     if (weatherPanel.isOpen()) {
       if (menu.disconnected) {
         weatherPanel.hide();

@@ -179,16 +179,26 @@ export class InputManager {
     const keys = this.menuCaptured ? this.keyboard.consumeMenuEdges() : {
       up: false, down: false, left: false, right: false, select: false, cancel: false, reset: false, tabPrev: false, tabNext: false,
     };
-    const options = pad.buttons[9] === true;
+    const resolved = resolveInputConfig(this.settings, pad, this.store);
+    const selectButton = resolved.buttons.arm;
+    const cancelButton = resolved.buttons.reset;
+    const resetButton = resolved.buttons.debug;
+    const optionsButton = 9;
+    const options = pad.buttons[optionsButton] === true;
     const optionsEdge = options && !this.prevOptions;
     this.prevOptions = options;
     const weatherKey = this.keyboard.consumeWeatherEdge();
     const edge = (index: number): boolean => pad.buttons[index] === true && this.prevMenuButtons[index] !== true;
-    this.prevMenuButtons = pad.buttons;
+    const selectEdge = edge(selectButton);
+    const cancelEdge = edge(cancelButton);
+    const resetEdge = edge(resetButton);
+    const tabPrevEdge = edge(4);
+    const tabNextEdge = edge(5);
+    this.prevMenuButtons = pad.buttons.slice();
     let moveX = keys.right ? 1 : keys.left ? -1 : 0;
     let moveY = keys.down ? 1 : keys.up ? -1 : 0;
-    const stickX = pad.axes[0] ?? 0;
-    const stickY = pad.axes[1] ?? 0;
+    const stickX = pad.axes[resolved.axes.yaw] ?? 0;
+    const stickY = pad.axes[resolved.axes.throttle] ?? 0;
     const dpadX = (pad.buttons[15] ? 1 : 0) + (pad.buttons[14] ? -1 : 0);
     const dpadY = (pad.buttons[13] ? 1 : 0) + (pad.buttons[12] ? -1 : 0);
     const axisX = Math.abs(stickX) > 0.5 ? Math.sign(stickX) : dpadX;
@@ -214,11 +224,11 @@ export class InputManager {
       disconnected: !pad.connected && this.latchedPad !== null,
       moveX,
       moveY,
-      select: keys.select || (this.menuCaptured && edge(0)),
-      cancel: keys.cancel || (this.menuCaptured && edge(1)),
-      reset: keys.reset || (this.menuCaptured && edge(3)),
-      tabPrev: keys.tabPrev || (this.menuCaptured && edge(4)),
-      tabNext: keys.tabNext || (this.menuCaptured && edge(5)),
+      select: keys.select || (this.menuCaptured && selectEdge),
+      cancel: keys.cancel || (this.menuCaptured && cancelEdge),
+      reset: keys.reset || (this.menuCaptured && resetEdge),
+      tabPrev: keys.tabPrev || (this.menuCaptured && tabPrevEdge),
+      tabNext: keys.tabNext || (this.menuCaptured && tabNextEdge),
       buttonsHeld,
     };
   }
