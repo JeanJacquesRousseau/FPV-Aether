@@ -1,7 +1,6 @@
 import type { LocationDefinition } from "../data/locationsCatalog";
 import { hasMapKey, type MapKeys } from "./mapKeys";
 import { TestFieldWorld } from "./testField";
-import { TilesWorld } from "./tilesWorld";
 import type { World, WorldLoadContext } from "./types";
 
 export interface LoadedWorld {
@@ -48,6 +47,7 @@ export async function loadLocationWorld(
     };
   }
 
+  const { TilesWorld } = await import("./tilesWorld");
   const tiles = new TilesWorld(location, keys);
   const result = await tiles.load(context);
   if (result.ok) {

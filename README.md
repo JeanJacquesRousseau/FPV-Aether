@@ -29,7 +29,7 @@ src/
   input/      DualShock 4, keyboard, calibration, localStorage settings
   sim/        fixed-timestep loop and render interpolation
   physics/    FlightModel interface and placeholder quad
-  world/      World interface, test field, 3D Tiles worlds
+  world/      World interface, test field, lazy-loaded 3D Tiles worlds
   render/     renderer, FPV/chase cameras, aircraft visuals
   ui/         menu, OSD, debug overlay, settings
 docs/contracts/
