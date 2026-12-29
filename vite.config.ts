@@ -1,5 +1,19 @@
 import { defineConfig, type Plugin } from "vite";
-import { chunkBudgetKb, chunkSizeKb } from "./scripts/chunkBudgets";
+
+const THREE_CHUNK_BUDGET_KB = 800;
+const INDEX_CHUNK_BUDGET_KB = 310;
+const DEFAULT_CHUNK_BUDGET_KB = 500;
+
+function chunkBudgetKb(fileName: string): number {
+  const base = fileName.split("/").pop() ?? fileName;
+  if (base.startsWith("three-") && base.endsWith(".js")) return THREE_CHUNK_BUDGET_KB;
+  if (base.startsWith("index-") && base.endsWith(".js")) return INDEX_CHUNK_BUDGET_KB;
+  return DEFAULT_CHUNK_BUDGET_KB;
+}
+
+function chunkSizeKb(code: string): number {
+  return Buffer.byteLength(code, "utf8") / 1000;
+}
 
 function emitDecodersOnce(): Plugin {
   return {
