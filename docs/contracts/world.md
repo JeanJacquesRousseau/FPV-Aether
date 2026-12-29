@@ -50,6 +50,7 @@ Source of truth: `src/data/locationsCatalog.ts`.
 interface CollisionWorld {
   getGroundDown(north: number, east: number): number | null;
   queryCollision(origin: NedVec3, direction: NedVec3, maxDistance: number): CollisionHit | null;
+  sweepCollision?(from: NedVec3, to: NedVec3, radius: number): SweepCollisionHit;
 }
 ```
 
@@ -69,6 +70,8 @@ Real-world locations load Terrarium terrain and OSM buildings from `/maps/<id>/`
 ## Collision
 
 Collision and ground height always come from open-data geometry (three-mesh-bvh on terrain, buildings, and the Olympic collision GLB). Google meshes are never used for collision.
+
+Water classification uses `WaterPolygonIndex` for `sampleGround`, `queryCollision`, and the rendered water mesh. Ground height for both `sampleGround` and a downward `queryCollision` comes from the bilinear heightfield, so the 20 m terrain mesh triangulation cannot disagree with the sampler. Building and landmark hits stay on the collision meshes. Hits also carry a `material` (`grass`, `asphalt`, `concrete`, `wood`, `snow`, `water`); see `docs/collision-materials.md`. `sweepCollision` is optional and returns `{ hit, toi, point, normal, material, startedInside }`.
 
 The drone must not enter a chunk whose collision data is not loaded. `clampToLoadedChunks` holds at the boundary and the UI shows `Loading map`.
 

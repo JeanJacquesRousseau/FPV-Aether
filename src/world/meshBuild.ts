@@ -6,6 +6,8 @@ export interface BuildingFootprint {
   heightM: number;
   ring: Array<[number, number]>;
   holes?: Array<Array<[number, number]>>;
+  material?: "grass" | "asphalt" | "concrete" | "wood" | "snow" | "water";
+  tags?: Record<string, string>;
 }
 
 /** Signed area in the (east, north) plane. Positive means counter-clockwise. */
@@ -118,12 +120,22 @@ function terrainMeshFromIndices(
   for (let r = 0; r < rows - 1; r++) {
     for (let c = 0; c < cols - 1; c++) {
       const i = r * cols + c;
-      const corners = [i, i + 1, i + cols, i + cols + 1];
-      const waterCount = corners.filter((index) => waterAt[index]).length;
-      const triangleWater = waterCount >= 2;
-      if (isWater && surface === "water" && !triangleWater) continue;
-      if (isWater && surface === "land" && triangleWater) continue;
-      indices.push(i, i + 1, i + cols, i + 1, i + cols + 1, i + cols);
+      // Classify each triangle by the same water test used at runtime, sampled
+      // at the triangle centroid. A 20 m cell is no longer painted water just
+      // because two of its four corners are water.
+      const emit = (ia: number, ib: number, ic: number) => {
+        if (isWater) {
+          const north = (positions[ia * 3]! + positions[ib * 3]! + positions[ic * 3]!) / 3;
+          const east = (positions[ia * 3 + 1]! + positions[ib * 3 + 1]! + positions[ic * 3 + 1]!) / 3;
+          const down = (positions[ia * 3 + 2]! + positions[ib * 3 + 2]! + positions[ic * 3 + 2]!) / 3;
+          const triangleWater = isWater(north, east, grid.originElev - down);
+          if (surface === "water" && !triangleWater) return;
+          if (surface === "land" && triangleWater) return;
+        }
+        indices.push(ia, ib, ic);
+      };
+      emit(i, i + 1, i + cols);
+      emit(i + 1, i + cols + 1, i + cols);
     }
   }
   if (indices.length === 0) return null;
@@ -199,7 +211,10 @@ export function buildBuildingsMesh(buildings: BuildingFootprint[], grid: Terrain
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
   const material = new THREE.MeshStandardMaterial({ color: 0xb7aa98, roughness: 0.85, metalness: 0.02 });
-  return new THREE.Mesh(geometry, material);
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.userData.surface = "building";
+  mesh.userData.material = buildings[0]?.material ?? "concrete";
+  return mesh;
 }
 
 function float32RoofArea(positions: number[], ia: number, ib: number, ic: number): number {

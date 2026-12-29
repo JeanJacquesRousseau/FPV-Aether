@@ -1,5 +1,8 @@
 export interface WaterPolygon {
-  ring: Array<[number, number]>;
+  /** Legacy outer ring. Prefer `outer` when present. */
+  ring?: Array<[number, number]>;
+  outer?: Array<[number, number]>;
+  inners?: Array<Array<[number, number]>>;
 }
 
 interface PolygonBounds {
@@ -7,6 +10,12 @@ interface PolygonBounds {
   maxNorth: number;
   minEast: number;
   maxEast: number;
+}
+
+export function waterOuterRing(poly: WaterPolygon): Array<[number, number]> {
+  const ring = poly.outer ?? poly.ring;
+  if (!ring || ring.length < 3) return [];
+  return ring;
 }
 
 export function pointInRing(north: number, east: number, ring: Array<[number, number]>): boolean {
@@ -20,8 +29,17 @@ export function pointInRing(north: number, east: number, ring: Array<[number, nu
   return inside;
 }
 
+export function polygonContainsPoint(poly: WaterPolygon, north: number, east: number): boolean {
+  const outer = waterOuterRing(poly);
+  if (outer.length < 3 || !pointInRing(north, east, outer)) return false;
+  for (const inner of poly.inners ?? []) {
+    if (inner.length >= 3 && pointInRing(north, east, inner)) return false;
+  }
+  return true;
+}
+
 export function polygonsContainPoint(polygons: WaterPolygon[], north: number, east: number): boolean {
-  return polygons.some((poly) => pointInRing(north, east, poly.ring));
+  return polygons.some((poly) => polygonContainsPoint(poly, north, east));
 }
 
 function ringBounds(ring: Array<[number, number]>): PolygonBounds {
@@ -53,7 +71,7 @@ export class WaterPolygonIndex {
     cellM = 64,
   ) {
     this.cellM = cellM;
-    this.bounds = polygons.map((poly) => ringBounds(poly.ring));
+    this.bounds = polygons.map((poly) => ringBounds(waterOuterRing(poly)));
     if (polygons.length === 0) {
       this.minNorth = 0;
       this.minEast = 0;
@@ -99,7 +117,7 @@ export class WaterPolygonIndex {
     for (const index of candidates) {
       const bound = this.bounds[index]!;
       if (north < bound.minNorth || north > bound.maxNorth || east < bound.minEast || east > bound.maxEast) continue;
-      if (pointInRing(north, east, this.polygons[index]!.ring)) return true;
+      if (polygonContainsPoint(this.polygons[index]!, north, east)) return true;
     }
     return false;
   }

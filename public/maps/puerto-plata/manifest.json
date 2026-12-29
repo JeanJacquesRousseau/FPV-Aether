@@ -21,6 +21,8 @@
     "cellM": 20
   },
   "buildingsUrl": "/maps/puerto-plata/buildings.json",
+  "waterUrl": "/maps/puerto-plata/water.json",
+  "surfacesUrl": "/maps/puerto-plata/surfaces.json",
   "chunks": [
     {
       "id": "-13_-7",
@@ -2784,6 +2786,5 @@
     }
   ],
   "googleHeightOffsetM": 0,
-  "osmBuildingCount": 1517,
-  "waterUrl": "/maps/puerto-plata/water.json"
+  "osmBuildingCount": 1517
 }

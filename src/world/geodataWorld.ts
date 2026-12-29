@@ -2,14 +2,16 @@ import * as THREE from "three";
 import { geoToNed, headingDegToYawRad } from "../coords/geo";
 import { createNedRenderRoot } from "../coords/nedRender";
 import { quatFromYaw } from "../physics/math";
-import type { CollisionHit, GroundSample, Vec3 } from "../physics/types";
+import type { CollisionHit, GroundSample, SurfaceMaterial, SweepCollisionHit, Vec3 } from "../physics/types";
 import type { LocationDefinition, LocationSpawn } from "../data/locationsCatalog";
 import { resolveSpawn } from "../data/locationsCatalog";
 import { openDataAttributions } from "./attributions";
 import { buildBvh, installBvh } from "./bvh";
 import { raycastNedLocal } from "./nedCollision";
 import { buildBuildingsMesh, buildTerrainSurfaces, type BuildingFootprint } from "./meshBuild";
-import { isWaterSurface, WaterPolygonIndex, type WaterPolygon } from "./waterMask";
+import { isWaterSurface, WaterPolygonIndex, waterOuterRing, type WaterPolygon } from "./waterMask";
+import { materialAtPoint, materialFromOsmTags, type SurfacePolygon, type SurfaceWay } from "./surfaceMaterial";
+import { sweepNedLocal } from "./sweepCollision";
 import {
   isOlympicLandmarkChunk,
   loadOlympicLandmark,
@@ -35,6 +37,7 @@ interface MapManifest {
   terrain: { url: string };
   buildingsUrl: string;
   waterUrl?: string;
+  surfacesUrl?: string;
   chunks: Array<{ id: string; boundsLocal: [number, number, number, number] }>;
   landmarks?: Array<{ id: string; url: string; collisionUrl?: string }>;
 }
@@ -48,11 +51,15 @@ export class GeodataWorld implements World {
   private readonly visualRoot = new THREE.Group();
   private readonly collisionRoot = new THREE.Group();
   private readonly collisionNed = new THREE.Group();
+  private readonly collisionStructures = new THREE.Group();
   private scene: THREE.Scene | null = null;
   private grid: TerrainGrid | null = null;
   private buildings: BuildingFootprint[] = [];
   private waterPolygons: WaterPolygon[] = [];
   private waterIndex = new WaterPolygonIndex([]);
+  private surfacePolygons: SurfacePolygon[] = [];
+  private surfaceWays: SurfaceWay[] = [];
+  private buildingCells = new Map<string, BuildingFootprint[]>();
   private manifest: MapManifest | null = null;
   private readonly loadedChunks = new Set<string>();
   private readonly pendingChunks = new Set<string>();
@@ -83,17 +90,28 @@ export class GeodataWorld implements World {
       this.manifest = manifest;
       this.grid = decodeTerrainBin(terrainBuf);
       this.buildings = buildingsJson.buildings ?? [];
+      this.indexBuildings();
       this.waterPolygons = [];
       this.waterIndex = new WaterPolygonIndex([]);
+      this.surfacePolygons = [];
+      this.surfaceWays = [];
       if (manifest.waterUrl) {
-        try {
-          const waterJson = (await fetchJson(manifest.waterUrl)) as { polygons?: WaterPolygon[] };
-          this.waterPolygons = waterJson.polygons ?? [];
-        } catch {
-          this.waterPolygons = [];
-        }
+        const waterJson = (await fetchJson(manifest.waterUrl)) as { polygons?: WaterPolygon[] };
+        this.waterPolygons = (waterJson.polygons ?? []).map((poly) => ({
+          outer: waterOuterRing(poly),
+          inners: poly.inners ?? [],
+          ring: waterOuterRing(poly),
+        }));
       }
       this.waterIndex = new WaterPolygonIndex(this.waterPolygons);
+      if (manifest.surfacesUrl) {
+        const surfaces = (await fetchJson(manifest.surfacesUrl)) as {
+          polygons?: SurfacePolygon[];
+          ways?: SurfaceWay[];
+        };
+        this.surfacePolygons = surfaces.polygons ?? [];
+        this.surfaceWays = surfaces.ways ?? [];
+      }
     } catch (error) {
       const message = error instanceof Error ? error.message : "open-data load failed";
       return {
@@ -108,6 +126,8 @@ export class GeodataWorld implements World {
     this.collisionRoot.name = "geodata-collision";
     this.collisionRoot.visible = false;
     this.collisionNed.name = "geodata-collision-ned";
+    this.collisionStructures.name = "geodata-collision-structures";
+    this.collisionNed.add(this.collisionStructures);
     this.nedRoot.add(this.visualRoot, this.collisionRoot);
     this.nedRoot.updateMatrixWorld(true);
     context.scene.add(this.nedRoot);
@@ -144,6 +164,8 @@ export class GeodataWorld implements World {
     disposeGroup(this.visualRoot);
     disposeGroup(this.collisionRoot);
     this.collisionNed.clear();
+    this.collisionStructures.clear();
+    this.collisionNed.add(this.collisionStructures);
     this.nedRoot.clear();
     for (const name of ["geodata-hemi", "geodata-sun"]) {
       const obj = this.scene?.getObjectByName(name);
@@ -155,6 +177,9 @@ export class GeodataWorld implements World {
     this.buildings = [];
     this.waterPolygons = [];
     this.waterIndex = new WaterPolygonIndex([]);
+    this.surfacePolygons = [];
+    this.surfaceWays = [];
+    this.buildingCells.clear();
     this.landmark = null;
     this.landmarkCollisionReady = false;
   }
@@ -204,8 +229,12 @@ export class GeodataWorld implements World {
     }
     const terrain = terrainDown(this.grid, north, east);
     if (terrain === null) return { loaded: false, down: null, surface: null, water: false };
-    const hit = this.rayOpenData({ x: north, y: east, z: terrain - 400 }, { x: 0, y: 0, z: 1 }, 800);
-    if (hit && hit.point.z < terrain - 0.05) {
+    const nearbyBuilding = (this.buildingCells.get(`${Math.floor(north / 64)}_${Math.floor(east / 64)}`) ?? []).length > 0;
+    const hit = nearbyBuilding || this.landmarkCollisionReady
+      ? this.rayOpenData({ x: north, y: east, z: terrain - 400 }, { x: 0, y: 0, z: 1 }, 800, true)
+      : null;
+    const roofOrWall = hit && hit.surface !== "water" && hit.surface !== "terrain" && hit.point.z < terrain - 0.05;
+    if (roofOrWall && hit) {
       return {
         loaded: true,
         down: hit.point.z,
@@ -219,10 +248,23 @@ export class GeodataWorld implements World {
   }
 
   queryCollision(origin: Vec3, direction: Vec3, maxDistance: number): CollisionHit | null {
-    const building = this.rayOpenData(origin, direction, maxDistance);
+    // Ground height comes from the same bilinear heightfield as sampleGround.
+    // The 20 m terrain mesh is two planes per cell, so a mesh ray can differ
+    // from that sampler by more than 0.10 m even on open terrain.
+    const building = this.rayOpenData(origin, direction, maxDistance, true);
     const terrain = this.rayTerrain(origin, direction, maxDistance);
     const hit = building && terrain ? (building.distance <= terrain.distance ? building : terrain) : (building ?? terrain);
-    return hit ? this.tagWaterHit(hit) : null;
+    return hit ? this.decorateHit(hit) : null;
+  }
+
+  sweepCollision(from: Vec3, to: Vec3, radius: number): SweepCollisionHit {
+    const sweep = sweepNedLocal(this.collisionNed, from, to, radius);
+    if (!sweep.hit) return sweep;
+    const elevationM = this.grid ? this.grid.originElev - sweep.point.z : 0;
+    if (this.isWaterAt(sweep.point.x, sweep.point.y, elevationM)) {
+      return { ...sweep, material: "water" };
+    }
+    return sweep;
   }
 
   isCollisionReady(position: Vec3, radiusM = 0.2): boolean {
@@ -330,17 +372,20 @@ export class GeodataWorld implements World {
       collisionTerrain.geometry = surfaces.land.geometry.clone();
       collisionTerrain.name = `collision-terrain-${id}`;
       collisionTerrain.userData.surface = "terrain";
+      collisionTerrain.userData.material = "grass";
       this.collisionRoot.add(collisionTerrain);
       this.addNedCollider(collisionTerrain);
     }
     if (surfaces.water) {
       surfaces.water.name = `water-${id}`;
       surfaces.water.userData.surface = "water";
+      surfaces.water.userData.material = "water";
       this.visualRoot.add(surfaces.water);
       const collisionWater = surfaces.water.clone();
       collisionWater.geometry = surfaces.water.geometry.clone();
       collisionWater.name = `collision-water-${id}`;
       collisionWater.userData.surface = "water";
+      collisionWater.userData.material = "water";
       this.collisionRoot.add(collisionWater);
       this.addNedCollider(collisionWater);
     }
@@ -360,6 +405,7 @@ export class GeodataWorld implements World {
     }
     buildBvh(this.collisionRoot);
     buildBvh(this.collisionNed);
+    buildBvh(this.collisionStructures);
     this.nedRoot.updateMatrixWorld(true);
     this.collisionNed.updateMatrixWorld(true);
     this.loadedChunks.add(id);
@@ -367,15 +413,30 @@ export class GeodataWorld implements World {
 
   private rayTerrain(origin: Vec3, direction: Vec3, maxDistance: number): CollisionHit | null {
     if (!this.grid) return null;
+    const length = Math.hypot(direction.x, direction.y, direction.z);
+    if (length < 1e-12) return null;
+    const dir = { x: direction.x / length, y: direction.y / length, z: direction.z / length };
+    if (Math.abs(dir.x) < 1e-8 && Math.abs(dir.y) < 1e-8 && dir.z > 0) {
+      const ground = terrainDown(this.grid, origin.x, origin.y);
+      if (ground === null || origin.z > ground) return null;
+      const distance = ground - origin.z;
+      if (distance > maxDistance) return null;
+      return {
+        point: { x: origin.x, y: origin.y, z: ground },
+        normal: { x: 0, y: 0, z: -1 },
+        distance,
+        surface: this.isWaterAt(origin.x, origin.y, this.grid.originElev - ground) ? "water" : "terrain",
+      };
+    }
     const steps = Math.max(2, Math.ceil(maxDistance / 4));
     let prev = origin;
     let prevDown = terrainDown(this.grid, origin.x, origin.y);
     for (let i = 1; i <= steps; i++) {
       const t = (i / steps) * maxDistance;
       const point = {
-        x: origin.x + direction.x * t,
-        y: origin.y + direction.y * t,
-        z: origin.z + direction.z * t,
+        x: origin.x + dir.x * t,
+        y: origin.y + dir.y * t,
+        z: origin.z + dir.z * t,
       };
       const ground = terrainDown(this.grid, point.x, point.y);
       if (ground !== null && prevDown !== null && prev.z <= prevDown && point.z >= ground) {
@@ -403,14 +464,62 @@ export class GeodataWorld implements World {
     });
   }
 
-  private tagWaterHit(hit: CollisionHit): CollisionHit {
-    if (hit.surface === "building" || hit.surface === "landmark") return hit;
-    if (!this.grid) return hit;
-    const elevationM = this.grid.originElev - hit.point.z;
-    if (this.isWaterAt(hit.point.x, hit.point.y, elevationM) || hit.surface === "water") {
-      return { ...hit, surface: "water" };
+  private decorateHit(hit: CollisionHit): CollisionHit {
+    if (hit.surface === "building") {
+      return { ...hit, material: this.buildingMaterialAt(hit.point.x, hit.point.y) };
     }
-    return hit;
+    if (hit.surface === "landmark") {
+      return { ...hit, material: "concrete" };
+    }
+    if (!this.grid) return { ...hit, material: hit.material ?? "grass" };
+    // Use the same heightfield elevation as sampleGround so coastal sea-level
+    // classification cannot disagree with a mesh hit that sits a few centimetres off.
+    const terrain = terrainDown(this.grid, hit.point.x, hit.point.y);
+    const elevationM = terrain === null ? this.grid.originElev - hit.point.z : this.grid.originElev - terrain;
+    // Water classification uses the grid index only. The water mesh stays tagged
+    // surface='water', but a mesh hit is not a second classification path.
+    if (this.isWaterAt(hit.point.x, hit.point.y, elevationM)) {
+      return { ...hit, surface: "water", material: "water" };
+    }
+    const material = materialAtPoint(hit.point.x, hit.point.y, this.surfacePolygons, this.surfaceWays, "grass");
+    return { ...hit, surface: hit.surface === "water" ? "terrain" : hit.surface, material };
+  }
+
+  private indexBuildings(): void {
+    this.buildingCells.clear();
+    for (const building of this.buildings) {
+      const keys = new Set<string>();
+      let minN = Infinity;
+      let maxN = -Infinity;
+      let minE = Infinity;
+      let maxE = -Infinity;
+      for (const [north, east] of building.ring) {
+        minN = Math.min(minN, north);
+        maxN = Math.max(maxN, north);
+        minE = Math.min(minE, east);
+        maxE = Math.max(maxE, east);
+      }
+      for (let n = Math.floor(minN / 64); n <= Math.floor(maxN / 64); n++) {
+        for (let e = Math.floor(minE / 64); e <= Math.floor(maxE / 64); e++) {
+          keys.add(`${n}_${e}`);
+        }
+      }
+      for (const key of keys) {
+        const cell = this.buildingCells.get(key) ?? [];
+        cell.push(building);
+        this.buildingCells.set(key, cell);
+      }
+    }
+  }
+
+  private buildingMaterialAt(north: number, east: number): SurfaceMaterial {
+    const cell = this.buildingCells.get(`${Math.floor(north / 64)}_${Math.floor(east / 64)}`) ?? [];
+    for (const building of cell) {
+      if (pointInRingNed(north, east, building.ring)) {
+        return building.material ?? materialFromOsmTags(building.tags, "building");
+      }
+    }
+    return "concrete";
   }
 
   private addNedCollider(source: THREE.Object3D): void {
@@ -423,10 +532,24 @@ export class GeodataWorld implements World {
       const base = obj.name || source.name;
       mesh.name = source.name.includes("olympic") || source.name.includes("landmark") ? `landmark-${base}` : base;
       mesh.userData.surface = obj.userData.surface ?? source.userData.surface;
+      mesh.userData.material =
+        obj.userData.material ??
+        source.userData.material ??
+        (mesh.userData.surface === "water"
+          ? "water"
+          : mesh.name.includes("landmark")
+            ? "concrete"
+            : mesh.userData.surface === "building"
+              ? "concrete"
+              : "grass");
       mesh.matrixAutoUpdate = false;
       mesh.matrix.identity();
       mesh.matrixWorld.identity();
-      this.collisionNed.add(mesh);
+      if (mesh.userData.surface === "building" || mesh.userData.surface === "landmark" || mesh.name.includes("landmark") || mesh.name.includes("building")) {
+        this.collisionStructures.add(mesh);
+      } else {
+        this.collisionNed.add(mesh);
+      }
     });
   }
 
@@ -443,8 +566,8 @@ export class GeodataWorld implements World {
     return !chunksTouching(position, radiusM).some((id) => isOlympicLandmarkChunk(id));
   }
 
-  private rayOpenData(origin: Vec3, direction: Vec3, maxDistance: number): CollisionHit | null {
-    return raycastNedLocal(this.collisionNed, origin, direction, maxDistance);
+  private rayOpenData(origin: Vec3, direction: Vec3, maxDistance: number, skipGround = false): CollisionHit | null {
+    return raycastNedLocal(skipGround ? this.collisionStructures : this.collisionNed, origin, direction, maxDistance);
   }
 
   private async loadOlympicLandmarkSlot(): Promise<void> {
@@ -471,6 +594,18 @@ export class GeodataWorld implements World {
 function footprintInChunk(building: BuildingFootprint, minN: number, minE: number, size: number): boolean {
   return building.ring.some(([north, east]) => north >= minN && north < minN + size && east >= minE && east < minE + size);
 }
+
+function pointInRingNed(north: number, east: number, ring: Array<[number, number]>): boolean {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [ni, ei] = ring[i]!;
+    const [nj, ej] = ring[j]!;
+    const intersects = ei > east !== ej > east && north < ((nj - ni) * (east - ei)) / (ej - ei + 0.0) + ni;
+    if (intersects) inside = !inside;
+  }
+  return inside;
+}
+
 
 function assetUrl(path: string): string {
   if (/^https?:/.test(path)) return path;

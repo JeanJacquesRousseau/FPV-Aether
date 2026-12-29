@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import * as THREE from "three";
 import { parseLocationsCatalog } from "../../src/data/locationsCatalog";
 import { GeodataWorld } from "../../src/world/geodataWorld";
-import type { WaterPolygon } from "../../src/world/waterMask";
+import { waterOuterRing, type WaterPolygon } from "../../src/world/waterMask";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
 const WATER_WORLDS = ["puerto-plata", "cabarete", "montreal"] as const;
@@ -58,7 +58,7 @@ describe("water mesh and contact", () => {
       let north = 0;
       let east = 0;
       if (polygons.length > 0) {
-        const centroid = polygonCentroid(polygons[0]!.ring);
+        const centroid = polygonCentroid(waterOuterRing(polygons[0]!));
         north = centroid.north;
         east = centroid.east;
       } else if (locationId === "cabarete") {

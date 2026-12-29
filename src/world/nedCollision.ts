@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { nedToRender, renderToNed } from "../coords/nedRender";
-import type { CollisionHit, Vec3 } from "../physics/types";
+import type { CollisionHit, SurfaceMaterial, Vec3 } from "../physics/types";
+import { materialFromOsmTags } from "./surfaceMaterial";
 
 const raycaster = new THREE.Raycaster();
 raycaster.firstHitOnly = true;
@@ -53,6 +54,7 @@ export function raycastNedLocal(
   origin: Vec3,
   direction: Vec3,
   maxDistance: number,
+  options?: { skipGround?: boolean },
 ): CollisionHit | null {
   root.updateMatrixWorld(true);
   prepareCollisionMaterials(root);
@@ -62,8 +64,17 @@ export function raycastNedLocal(
   raycaster.near = 0;
   raycaster.far = maxDistance;
   raycaster.set(new THREE.Vector3(origin.x, origin.y, origin.z), dir);
+  const previousFirstHitOnly = raycaster.firstHitOnly;
+  if (options?.skipGround) raycaster.firstHitOnly = false;
   const hits = raycaster.intersectObject(root, true);
-  const hit = hits[0];
+  raycaster.firstHitOnly = previousFirstHitOnly;
+  const hit = options?.skipGround
+    ? hits.find((item) => {
+        const surface = item.object.userData.surface;
+        const name = `${item.object.name} ${item.object.parent?.name ?? ""}`;
+        return surface !== "terrain" && surface !== "water" && !name.includes("collision-terrain") && !name.includes("collision-water");
+      })
+    : hits[0];
   if (!hit || !hit.face) return null;
   const normal = hit.face.normal.clone().normalize();
   const name = `${hit.object.name} ${hit.object.parent?.name ?? ""}`;
@@ -76,11 +87,15 @@ export function raycastNedLocal(
         : name.includes("building")
           ? "building"
           : "terrain";
+  const material =
+    (hit.object.userData.material as SurfaceMaterial | undefined) ??
+    materialFromOsmTags(hit.object.userData.osmTags, surface);
   return {
     point: { x: hit.point.x, y: hit.point.y, z: hit.point.z },
     normal: { x: normal.x, y: normal.y, z: normal.z },
     distance: hit.distance,
     surface,
+    material,
   };
 }
 
