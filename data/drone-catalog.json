@@ -9,10 +9,10 @@
   },
   "assumptions": {
     "mass": "DJI takeoff weights are used directly. Hobby all-up weight = dry weight + selected battery. Hobby battery mass is estimated at 160 Wh/kg (LiPo) or 190 Wh/kg (1S LiHV), except Hawk Apex, which uses the reviewer's measured all-up weight.",
-    "geometry": "Symmetric quad-X. Use published motor diagonals where available. For other DJI aircraft, estimate diagonal as sqrt((L-D)^2+(W-D)^2) when published dimensions include propellers or ducts, or 0.85*sqrt(L^2+W^2) when unfolded dimensions exclude propellers (approximately the Mavic 3 ratio).",
+    "geometry": "Symmetric quad-X. Use published motor diagonals where available. For other DJI aircraft, estimate diagonal as sqrt((L-D)^2+(W-D)^2) when published dimensions include propellers or ducts, or 0.85*sqrt(L^2+W^2) when unfolded dimensions exclude propellers (approximately the Mavic 3 ratio). For ducted DJI Avata 2 and DJI Neo, the symmetric quad-X wheelbase is derived from the smaller published horizontal dimension: sqrt(2) × (min(L,W) − D − 2 × (full tip clearance + nominal duct wall)). The other axis is completed by the outer shroud.",
     "thrust": "Derived P-THR-02 static thrust-to-weight at full charge: TWR = 4 * propulsion.kT * (propulsion.maxOmegaRadS * V_full / propulsion.referenceVoltageV)^2 / (mass.auwKg * 9.80665), where V_full = battery.cells * battery.ocvCurvePerCell voltage at soc = 1. This is the reference value before voltage sag and axial-inflow losses; actual loaded thrust is lower. maxTotalThrustN and maxThrustPerMotorN use the same full-charge voltage. The previous reference-voltage estimates, which were used originally to derive kT, are retained in catalog.derived.referenceVoltageThrust. No propulsion or drag parameters change as a result. Manufacturer-published thrust-to-weight values are stored separately in catalog.publishedThrustToWeight; null means no manufacturer-published ratio was found for that aircraft. Existing generic class guidance remains in catalog.referenceSpecs.thrustToWeight.",
     "inertia": "20% of all-up mass represents motors, propellers and outer arms, distributed as four equal point masses at (±a, ±a), where a = wheelbase/(2*sqrt(2)). The battery and remaining mass are uniform boxes centered at the center of gravity. With L = wheelbase, battery box = 0.40L × 0.22L × 0.15L and central body = 0.55L × 0.40L × 0.20L. In FRD, Ixx=m(w²+h²)/12, Iyy=m(l²+h²)/12, Izz=m(l²+w²)/12.",
-    "drag": "All aircraft now use the balanced calibration described in assumptions.correctedDrag. Hobby 5-inch aircraft additionally use assumptions.fullThrottleDrag.",
+    "drag": "All aircraft except DJI FPV (dji-fpv) use the balanced calibration described in assumptions.correctedDrag. DJI FPV uses assumptions.djiFpvDrag. Hobby 5-inch aircraft additionally use assumptions.fullThrottleDrag.",
     "motors": "Hobby maximum loaded rotor speed = 0.8*KV*nominal pack voltage. DJI specifications collected here do not give motor models or KV; estimate DJI maximum rotor speed from propeller tip speed of 130 m/s (DJI FPV types) or 110 m/s (camera drones), and back-calculate effective KV. kT was originally derived as (assumed reference-voltage thrust/4)/omegaMax²; Initial kQ/kT=0.10*propeller diameter; current kQ values are calibrated as described in assumptions.hoverCalibration. Motor time constants are class estimates of the time to reach 63% of a speed change; spin-down is 1.25 times spin-up.",
     "battery": "DJI cell counts are inferred from voltage where not stated. Full-charge voltages not found in the collected data, battery resistance, and generic OCV curves are estimated. Resistance is chosen to give about 10% sag at an estimated momentum-theory full-thrust current.",
     "controls": "Rates, PID gains, yaw limits and unspecified mode limits are simulation defaults. The physics schema v1 has no Horizon mode; the application can add Horizon for hobby aircraft.",
@@ -20,7 +20,9 @@
     "correctedDrag": "Used for all aircraft. rho=1.225 kg/m3, g=9.81 m/s2. At reference speed v and nose-down pitch theta: H=m*g*tan(theta), required thrust=m*g/cos(theta), vx=v*cos(theta), body vz=-v*sin(theta). Drag opposes the horizontal motion: required body drag magnitudes are H*cos(theta) on x and H*sin(theta) on z. lx=0.15*H/v; kx=0.85*H*cos(theta)/vx^2; kz=H*sin(theta)/vz^2; lz=0; ky=1.15*kx; ly=lx. Linear drag does not scale with RPM. CdA=H/(0.5*rho*v^2); Cd=CdA/(0.35*wheelbase^2). All classes except hobby 5-inch freestyle and race retain their previous reference tilt.",
     "genericInertia": "Generic classes: 30% of mass at four motor positions; remaining 70% in a central box. See each field provenance.",
     "fullThrottleDrag": "Applies to freestyle5 and race5: iflight-nazgul-evoque-f5-v3, geprc-mark5, emax-hawk-apex, generic-5-freestyle and generic-5-race. Keep each reference speed v. Use full-throttle thrust at full charge, including battery sag. With omega=maxOmegaRadS*V/referenceVoltageV, P_e=4*kQ*omega^3/electricalEfficiency+auxiliaryPowerW. Solve V=OCV_full-internalResistanceOhm*P_e/V for the high-voltage solution. Then T=4*kT*omega^2, and the derived reference tilt is theta=acos(m*g/T). Apply correctedDrag with this theta; the resulting required thrust equals T. This places steady full-throttle level flight at the catalog reference speed.",
-    "hoverCalibration": "Derived endurance calibration. Hover electrical power=sum(kQ*omega^3)/electricalEfficiency+auxiliaryPowerW, with omega=sqrt(m*g/4/kT) for maintained hover. Battery current follows I from P=V*I and V=OCV(SoC)-I*R; integrate until usableFraction of capacity is consumed. Prefer published hover time, otherwise published flight time as a proxy, otherwise a labeled class-typical estimate. Ranges use midpoints except where noted per aircraft. Electrical efficiency remains 0.8 because no independent efficiency data justify changing it. All aircraft are calibrated to altitude-maintaining hover, from full charge until usable capacity is consumed, with no wind at ISA. Recorded endurance uses the full simulator, including its default battery cooling from 20 °C toward the 15 °C ISA ambient temperature and the resulting capacity and resistance changes. This is the canonical definition corresponding to the planned physics v1.3 P-BAT-03 altitude-hold test. Historical fixed-throttle results, where retained, describe the superseded test in which the aircraft descends as voltage drops."
+    "hoverCalibration": "Derived endurance calibration. Hover electrical power=sum(kQ*omega^3)/electricalEfficiency+auxiliaryPowerW, with omega=sqrt(m*g/4/kT) for maintained hover. Battery current follows I from P=V*I and V=OCV(SoC)-I*R; integrate until usableFraction of capacity is consumed. Prefer published hover time, otherwise published flight time as a proxy, otherwise a labeled class-typical estimate. Ranges use midpoints except where noted per aircraft. Electrical efficiency remains 0.8 because no independent efficiency data justify changing it. All aircraft are calibrated to altitude-maintaining hover, from full charge until usable capacity is consumed, with no wind at ISA. Recorded endurance uses the full simulator, including its default battery cooling from 20 °C toward the 15 °C ISA ambient temperature and the resulting capacity and resistance changes. This is the canonical definition corresponding to the planned physics v1.3 P-BAT-03 altitude-hold test. Historical fixed-throttle results, where retained, describe the superseded test in which the aircraft descends as voltage drops.",
+    "djiFpvDrag": "QA F4-16: DJI FPV (dji-fpv) is an exception to the shared drag recipe. Derived nonnegative linear and quadratic drag. Body-x drag lx*vx + kx*vx^2 equals m*g*sin(theta) at 15 m/s, 25 deg (Normal) and 27 m/s, 45 deg (Sport). ky=1.15*kx and ly=lx. Manual mode uses full-throttle thrust at full charge including battery sag, calculated as in fullThrottleDrag. Full-throttle voltage is 22.1812 V and thrust is 42.8200 N. With these body-x coefficients, Manual level flight at 39 m/s occurs at 56.9432 deg; body-z quadratic drag is kz=(T-m*g*cos(theta))/(v*sin(theta))^2, with lz=0. This Manual angle differs from acos(m*g/T), because the resulting total aerodynamic drag is not purely horizontal. Assuming purely horizontal drag at all three points, with Manual fixed at acos(m*g/T), does not give a nonnegative exact fit. Effective CdA is the horizontal drag component at the Manual reference point divided by 0.5*rho*v^2.",
+    "contact": "Optional geometry.contact uses body FRD metres from the CG, with z positive down. Motor bell radii are half of published outer motor diameters where found; otherwise, for a named stator size, estimate outer diameter as 1.25 × stator diameter. Vertical positions and landing-gear placement are estimates. Fields without supporting dimensions or motor data are omitted and use physics defaults."
   },
   "aircraft": [
     {
@@ -33,15 +35,18 @@
         "auwKg": 0.377
       },
       "geometry": {
-        "wheelbaseM": 0.17401,
+        "wheelbaseM": 0.14632,
         "propDiameterM": 0.0762,
         "layout": "quadX",
-        "propsIn": true
+        "propsIn": true,
+        "contact": {
+          "frameBottomZM": 0.032
+        }
       },
       "inertia": {
-        "ixx": 0.00039035,
-        "iyy": 0.00048749,
-        "izz": 0.00082976
+        "ixx": 0.000276,
+        "iyy": 0.00034469,
+        "izz": 0.00058669
       },
       "propulsion": {
         "motorKv": 2759,
@@ -175,7 +180,8 @@
         },
         "inertia": {
           "provenance": "estimate",
-          "source": "Simulation estimate; see top-level catalog assumptions. More specific field entries override this group."
+          "source": "Derived simulation value; see top-level assumptions.inertia.",
+          "note": "Recomputed for corrected wheelbase 146.32 mm; inertia scales with wheelbase squared."
         },
         "propulsion": {
           "provenance": "estimate",
@@ -194,8 +200,9 @@
           "source": "https://www.dji.com/avata-2/specs"
         },
         "geometry.wheelbaseM": {
-          "provenance": "estimate",
-          "source": "Symmetric quad-X. Use published motor diagonals where available. For other DJI aircraft, estimate diagonal as sqrt((L-D)^2+(W-D)^2) when published dimensions include propellers or ducts, or 0.85*sqrt(L^2+W^2) when unfolded dimensions exclude propellers (approximately the Mavic 3 ratio)."
+          "provenance": "derived",
+          "source": "https://www.dji.com/avata-2/specs",
+          "note": "Previous estimated wheelbase 174.01 mm ignored duct clearance and wall thickness. DJI publishes L×W = 185×212 mm and D = 76.2 mm. Outer radial allowance = D/2 + 1.143 mm clearance + 1.524 mm visual wall. Rectangular spacing implied by both axes: 103.466 mm longitudinal × 130.466 mm lateral (diagonal 166.513 mm). Physics supports only symmetric quadX, so both axes use the spacing allowed by the smaller axis: wheelbase = sqrt(2) × (min(L,W) − D − 2×(c + wall)), rounded down. The outer shroud extends sideways to reach the larger published axis."
         },
         "geometry.propDiameterM": {
           "provenance": "manufacturer",
@@ -287,6 +294,11 @@
           "provenance": "estimate",
           "source": "Retained electrical efficiency estimate of 0.8; no independent per-aircraft efficiency measurement was found.",
           "note": "Endurance determines the ratio kQ/electricalEfficiency; calibration changes kQ only."
+        },
+        "geometry.contact.frameBottomZM": {
+          "provenance": "estimate",
+          "source": "https://www.dji.com/avata-2/specs",
+          "note": "Estimate: published height 64 mm / 2, with the CG at mid-height. Equals catalog.rendering.transform.groundOffsetM."
         }
       },
       "catalog": {
@@ -301,7 +313,7 @@
             64
           ],
           "collisionDimensionsEstimated": false,
-          "wheelbaseMm": 174,
+          "wheelbaseMm": 146.32,
           "wheelbaseEstimated": true,
           "propellers": {
             "count": 4,
@@ -376,9 +388,9 @@
           "thrustToWeight": 5.3081452,
           "hoverThrottleNormalizedRotorSpeed": 0.5,
           "inertiaKgM2": {
-            "ixx": 0.00039035,
-            "iyy": 0.00048749,
-            "izz": 0.00082976
+            "ixx": 0.000276,
+            "iyy": 0.00034469,
+            "izz": 0.00058669
           },
           "drag": {
             "referenceTopSpeedMps": 27,
@@ -386,8 +398,8 @@
             "requiredThrustN": 6.4479,
             "horizontalDragForceN": 5.2818,
             "effectiveDragAreaM2": 0.011829,
-            "assumedReferenceAreaM2": 0.010598,
-            "dimensionlessCd": 1.1162,
+            "assumedReferenceAreaM2": 0.0074933,
+            "dimensionlessCd": 1.5786,
             "quadDrag": {
               "x": 0.010737,
               "y": 0.012348,
@@ -456,9 +468,9 @@
             {
               "name": "rear_right",
               "motorIndex": 0,
-              "x": 0.06152,
+              "x": 0.05173,
               "y": 0,
-              "z": 0.06152,
+              "z": 0.05173,
               "direction": "clockwise",
               "node": "prop_0",
               "spinAxis": [
@@ -471,9 +483,9 @@
             {
               "name": "front_right",
               "motorIndex": 1,
-              "x": 0.06152,
+              "x": 0.05173,
               "y": 0,
-              "z": -0.06152,
+              "z": -0.05173,
               "direction": "counterclockwise",
               "node": "prop_1",
               "spinAxis": [
@@ -486,9 +498,9 @@
             {
               "name": "rear_left",
               "motorIndex": 2,
-              "x": -0.06152,
+              "x": -0.05173,
               "y": 0,
-              "z": 0.06152,
+              "z": 0.05173,
               "direction": "counterclockwise",
               "node": "prop_2",
               "spinAxis": [
@@ -501,9 +513,9 @@
             {
               "name": "front_left",
               "motorIndex": 3,
-              "x": -0.06152,
+              "x": -0.05173,
               "y": 0,
-              "z": -0.06152,
+              "z": -0.05173,
               "direction": "clockwise",
               "node": "prop_3",
               "spinAxis": [
@@ -585,7 +597,7 @@
             },
             {
               "level": 1,
-              "distanceM": 3.48,
+              "distanceM": 2.93,
               "assetPath": null,
               "plannedAssetPath": "/models/dji-avata-2/lod1.glb",
               "maxTriangles": 4000,
@@ -593,14 +605,34 @@
             },
             {
               "level": 2,
-              "distanceM": 10.44,
+              "distanceM": 8.78,
               "assetPath": null,
               "plannedAssetPath": "/models/dji-avata-2/lod2.glb",
               "maxTriangles": 1200,
               "castShadow": false
             }
           ],
-          "assetFallback": "procedural_threejs"
+          "assetFallback": "procedural_threejs",
+          "ductGeometry": {
+            "provenance": "derived",
+            "note": "Visual estimated duct construction; metres. Inner and outer radii are apothems of parallel regular polygons, identical at every LOD. See drone-models-spec.md, Duct clearance.",
+            "segmentsByLod": [
+              20,
+              12,
+              8
+            ],
+            "tipClearanceM": 0.001143,
+            "fullTipClearanceM": 0.001143,
+            "minimumTipClearanceM": 0.0005,
+            "innerRadiusM": 0.039243,
+            "wallThicknessM": 0.001524,
+            "outerRadiusM": 0.040767,
+            "outerSupportLengthM": 0.0407681,
+            "outerSupportWidthM": 0.0542681,
+            "adjacentMotorDistanceM": 0.1034639,
+            "adjacentGapM": 0.0219299,
+            "mergedShroud": false
+          }
         },
         "licensing": {
           "recommended": "procedural_threejs",
@@ -665,13 +697,14 @@
           "control.pid.yaw",
           "control.pid.levelP",
           "control.airmode",
-          "control.gyroLpfHz"
+          "control.gyroLpfHz",
+          "geometry.contact.frameBottomZM"
         ],
         "simulationSummary": {
           "provenance": "derived_or_estimated",
           "mass_kg": 0.377,
-          "wheelbase_m": 0.17401,
-          "arm_length_m": 0.087005,
+          "wheelbase_m": 0.14632,
+          "arm_length_m": 0.07316,
           "dimensions_m": {
             "length": 0.185,
             "width": 0.212,
@@ -682,7 +715,7 @@
           "thrust_to_weight": 5.3081452,
           "thrustMethod": "Derived P-THR-02: 4 × kT × (maxOmegaRadS × 17 V / 14.76 V)² = 19.6248 N; divide by mass × 9.80665. Full-charge open-circuit voltage, without voltage sag.",
           "drag": {
-            "effectiveCd": 1.1162,
+            "effectiveCd": 1.5786,
             "effectiveCdA_m2": 0.011829,
             "quadratic": {
               "x": 0.010737,
@@ -971,7 +1004,10 @@
         "wheelbaseM": 0.245,
         "propDiameterM": 0.1346,
         "layout": "quadX",
-        "propsIn": true
+        "propsIn": true,
+        "contact": {
+          "frameBottomZM": 0.0635
+        }
       },
       "inertia": {
         "ixx": 0.0016388,
@@ -991,17 +1027,17 @@
         "electricalEfficiency": 0.8
       },
       "aero": {
+        "rotorDragScalesWithRpm": false,
         "quadDrag": {
-          "x": 0.022116,
-          "y": 0.025433,
-          "z": 0.012133
+          "x": 0.008441,
+          "y": 0.0097072,
+          "z": 0.036095
         },
         "linRotorDrag": {
-          "x": 0.064327,
-          "y": 0.064327,
+          "x": 0.1277,
+          "y": 0.1277,
           "z": 0
-        },
-        "rotorDragScalesWithRpm": false
+        }
       },
       "battery": {
         "chemistry": "lipo",
@@ -1207,7 +1243,8 @@
         },
         "control.modes.1.maxTiltDeg": {
           "provenance": "estimate",
-          "source": "Simulation default; no published value used for this per-mode limit."
+          "source": "Simulation estimate; DJI specifications and user manual do not publish a Sport-mode tilt.",
+          "note": "DJI FPV User Manual v1.2, Flight Mode section, gives 25° for Normal mode and 27 m/s for Sport mode, but no Sport-mode tilt angle. The DJI specifications page also gives no Sport tilt. 45° is retained as an existing simulation estimate, not a published DJI value. DJI Support FAQ states a general maximum tilt angle of 60° without identifying a flight mode; see catalog.referenceSpecs.maxPitchAngleDeg."
         },
         "control.modes.1.maxYawRateDps": {
           "provenance": "estimate",
@@ -1215,13 +1252,18 @@
         },
         "aero": {
           "provenance": "derived",
-          "source": "Steady level flight at the existing reference speed and tilt; see top-level assumptions.correctedDrag.",
-          "note": "Derived from estimated calibration conditions; not a measured drag value."
+          "source": "Derived multi-mode fit to published DJI FPV speeds: https://www.dji.com/support/product/dji-fpv. See assumptions.djiFpvDrag.",
+          "note": "Derived simulation estimate; DJI does not publish drag coefficients."
         },
         "propulsion.electricalEfficiency": {
           "provenance": "estimate",
           "source": "Retained electrical efficiency estimate of 0.8; no independent per-aircraft efficiency measurement was found.",
           "note": "Endurance determines the ratio kQ/electricalEfficiency; calibration changes kQ only."
+        },
+        "geometry.contact.frameBottomZM": {
+          "provenance": "estimate",
+          "source": "https://www.dji.com/support/product/dji-fpv",
+          "note": "Estimate: published height 127 mm / 2, with the CG at mid-height. Equals catalog.rendering.transform.groundOffsetM."
         }
       },
       "catalog": {
@@ -1317,23 +1359,57 @@
           },
           "drag": {
             "referenceTopSpeedMps": 39,
-            "referenceTiltDeg": 65,
-            "requiredThrustN": 18.454,
-            "horizontalDragForceN": 16.725,
-            "effectiveDragAreaM2": 0.017953,
-            "assumedReferenceAreaM2": 0.021009,
-            "dimensionlessCd": 0.85453,
+            "referenceTiltDeg": 56.943170104123865,
+            "requiredThrustN": 42.82,
+            "horizontalDragForceN": 35.8884,
+            "effectiveDragAreaM2": 0.0385229,
+            "assumedReferenceAreaM2": 0.0210087,
+            "dimensionlessCd": 1.83366,
             "quadDrag": {
-              "x": 0.022116,
-              "y": 0.025433,
-              "z": 0.012133
+              "x": 0.008441,
+              "y": 0.0097072,
+              "z": 0.036095
             },
             "linRotorDrag": {
-              "x": 0.064327,
-              "y": 0.064327,
+              "x": 0.1277,
+              "y": 0.1277,
               "z": 0
             },
-            "calibration": "reference-trim"
+            "calibration": "multi-mode-full-throttle",
+            "fullThrottleVoltageV": 22.1812,
+            "provenance": "derived",
+            "fitPoints": [
+              {
+                "mode": "normal",
+                "speedMps": 15,
+                "tiltDeg": 25,
+                "targetHorizontalDragN": 3.63671,
+                "horizontalDragN": 3.60025,
+                "bodyXDragN": 3.29604,
+                "bodyXTargetN": 3.29598,
+                "bodyZDragN": 1.45053
+              },
+              {
+                "mode": "sport",
+                "speedMps": 27,
+                "tiltDeg": 45,
+                "targetHorizontalDragN": 7.79895,
+                "horizontalDragN": 13.2027,
+                "bodyXDragN": 5.51478,
+                "bodyXTargetN": 5.51469,
+                "bodyZDragN": 13.1566
+              },
+              {
+                "mode": "acro",
+                "speedMps": 39,
+                "tiltDeg": 56.94317,
+                "targetHorizontalDragN": 11.9833,
+                "horizontalDragN": 35.8884,
+                "bodyXDragN": 6.53663,
+                "bodyXTargetN": 6.53653,
+                "bodyZDragN": 38.5655
+              }
+            ]
           },
           "motorTimeConstantUpS": 0.03,
           "motorTimeConstantDownS": 0.0375,
@@ -1633,7 +1709,8 @@
           "control.pid.yaw",
           "control.pid.levelP",
           "control.airmode",
-          "control.gyroLpfHz"
+          "control.gyroLpfHz",
+          "geometry.contact.frameBottomZM"
         ],
         "simulationSummary": {
           "provenance": "derived_or_estimated",
@@ -1650,20 +1727,20 @@
           "thrust_to_weight": 7.0890571,
           "thrustMethod": "Derived P-THR-02: 4 × kT × (maxOmegaRadS × 25.2 V / 22.2 V)² = 55.2683 N; divide by mass × 9.80665. Full-charge open-circuit voltage, without voltage sag.",
           "drag": {
-            "effectiveCd": 0.85453,
-            "effectiveCdA_m2": 0.017953,
+            "effectiveCd": 1.83366,
+            "effectiveCdA_m2": 0.0385229,
             "quadratic": {
-              "x": 0.022116,
-              "y": 0.025433,
-              "z": 0.012133
+              "x": 0.008441,
+              "y": 0.0097072,
+              "z": 0.036095
             },
             "linear": {
-              "x": 0.064327,
-              "y": 0.064327,
+              "x": 0.1277,
+              "y": 0.1277,
               "z": 0
             },
             "referenceTopSpeedMps": 39,
-            "referenceTiltDeg": 65
+            "referenceTiltDeg": 56.943170104123865
           },
           "max_speed_ms": 39,
           "maxSpeedEstimated": false,
@@ -1754,10 +1831,12 @@
             "note": "DJI lists diameter × pitch. Blade count was not stated in the cited propeller table."
           },
           "maxPitchAngleDeg": {
-            "value": null,
-            "provenance": "unknown",
-            "sources": [],
-            "note": "No overall maximum pitch angle published on the cited specification page; see individual modes."
+            "value": 60,
+            "provenance": "manufacturer",
+            "sources": [
+              "fpv"
+            ],
+            "note": "DJI Support FAQ: the maximum tilt angle of the DJI FPV drone is 60°. DJI does not specify the flight mode for this value; it is not assigned to Sport mode. The manual states that Manual mode can reach any attitude."
           },
           "maxWindResistanceMps": {
             "value": null,
@@ -1946,15 +2025,18 @@
         "auwKg": 0.135
       },
       "geometry": {
-        "wheelbaseM": 0.13248,
+        "wheelbaseM": 0.10629999999999999,
         "propDiameterM": 0.0508,
         "layout": "quadX",
-        "propsIn": true
+        "propsIn": true,
+        "contact": {
+          "frameBottomZM": 0.02425
+        }
       },
       "inertia": {
-        "ixx": 8.233e-05,
-        "iyy": 0.00010281,
-        "izz": 0.0001748
+        "ixx": 5.3006e-05,
+        "iyy": 6.6191e-05,
+        "izz": 0.00011254
       },
       "propulsion": {
         "motorKv": 8369,
@@ -2096,7 +2178,8 @@
         },
         "inertia": {
           "provenance": "estimate",
-          "source": "Simulation estimate; see top-level catalog assumptions. More specific field entries override this group."
+          "source": "Derived simulation value; see top-level assumptions.inertia.",
+          "note": "Recomputed for corrected wheelbase 106.3 mm; inertia scales with wheelbase squared."
         },
         "propulsion": {
           "provenance": "estimate",
@@ -2115,8 +2198,9 @@
           "source": "https://www.dji.com/neo/specs"
         },
         "geometry.wheelbaseM": {
-          "provenance": "estimate",
-          "source": "Symmetric quad-X. Use published motor diagonals where available. For other DJI aircraft, estimate diagonal as sqrt((L-D)^2+(W-D)^2) when published dimensions include propellers or ducts, or 0.85*sqrt(L^2+W^2) when unfolded dimensions exclude propellers (approximately the Mavic 3 ratio)."
+          "provenance": "derived",
+          "source": "https://www.dji.com/neo/specs",
+          "note": "Previous estimated wheelbase 132.48 mm ignored duct clearance and wall thickness. DJI publishes L×W = 130×157 mm and D = 50.8 mm. Outer radial allowance = D/2 + 1.000 mm clearance + 1.016 mm visual wall. Rectangular spacing implied by both axes: 75.168 mm longitudinal × 102.168 mm lateral (diagonal 126.841 mm). Physics supports only symmetric quadX, so both axes use the spacing allowed by the smaller axis: wheelbase = sqrt(2) × (min(L,W) − D − 2×(c + wall)), rounded down. The outer shroud extends sideways to reach the larger published axis."
         },
         "geometry.propDiameterM": {
           "provenance": "manufacturer",
@@ -2228,6 +2312,11 @@
           "provenance": "estimate",
           "source": "Retained electrical efficiency estimate of 0.8; no independent per-aircraft efficiency measurement was found.",
           "note": "Endurance determines the ratio kQ/electricalEfficiency; calibration changes kQ only."
+        },
+        "geometry.contact.frameBottomZM": {
+          "provenance": "estimate",
+          "source": "https://www.dji.com/neo/specs",
+          "note": "Estimate: published height 48.5 mm / 2, with the CG at mid-height. Equals catalog.rendering.transform.groundOffsetM."
         }
       },
       "catalog": {
@@ -2242,7 +2331,7 @@
             48.5
           ],
           "collisionDimensionsEstimated": false,
-          "wheelbaseMm": 132.5,
+          "wheelbaseMm": 106.3,
           "wheelbaseEstimated": true,
           "propellers": {
             "count": 4,
@@ -2326,9 +2415,9 @@
           "thrustToWeight": 3.8873606,
           "hoverThrottleNormalizedRotorSpeed": 0.59761,
           "inertiaKgM2": {
-            "ixx": 8.233e-05,
-            "iyy": 0.00010281,
-            "izz": 0.0001748
+            "ixx": 5.3006e-05,
+            "iyy": 6.6191e-05,
+            "izz": 0.00011254
           },
           "drag": {
             "referenceTopSpeedMps": 16,
@@ -2336,8 +2425,8 @@
             "requiredThrustN": 2.0603,
             "horizontalDragForceN": 1.5783,
             "effectiveDragAreaM2": 0.010066,
-            "assumedReferenceAreaM2": 0.0061428,
-            "dimensionlessCd": 1.6386,
+            "assumedReferenceAreaM2": 0.0039549,
+            "dimensionlessCd": 2.5451,
             "quadDrag": {
               "x": 0.0081527,
               "y": 0.0093756,
@@ -2407,9 +2496,9 @@
             {
               "name": "rear_right",
               "motorIndex": 0,
-              "x": 0.04684,
+              "x": 0.03758,
               "y": 0,
-              "z": 0.04684,
+              "z": 0.03758,
               "direction": "clockwise",
               "node": "prop_0",
               "spinAxis": [
@@ -2422,9 +2511,9 @@
             {
               "name": "front_right",
               "motorIndex": 1,
-              "x": 0.04684,
+              "x": 0.03758,
               "y": 0,
-              "z": -0.04684,
+              "z": -0.03758,
               "direction": "counterclockwise",
               "node": "prop_1",
               "spinAxis": [
@@ -2437,9 +2526,9 @@
             {
               "name": "rear_left",
               "motorIndex": 2,
-              "x": -0.04684,
+              "x": -0.03758,
               "y": 0,
-              "z": 0.04684,
+              "z": 0.03758,
               "direction": "counterclockwise",
               "node": "prop_2",
               "spinAxis": [
@@ -2452,9 +2541,9 @@
             {
               "name": "front_left",
               "motorIndex": 3,
-              "x": -0.04684,
+              "x": -0.03758,
               "y": 0,
-              "z": -0.04684,
+              "z": -0.03758,
               "direction": "clockwise",
               "node": "prop_3",
               "spinAxis": [
@@ -2536,7 +2625,7 @@
             },
             {
               "level": 1,
-              "distanceM": 2.65,
+              "distanceM": 2.13,
               "assetPath": null,
               "plannedAssetPath": "/models/dji-neo/lod1.glb",
               "maxTriangles": 4000,
@@ -2551,7 +2640,27 @@
               "castShadow": false
             }
           ],
-          "assetFallback": "procedural_threejs"
+          "assetFallback": "procedural_threejs",
+          "ductGeometry": {
+            "provenance": "derived",
+            "note": "Visual estimated duct construction; metres. Inner and outer radii are apothems of parallel regular polygons, identical at every LOD. See drone-models-spec.md, Duct clearance.",
+            "segmentsByLod": [
+              20,
+              12,
+              8
+            ],
+            "tipClearanceM": 0.001,
+            "fullTipClearanceM": 0.001,
+            "minimumTipClearanceM": 0.0005,
+            "innerRadiusM": 0.0264,
+            "wallThicknessM": 0.001016,
+            "outerRadiusM": 0.027416,
+            "outerSupportLengthM": 0.0274173,
+            "outerSupportWidthM": 0.0409173,
+            "adjacentMotorDistanceM": 0.0751655,
+            "adjacentGapM": 0.0203335,
+            "mergedShroud": false
+          }
         },
         "licensing": {
           "recommended": "procedural_threejs",
@@ -2611,13 +2720,14 @@
           "control.pid.yaw",
           "control.pid.levelP",
           "control.airmode",
-          "control.gyroLpfHz"
+          "control.gyroLpfHz",
+          "geometry.contact.frameBottomZM"
         ],
         "simulationSummary": {
           "provenance": "derived_or_estimated",
           "mass_kg": 0.135,
-          "wheelbase_m": 0.13248,
-          "arm_length_m": 0.06624,
+          "wheelbase_m": 0.10629999999999999,
+          "arm_length_m": 0.05315,
           "dimensions_m": {
             "length": 0.13,
             "width": 0.157,
@@ -2628,7 +2738,7 @@
           "thrust_to_weight": 3.8873606,
           "thrustMethod": "Derived P-THR-02: 4 × kT × (maxOmegaRadS × 8.6 V / 7.3 V)² = 5.14647 N; divide by mass × 9.80665. Full-charge open-circuit voltage, without voltage sag.",
           "drag": {
-            "effectiveCd": 1.6386,
+            "effectiveCd": 2.5451,
             "effectiveCdA_m2": 0.010066,
             "quadratic": {
               "x": 0.0081527,
@@ -2941,7 +3051,36 @@
         "wheelbaseM": 0.247,
         "propDiameterM": 0.1524,
         "layout": "quadX",
-        "propsIn": true
+        "propsIn": true,
+        "contact": {
+          "frameRadiusM": 0.045,
+          "landingGear": [
+            {
+              "x": -0.052397,
+              "y": 0.078595,
+              "z": 0.02838,
+              "radiusM": 0.00762
+            },
+            {
+              "x": 0.052397,
+              "y": 0.078595,
+              "z": 0.02838,
+              "radiusM": 0.00762
+            },
+            {
+              "x": -0.052397,
+              "y": -0.078595,
+              "z": 0.02838,
+              "radiusM": 0.00762
+            },
+            {
+              "x": 0.052397,
+              "y": -0.078595,
+              "z": 0.02838,
+              "radiusM": 0.00762
+            }
+          ]
+        }
       },
       "inertia": {
         "ixx": 0.00052716,
@@ -3217,6 +3356,16 @@
           "provenance": "estimate",
           "source": "Derived simulation value from assumed propeller tip speed of 110 m/s; see assumptions.motors.",
           "note": "DJI Mini 3 official specifications and user manual do not publish motor KV. 2335 KV is an estimate."
+        },
+        "geometry.contact.frameRadiusM": {
+          "provenance": "estimate",
+          "source": "https://www.dji.com/mini-3/specs",
+          "note": "Estimate: half the published folded width (90 mm), used as the central frame contact-sphere radius."
+        },
+        "geometry.contact.landingGear": {
+          "provenance": "estimate",
+          "source": "https://www.dji.com/mini-3/specs",
+          "note": "Estimate: four feet. Bottom of each foot is published height 72 mm / 2. Horizontal positions (±0.6, ±0.9) × wheelbase/(2√2) and foot radius 0.05 × propeller diameter retain the physics default layout; DJI does not publish individual foot coordinates."
         }
       },
       "catalog": {
@@ -3625,7 +3774,24 @@
           "control.pid.yaw",
           "control.pid.levelP",
           "control.airmode",
-          "control.gyroLpfHz"
+          "control.gyroLpfHz",
+          "geometry.contact.frameRadiusM",
+          "geometry.contact.landingGear.0.x",
+          "geometry.contact.landingGear.0.y",
+          "geometry.contact.landingGear.0.z",
+          "geometry.contact.landingGear.0.radiusM",
+          "geometry.contact.landingGear.1.x",
+          "geometry.contact.landingGear.1.y",
+          "geometry.contact.landingGear.1.z",
+          "geometry.contact.landingGear.1.radiusM",
+          "geometry.contact.landingGear.2.x",
+          "geometry.contact.landingGear.2.y",
+          "geometry.contact.landingGear.2.z",
+          "geometry.contact.landingGear.2.radiusM",
+          "geometry.contact.landingGear.3.x",
+          "geometry.contact.landingGear.3.y",
+          "geometry.contact.landingGear.3.z",
+          "geometry.contact.landingGear.3.radiusM"
         ],
         "simulationSummary": {
           "provenance": "derived_or_estimated",
@@ -3952,7 +4118,36 @@
         "wheelbaseM": 0.26432,
         "propDiameterM": 0.1524,
         "layout": "quadX",
-        "propsIn": true
+        "propsIn": true,
+        "contact": {
+          "frameRadiusM": 0.047,
+          "landingGear": [
+            {
+              "x": -0.056071,
+              "y": 0.084106,
+              "z": 0.04288,
+              "radiusM": 0.00762
+            },
+            {
+              "x": 0.056071,
+              "y": 0.084106,
+              "z": 0.04288,
+              "radiusM": 0.00762
+            },
+            {
+              "x": -0.056071,
+              "y": -0.084106,
+              "z": 0.04288,
+              "radiusM": 0.00762
+            },
+            {
+              "x": 0.056071,
+              "y": -0.084106,
+              "z": 0.04288,
+              "radiusM": 0.00762
+            }
+          ]
+        }
       },
       "inertia": {
         "ixx": 0.0006083,
@@ -4228,6 +4423,16 @@
           "provenance": "estimate",
           "source": "Retained electrical efficiency estimate of 0.8; no independent per-aircraft efficiency measurement was found.",
           "note": "Endurance determines the ratio kQ/electricalEfficiency; calibration changes kQ only."
+        },
+        "geometry.contact.frameRadiusM": {
+          "provenance": "estimate",
+          "source": "https://www.dji.com/mini-4-pro/specs",
+          "note": "Estimate: half the published folded width (94 mm), used as the central frame contact-sphere radius."
+        },
+        "geometry.contact.landingGear": {
+          "provenance": "estimate",
+          "source": "https://www.dji.com/mini-4-pro/specs",
+          "note": "Estimate: four feet. Bottom of each foot is published height 101 mm / 2. Horizontal positions (±0.6, ±0.9) × wheelbase/(2√2) and foot radius 0.05 × propeller diameter retain the physics default layout; DJI does not publish individual foot coordinates."
         }
       },
       "catalog": {
@@ -4631,7 +4836,24 @@
           "control.pid.yaw",
           "control.pid.levelP",
           "control.airmode",
-          "control.gyroLpfHz"
+          "control.gyroLpfHz",
+          "geometry.contact.frameRadiusM",
+          "geometry.contact.landingGear.0.x",
+          "geometry.contact.landingGear.0.y",
+          "geometry.contact.landingGear.0.z",
+          "geometry.contact.landingGear.0.radiusM",
+          "geometry.contact.landingGear.1.x",
+          "geometry.contact.landingGear.1.y",
+          "geometry.contact.landingGear.1.z",
+          "geometry.contact.landingGear.1.radiusM",
+          "geometry.contact.landingGear.2.x",
+          "geometry.contact.landingGear.2.y",
+          "geometry.contact.landingGear.2.z",
+          "geometry.contact.landingGear.2.radiusM",
+          "geometry.contact.landingGear.3.x",
+          "geometry.contact.landingGear.3.y",
+          "geometry.contact.landingGear.3.z",
+          "geometry.contact.landingGear.3.radiusM"
         ],
         "simulationSummary": {
           "provenance": "derived_or_estimated",
@@ -4957,7 +5179,36 @@
         "wheelbaseM": 0.3538,
         "propDiameterM": 0.221,
         "layout": "quadX",
-        "propsIn": true
+        "propsIn": true,
+        "contact": {
+          "frameRadiusM": 0.05025,
+          "landingGear": [
+            {
+              "x": -0.075052,
+              "y": 0.112578,
+              "z": 0.04185,
+              "radiusM": 0.01105
+            },
+            {
+              "x": 0.075052,
+              "y": 0.112578,
+              "z": 0.04185,
+              "radiusM": 0.01105
+            },
+            {
+              "x": -0.075052,
+              "y": -0.112578,
+              "z": 0.04185,
+              "radiusM": 0.01105
+            },
+            {
+              "x": 0.075052,
+              "y": -0.112578,
+              "z": 0.04185,
+              "radiusM": 0.01105
+            }
+          ]
+        }
       },
       "inertia": {
         "ixx": 0.0030953,
@@ -5233,6 +5484,16 @@
           "provenance": "estimate",
           "source": "Retained electrical efficiency estimate of 0.8; no independent per-aircraft efficiency measurement was found.",
           "note": "Endurance determines the ratio kQ/electricalEfficiency; calibration changes kQ only."
+        },
+        "geometry.contact.frameRadiusM": {
+          "provenance": "estimate",
+          "source": "https://www.dji.com/air-3/specs",
+          "note": "Estimate: half the published folded width (100.5 mm), used as the central frame contact-sphere radius."
+        },
+        "geometry.contact.landingGear": {
+          "provenance": "estimate",
+          "source": "https://www.dji.com/air-3/specs",
+          "note": "Estimate: four feet. Bottom of each foot is published height 105.8 mm / 2. Horizontal positions (±0.6, ±0.9) × wheelbase/(2√2) and foot radius 0.05 × propeller diameter retain the physics default layout; DJI does not publish individual foot coordinates."
         }
       },
       "catalog": {
@@ -5663,7 +5924,24 @@
           "control.pid.yaw",
           "control.pid.levelP",
           "control.airmode",
-          "control.gyroLpfHz"
+          "control.gyroLpfHz",
+          "geometry.contact.frameRadiusM",
+          "geometry.contact.landingGear.0.x",
+          "geometry.contact.landingGear.0.y",
+          "geometry.contact.landingGear.0.z",
+          "geometry.contact.landingGear.0.radiusM",
+          "geometry.contact.landingGear.1.x",
+          "geometry.contact.landingGear.1.y",
+          "geometry.contact.landingGear.1.z",
+          "geometry.contact.landingGear.1.radiusM",
+          "geometry.contact.landingGear.2.x",
+          "geometry.contact.landingGear.2.y",
+          "geometry.contact.landingGear.2.z",
+          "geometry.contact.landingGear.2.radiusM",
+          "geometry.contact.landingGear.3.x",
+          "geometry.contact.landingGear.3.y",
+          "geometry.contact.landingGear.3.z",
+          "geometry.contact.landingGear.3.radiusM"
         ],
         "simulationSummary": {
           "provenance": "derived_or_estimated",
@@ -5982,7 +6260,36 @@
         "wheelbaseM": 0.35735,
         "propDiameterM": 0.221,
         "layout": "quadX",
-        "propsIn": true
+        "propsIn": true,
+        "contact": {
+          "frameRadiusM": 0.050315,
+          "landingGear": [
+            {
+              "x": -0.075805,
+              "y": 0.113708,
+              "z": 0.04195,
+              "radiusM": 0.01105
+            },
+            {
+              "x": 0.075805,
+              "y": 0.113708,
+              "z": 0.04195,
+              "radiusM": 0.01105
+            },
+            {
+              "x": -0.075805,
+              "y": -0.113708,
+              "z": 0.04195,
+              "radiusM": 0.01105
+            },
+            {
+              "x": 0.075805,
+              "y": -0.113708,
+              "z": 0.04195,
+              "radiusM": 0.01105
+            }
+          ]
+        }
       },
       "inertia": {
         "ixx": 0.0032047,
@@ -6258,6 +6565,16 @@
           "provenance": "estimate",
           "source": "Retained electrical efficiency estimate of 0.8; no independent per-aircraft efficiency measurement was found.",
           "note": "Endurance determines the ratio kQ/electricalEfficiency; calibration changes kQ only."
+        },
+        "geometry.contact.frameRadiusM": {
+          "provenance": "estimate",
+          "source": "https://www.dji.com/air-3s/specs",
+          "note": "Estimate: half the published folded width (100.63 mm), used as the central frame contact-sphere radius."
+        },
+        "geometry.contact.landingGear": {
+          "provenance": "estimate",
+          "source": "https://www.dji.com/air-3s/specs",
+          "note": "Estimate: four feet. Bottom of each foot is published height 106 mm / 2. Horizontal positions (±0.6, ±0.9) × wheelbase/(2√2) and foot radius 0.05 × propeller diameter retain the physics default layout; DJI does not publish individual foot coordinates."
         }
       },
       "catalog": {
@@ -6681,7 +6998,24 @@
           "control.pid.yaw",
           "control.pid.levelP",
           "control.airmode",
-          "control.gyroLpfHz"
+          "control.gyroLpfHz",
+          "geometry.contact.frameRadiusM",
+          "geometry.contact.landingGear.0.x",
+          "geometry.contact.landingGear.0.y",
+          "geometry.contact.landingGear.0.z",
+          "geometry.contact.landingGear.0.radiusM",
+          "geometry.contact.landingGear.1.x",
+          "geometry.contact.landingGear.1.y",
+          "geometry.contact.landingGear.1.z",
+          "geometry.contact.landingGear.1.radiusM",
+          "geometry.contact.landingGear.2.x",
+          "geometry.contact.landingGear.2.y",
+          "geometry.contact.landingGear.2.z",
+          "geometry.contact.landingGear.2.radiusM",
+          "geometry.contact.landingGear.3.x",
+          "geometry.contact.landingGear.3.y",
+          "geometry.contact.landingGear.3.z",
+          "geometry.contact.landingGear.3.radiusM"
         ],
         "simulationSummary": {
           "provenance": "derived_or_estimated",
@@ -6772,7 +7106,36 @@
         "wheelbaseM": 0.3801,
         "propDiameterM": 0.2388,
         "layout": "quadX",
-        "propsIn": true
+        "propsIn": true,
+        "contact": {
+          "frameRadiusM": 0.04815,
+          "landingGear": [
+            {
+              "x": -0.080631,
+              "y": 0.120947,
+              "z": 0.04191,
+              "radiusM": 0.01194
+            },
+            {
+              "x": 0.080631,
+              "y": 0.120947,
+              "z": 0.04191,
+              "radiusM": 0.01194
+            },
+            {
+              "x": -0.080631,
+              "y": -0.120947,
+              "z": 0.04191,
+              "radiusM": 0.01194
+            },
+            {
+              "x": 0.080631,
+              "y": -0.120947,
+              "z": 0.04191,
+              "radiusM": 0.01194
+            }
+          ]
+        }
       },
       "inertia": {
         "ixx": 0.0044353,
@@ -7047,6 +7410,16 @@
           "provenance": "estimate",
           "source": "Retained electrical efficiency estimate of 0.8; no independent per-aircraft efficiency measurement was found.",
           "note": "Endurance determines the ratio kQ/electricalEfficiency; calibration changes kQ only."
+        },
+        "geometry.contact.frameRadiusM": {
+          "provenance": "estimate",
+          "source": "https://www.dji.com/support/product/mavic-3",
+          "note": "Estimate: half the published folded width (96.3 mm), used as the central frame contact-sphere radius."
+        },
+        "geometry.contact.landingGear": {
+          "provenance": "estimate",
+          "source": "https://www.dji.com/support/product/mavic-3",
+          "note": "Estimate: four feet. Bottom of each foot is published height 107.7 mm / 2. Horizontal positions (±0.6, ±0.9) × wheelbase/(2√2) and foot radius 0.05 × propeller diameter retain the physics default layout; DJI does not publish individual foot coordinates."
         }
       },
       "catalog": {
@@ -7450,7 +7823,24 @@
           "control.pid.yaw",
           "control.pid.levelP",
           "control.airmode",
-          "control.gyroLpfHz"
+          "control.gyroLpfHz",
+          "geometry.contact.frameRadiusM",
+          "geometry.contact.landingGear.0.x",
+          "geometry.contact.landingGear.0.y",
+          "geometry.contact.landingGear.0.z",
+          "geometry.contact.landingGear.0.radiusM",
+          "geometry.contact.landingGear.1.x",
+          "geometry.contact.landingGear.1.y",
+          "geometry.contact.landingGear.1.z",
+          "geometry.contact.landingGear.1.radiusM",
+          "geometry.contact.landingGear.2.x",
+          "geometry.contact.landingGear.2.y",
+          "geometry.contact.landingGear.2.z",
+          "geometry.contact.landingGear.2.radiusM",
+          "geometry.contact.landingGear.3.x",
+          "geometry.contact.landingGear.3.y",
+          "geometry.contact.landingGear.3.z",
+          "geometry.contact.landingGear.3.radiusM"
         ],
         "simulationSummary": {
           "provenance": "derived_or_estimated",
@@ -7541,7 +7931,36 @@
         "wheelbaseM": 0.38515,
         "propDiameterM": 0.2388,
         "layout": "quadX",
-        "propsIn": true
+        "propsIn": true,
+        "contact": {
+          "frameRadiusM": 0.049,
+          "landingGear": [
+            {
+              "x": -0.081703,
+              "y": 0.122554,
+              "z": 0.04191,
+              "radiusM": 0.01194
+            },
+            {
+              "x": 0.081703,
+              "y": 0.122554,
+              "z": 0.04191,
+              "radiusM": 0.01194
+            },
+            {
+              "x": -0.081703,
+              "y": -0.122554,
+              "z": 0.04191,
+              "radiusM": 0.01194
+            },
+            {
+              "x": 0.081703,
+              "y": -0.122554,
+              "z": 0.04191,
+              "radiusM": 0.01194
+            }
+          ]
+        }
       },
       "inertia": {
         "ixx": 0.0049123,
@@ -7817,6 +8236,16 @@
           "provenance": "estimate",
           "source": "Retained electrical efficiency estimate of 0.8; no independent per-aircraft efficiency measurement was found.",
           "note": "Endurance determines the ratio kQ/electricalEfficiency; calibration changes kQ only."
+        },
+        "geometry.contact.frameRadiusM": {
+          "provenance": "estimate",
+          "source": "https://www.dji.com/mavic-3-pro/specs",
+          "note": "Estimate: half the published folded width (98 mm), used as the central frame contact-sphere radius."
+        },
+        "geometry.contact.landingGear": {
+          "provenance": "estimate",
+          "source": "https://www.dji.com/mavic-3-pro/specs",
+          "note": "Estimate: four feet. Bottom of each foot is published height 107.7 mm / 2. Horizontal positions (±0.6, ±0.9) × wheelbase/(2√2) and foot radius 0.05 × propeller diameter retain the physics default layout; DJI does not publish individual foot coordinates."
         }
       },
       "catalog": {
@@ -8258,7 +8687,24 @@
           "control.pid.yaw",
           "control.pid.levelP",
           "control.airmode",
-          "control.gyroLpfHz"
+          "control.gyroLpfHz",
+          "geometry.contact.frameRadiusM",
+          "geometry.contact.landingGear.0.x",
+          "geometry.contact.landingGear.0.y",
+          "geometry.contact.landingGear.0.z",
+          "geometry.contact.landingGear.0.radiusM",
+          "geometry.contact.landingGear.1.x",
+          "geometry.contact.landingGear.1.y",
+          "geometry.contact.landingGear.1.z",
+          "geometry.contact.landingGear.1.radiusM",
+          "geometry.contact.landingGear.2.x",
+          "geometry.contact.landingGear.2.y",
+          "geometry.contact.landingGear.2.z",
+          "geometry.contact.landingGear.2.radiusM",
+          "geometry.contact.landingGear.3.x",
+          "geometry.contact.landingGear.3.y",
+          "geometry.contact.landingGear.3.z",
+          "geometry.contact.landingGear.3.radiusM"
         ],
         "simulationSummary": {
           "provenance": "derived_or_estimated",
@@ -8584,7 +9030,36 @@
         "wheelbaseM": 0.43386,
         "propDiameterM": 0.267,
         "layout": "quadX",
-        "propsIn": true
+        "propsIn": true,
+        "contact": {
+          "frameRadiusM": 0.0624,
+          "landingGear": [
+            {
+              "x": -0.092036,
+              "y": 0.138053,
+              "z": 0.05425,
+              "radiusM": 0.01335
+            },
+            {
+              "x": 0.092036,
+              "y": 0.138053,
+              "z": 0.05425,
+              "radiusM": 0.01335
+            },
+            {
+              "x": -0.092036,
+              "y": -0.138053,
+              "z": 0.05425,
+              "radiusM": 0.01335
+            },
+            {
+              "x": 0.092036,
+              "y": -0.138053,
+              "z": 0.05425,
+              "radiusM": 0.01335
+            }
+          ]
+        }
       },
       "inertia": {
         "ixx": 0.006998,
@@ -8872,6 +9347,16 @@
           "provenance": "estimate",
           "source": "Retained electrical efficiency estimate of 0.8; no independent per-aircraft efficiency measurement was found.",
           "note": "Endurance determines the ratio kQ/electricalEfficiency; calibration changes kQ only."
+        },
+        "geometry.contact.frameRadiusM": {
+          "provenance": "estimate",
+          "source": "https://dronespec.dronedesk.io/dji-mavic-4-pro",
+          "note": "Estimate: half the published folded width (124.8 mm), used as the central frame contact-sphere radius."
+        },
+        "geometry.contact.landingGear": {
+          "provenance": "estimate",
+          "source": "https://dronespec.dronedesk.io/dji-mavic-4-pro",
+          "note": "Estimate: four feet. Bottom of each foot is published height 135.2 mm / 2. Horizontal positions (±0.6, ±0.9) × wheelbase/(2√2) and foot radius 0.05 × propeller diameter retain the physics default layout; DJI does not publish individual foot coordinates."
         }
       },
       "catalog": {
@@ -9297,7 +9782,24 @@
           "control.pid.yaw",
           "control.pid.levelP",
           "control.airmode",
-          "control.gyroLpfHz"
+          "control.gyroLpfHz",
+          "geometry.contact.frameRadiusM",
+          "geometry.contact.landingGear.0.x",
+          "geometry.contact.landingGear.0.y",
+          "geometry.contact.landingGear.0.z",
+          "geometry.contact.landingGear.0.radiusM",
+          "geometry.contact.landingGear.1.x",
+          "geometry.contact.landingGear.1.y",
+          "geometry.contact.landingGear.1.z",
+          "geometry.contact.landingGear.1.radiusM",
+          "geometry.contact.landingGear.2.x",
+          "geometry.contact.landingGear.2.y",
+          "geometry.contact.landingGear.2.z",
+          "geometry.contact.landingGear.2.radiusM",
+          "geometry.contact.landingGear.3.x",
+          "geometry.contact.landingGear.3.y",
+          "geometry.contact.landingGear.3.z",
+          "geometry.contact.landingGear.3.radiusM"
         ],
         "simulationSummary": {
           "provenance": "derived_or_estimated",
@@ -9419,7 +9921,12 @@
         "wheelbaseM": 0.236,
         "propDiameterM": 0.13,
         "layout": "quadX",
-        "propsIn": true
+        "propsIn": true,
+        "contact": {
+          "motorBellRadiusM": 0.0145,
+          "motorZM": 0.009625,
+          "frameBottomZM": 0.027
+        }
       },
       "inertia": {
         "ixx": 0.0013659,
@@ -9623,6 +10130,21 @@
           "provenance": "estimate",
           "source": "Retained electrical efficiency estimate of 0.8; no independent per-aircraft efficiency measurement was found.",
           "note": "Endurance determines the ratio kQ/electricalEfficiency; calibration changes kQ only."
+        },
+        "geometry.contact.motorBellRadiusM": {
+          "provenance": "derived",
+          "source": "https://www.getfpv.com/iflight-xing2-2207-black-motor-nazgul-evoque-1750kv-2750kv.html",
+          "note": "iFlight XING2 2207 1750KV: published outer diameter 29 mm divided by 2."
+        },
+        "geometry.contact.frameBottomZM": {
+          "provenance": "estimate",
+          "source": "https://www.iflight.com/en-Evoque-F5-V3.html",
+          "note": "Estimate: published height 54 mm / 2, with the CG at mid-height. Equals catalog.rendering.transform.groundOffsetM."
+        },
+        "geometry.contact.motorZM": {
+          "provenance": "estimate",
+          "source": "https://www.getfpv.com/iflight-xing2-2207-black-motor-nazgul-evoque-1750kv-2750kv.html",
+          "note": "Estimate: motor center at half the published motor height (19.25 mm / 2), assuming the top of the motor is at the propeller plane through the CG. Published motor height may include the shaft."
         }
       },
       "catalog": {
@@ -10014,7 +10536,10 @@
           "control.pid.yaw",
           "control.pid.levelP",
           "control.airmode",
-          "control.gyroLpfHz"
+          "control.gyroLpfHz",
+          "geometry.contact.motorBellRadiusM",
+          "geometry.contact.motorZM",
+          "geometry.contact.frameBottomZM"
         ],
         "simulationSummary": {
           "provenance": "derived_or_estimated",
@@ -10100,7 +10625,11 @@
         "wheelbaseM": 0.225,
         "propDiameterM": 0.127,
         "layout": "quadX",
-        "propsIn": true
+        "propsIn": true,
+        "contact": {
+          "motorBellRadiusM": 0.013415,
+          "motorZM": 0.015425
+        }
       },
       "inertia": {
         "ixx": 0.0010009,
@@ -10304,6 +10833,16 @@
           "provenance": "estimate",
           "source": "Retained electrical efficiency estimate of 0.8; no independent per-aircraft efficiency measurement was found.",
           "note": "Endurance determines the ratio kQ/electricalEfficiency; calibration changes kQ only."
+        },
+        "geometry.contact.motorBellRadiusM": {
+          "provenance": "derived",
+          "source": "https://geprc.com/product/geprc-speedx2-2107-5-1960kv-2450kv-motors/",
+          "note": "GEPRC SPEEDX2 2107.5: published outer diameter 26.83 mm divided by 2."
+        },
+        "geometry.contact.motorZM": {
+          "provenance": "estimate",
+          "source": "https://geprc.com/product/geprc-speedx2-2107-5-1960kv-2450kv-motors/",
+          "note": "Estimate: motor center at half the published motor height (30.85 mm / 2), assuming the top of the motor is at the propeller plane through the CG. Published motor height may include the shaft."
         }
       },
       "catalog": {
@@ -10699,7 +11238,9 @@
           "control.pid.yaw",
           "control.pid.levelP",
           "control.airmode",
-          "control.gyroLpfHz"
+          "control.gyroLpfHz",
+          "geometry.contact.motorBellRadiusM",
+          "geometry.contact.motorZM"
         ],
         "simulationSummary": {
           "provenance": "derived_or_estimated",
@@ -10785,7 +11326,12 @@
         "wheelbaseM": 0.21,
         "propDiameterM": 0.127,
         "layout": "quadX",
-        "propsIn": true
+        "propsIn": true,
+        "contact": {
+          "motorBellRadiusM": 0.01235,
+          "motorZM": 0.00265,
+          "frameBottomZM": 0.015
+        }
       },
       "inertia": {
         "ixx": 0.00044043,
@@ -10990,6 +11536,21 @@
           "provenance": "estimate",
           "source": "Retained electrical efficiency estimate of 0.8; no independent per-aircraft efficiency measurement was found.",
           "note": "Endurance determines the ratio kQ/electricalEfficiency; calibration changes kQ only."
+        },
+        "geometry.contact.motorBellRadiusM": {
+          "provenance": "derived",
+          "source": "https://www.rotorama.com/product/emax-emax-eco-ii-2004-2400kv",
+          "note": "EMAX ECO II 2004: published outer diameter 24.7 mm divided by 2."
+        },
+        "geometry.contact.frameBottomZM": {
+          "provenance": "estimate",
+          "source": "https://oscarliang.com/emax-hawk-apex/",
+          "note": "Estimate: published height 30 mm / 2, with the CG at mid-height. Equals catalog.rendering.transform.groundOffsetM."
+        },
+        "geometry.contact.motorZM": {
+          "provenance": "estimate",
+          "source": "https://www.rotorama.com/product/emax-emax-eco-ii-2004-2400kv",
+          "note": "Estimate: motor center at half the published motor height (19.2 mm / 2), assuming the top of the motor is at the propeller plane through the CG. Published motor height may include the shaft. Raised to 2.650 mm so the contact sphere does not extend below frameBottomZM."
         }
       },
       "catalog": {
@@ -11381,7 +11942,10 @@
           "control.pid.yaw",
           "control.pid.levelP",
           "control.airmode",
-          "control.gyroLpfHz"
+          "control.gyroLpfHz",
+          "geometry.contact.motorBellRadiusM",
+          "geometry.contact.motorZM",
+          "geometry.contact.frameBottomZM"
         ],
         "simulationSummary": {
           "provenance": "derived_or_estimated",
@@ -11467,7 +12031,11 @@
         "wheelbaseM": 0.142,
         "propDiameterM": 0.09,
         "layout": "quadX",
-        "propsIn": true
+        "propsIn": true,
+        "contact": {
+          "motorBellRadiusM": 0.012825,
+          "motorZM": 0.00785
+        }
       },
       "inertia": {
         "ixx": 0.00028875,
@@ -11671,6 +12239,16 @@
           "provenance": "estimate",
           "source": "Retained electrical efficiency estimate of 0.8; no independent per-aircraft efficiency measurement was found.",
           "note": "Endurance determines the ratio kQ/electricalEfficiency; calibration changes kQ only."
+        },
+        "geometry.contact.motorBellRadiusM": {
+          "provenance": "derived",
+          "source": "https://geprc.com/product/geprc-speedx2-2105-5-2650kv-3450kv-motor/",
+          "note": "GEPRC SPEEDX2 2105.5: published outer diameter 25.65 mm divided by 2."
+        },
+        "geometry.contact.motorZM": {
+          "provenance": "estimate",
+          "source": "https://geprc.com/product/geprc-speedx2-2105-5-2650kv-3450kv-motor/",
+          "note": "Estimate: motor center at half the published motor height (15.7 mm / 2), assuming the top of the motor is at the propeller plane through the CG. Published motor height may include the shaft."
         }
       },
       "catalog": {
@@ -12010,7 +12588,27 @@
               "castShadow": false
             }
           ],
-          "assetFallback": "procedural_threejs"
+          "assetFallback": "procedural_threejs",
+          "ductGeometry": {
+            "provenance": "derived",
+            "note": "Visual estimated duct construction; metres. Inner and outer radii are apothems of parallel regular polygons, identical at every LOD. See drone-models-spec.md, Duct clearance.",
+            "segmentsByLod": [
+              20,
+              12,
+              8
+            ],
+            "tipClearanceM": 0.00135,
+            "fullTipClearanceM": 0.00135,
+            "minimumTipClearanceM": 0.00054,
+            "innerRadiusM": 0.04635,
+            "wallThicknessM": 0.0026454,
+            "outerRadiusM": 0.0489954,
+            "outerSupportLengthM": 0.0489954,
+            "outerSupportWidthM": 0.0489954,
+            "adjacentMotorDistanceM": 0.1004092,
+            "adjacentGapM": 0.0024183,
+            "mergedShroud": false
+          }
         },
         "licensing": {
           "recommended": "procedural_threejs",
@@ -12063,7 +12661,9 @@
           "control.pid.yaw",
           "control.pid.levelP",
           "control.airmode",
-          "control.gyroLpfHz"
+          "control.gyroLpfHz",
+          "geometry.contact.motorBellRadiusM",
+          "geometry.contact.motorZM"
         ],
         "simulationSummary": {
           "provenance": "derived_or_estimated",
@@ -12149,7 +12749,10 @@
         "wheelbaseM": 0.148,
         "propDiameterM": 0.09,
         "layout": "quadX",
-        "propsIn": true
+        "propsIn": true,
+        "contact": {
+          "motorBellRadiusM": 0.0125
+        }
       },
       "inertia": {
         "ixx": 0.00032224,
@@ -12353,6 +12956,11 @@
           "provenance": "estimate",
           "source": "Retained electrical efficiency estimate of 0.8; no independent per-aircraft efficiency measurement was found.",
           "note": "Endurance determines the ratio kQ/electricalEfficiency; calibration changes kQ only."
+        },
+        "geometry.contact.motorBellRadiusM": {
+          "provenance": "estimate",
+          "source": "https://betafpv.com/products/lava-series-2006-brushless-motors",
+          "note": "Estimate: BETAFPV 2006 denotes a 20 mm stator, not the outer bell. Outer diameter estimated as 1.25 × stator diameter = 25 mm; radius is half of that."
         }
       },
       "catalog": {
@@ -12691,7 +13299,27 @@
               "castShadow": false
             }
           ],
-          "assetFallback": "procedural_threejs"
+          "assetFallback": "procedural_threejs",
+          "ductGeometry": {
+            "provenance": "derived",
+            "note": "Visual estimated duct construction; metres. Inner and outer radii are apothems of parallel regular polygons, identical at every LOD. See drone-models-spec.md, Duct clearance.",
+            "segmentsByLod": [
+              20,
+              12,
+              8
+            ],
+            "tipClearanceM": 0.00135,
+            "fullTipClearanceM": 0.00135,
+            "minimumTipClearanceM": 0.00054,
+            "innerRadiusM": 0.04635,
+            "wallThicknessM": 0.0026741,
+            "outerRadiusM": 0.0490241,
+            "outerSupportLengthM": 0.0490241,
+            "outerSupportWidthM": 0.0490241,
+            "adjacentMotorDistanceM": 0.1046518,
+            "adjacentGapM": 0.0066036,
+            "mergedShroud": false
+          }
         },
         "licensing": {
           "recommended": "procedural_threejs",
@@ -12744,7 +13372,8 @@
           "control.pid.yaw",
           "control.pid.levelP",
           "control.airmode",
-          "control.gyroLpfHz"
+          "control.gyroLpfHz",
+          "geometry.contact.motorBellRadiusM"
         ],
         "simulationSummary": {
           "provenance": "derived_or_estimated",
@@ -12830,7 +13459,10 @@
         "wheelbaseM": 0.065,
         "propDiameterM": 0.031,
         "layout": "quadX",
-        "propsIn": true
+        "propsIn": true,
+        "contact": {
+          "motorBellRadiusM": 0.004375
+        }
       },
       "inertia": {
         "ixx": 3.4928e-06,
@@ -13039,6 +13671,11 @@
           "provenance": "estimate",
           "source": "Retained electrical efficiency estimate of 0.8; no independent per-aircraft efficiency measurement was found.",
           "note": "Endurance determines the ratio kQ/electricalEfficiency; calibration changes kQ only."
+        },
+        "geometry.contact.motorBellRadiusM": {
+          "provenance": "estimate",
+          "source": "https://betafpv.com/products/air65-brushless-whoop-quadcopter",
+          "note": "Estimate: BETAFPV 0702SE denotes a 7 mm stator, not the outer bell. Outer diameter estimated as 1.25 × stator diameter = 8.75 mm; radius is half of that."
         }
       },
       "catalog": {
@@ -13378,7 +14015,27 @@
               "castShadow": false
             }
           ],
-          "assetFallback": "procedural_threejs"
+          "assetFallback": "procedural_threejs",
+          "ductGeometry": {
+            "provenance": "derived",
+            "note": "Visual estimated duct construction; metres. Inner and outer radii are apothems of parallel regular polygons, identical at every LOD. See drone-models-spec.md, Duct clearance.",
+            "segmentsByLod": [
+              20,
+              12,
+              8
+            ],
+            "tipClearanceM": 0.001,
+            "fullTipClearanceM": 0.001,
+            "minimumTipClearanceM": 0.0005,
+            "innerRadiusM": 0.0165,
+            "wallThicknessM": 0.003019,
+            "outerRadiusM": 0.019519,
+            "outerSupportLengthM": 0.019519,
+            "outerSupportWidthM": 0.019519,
+            "adjacentMotorDistanceM": 0.0459619,
+            "adjacentGapM": 0.0069239,
+            "mergedShroud": false
+          }
         },
         "licensing": {
           "recommended": "procedural_threejs",
@@ -13431,7 +14088,8 @@
           "control.pid.yaw",
           "control.pid.levelP",
           "control.airmode",
-          "control.gyroLpfHz"
+          "control.gyroLpfHz",
+          "geometry.contact.motorBellRadiusM"
         ],
         "simulationSummary": {
           "provenance": "derived_or_estimated",
@@ -13533,7 +14191,10 @@
         "wheelbaseM": 0.0808,
         "propDiameterM": 0.045,
         "layout": "quadX",
-        "propsIn": true
+        "propsIn": true,
+        "contact": {
+          "motorBellRadiusM": 0.006875
+        }
       },
       "inertia": {
         "ixx": 9.9374e-06,
@@ -13738,6 +14399,11 @@
           "provenance": "estimate",
           "source": "Retained electrical efficiency estimate of 0.8; no independent per-aircraft efficiency measurement was found.",
           "note": "Endurance determines the ratio kQ/electricalEfficiency; calibration changes kQ only."
+        },
+        "geometry.contact.motorBellRadiusM": {
+          "provenance": "estimate",
+          "source": "https://betafpv.com/products/meteor75-pro-brushless-whoop-quadcopter",
+          "note": "Estimate: BETAFPV 1102 denotes a 11 mm stator, not the outer bell. Outer diameter estimated as 1.25 × stator diameter = 13.75 mm; radius is half of that."
         }
       },
       "catalog": {
@@ -14077,7 +14743,27 @@
               "castShadow": false
             }
           ],
-          "assetFallback": "procedural_threejs"
+          "assetFallback": "procedural_threejs",
+          "ductGeometry": {
+            "provenance": "derived",
+            "note": "Visual estimated duct construction; metres. Inner and outer radii are apothems of parallel regular polygons, identical at every LOD. See drone-models-spec.md, Duct clearance.",
+            "segmentsByLod": [
+              20,
+              12,
+              8
+            ],
+            "tipClearanceM": 0.001,
+            "fullTipClearanceM": 0.001,
+            "minimumTipClearanceM": 0.0005,
+            "innerRadiusM": 0.0235,
+            "wallThicknessM": 0.0029829,
+            "outerRadiusM": 0.0264829,
+            "outerSupportLengthM": 0.0264829,
+            "outerSupportWidthM": 0.0264829,
+            "adjacentMotorDistanceM": 0.0571342,
+            "adjacentGapM": 0.0041685,
+            "mergedShroud": false
+          }
         },
         "licensing": {
           "recommended": "procedural_threejs",
@@ -14129,7 +14815,8 @@
           "control.pid.yaw",
           "control.pid.levelP",
           "control.airmode",
-          "control.gyroLpfHz"
+          "control.gyroLpfHz",
+          "geometry.contact.motorBellRadiusM"
         ],
         "simulationSummary": {
           "provenance": "derived_or_estimated",
@@ -14215,7 +14902,11 @@
         "wheelbaseM": 0.336,
         "propDiameterM": 0.1905,
         "layout": "quadX",
-        "propsIn": true
+        "propsIn": true,
+        "contact": {
+          "motorBellRadiusM": 0.0171,
+          "motorZM": 0.01835
+        }
       },
       "inertia": {
         "ixx": 0.0046713,
@@ -14419,6 +15110,16 @@
           "provenance": "estimate",
           "source": "Retained electrical efficiency estimate of 0.8; no independent per-aircraft efficiency measurement was found.",
           "note": "Endurance determines the ratio kQ/electricalEfficiency; calibration changes kQ only."
+        },
+        "geometry.contact.motorBellRadiusM": {
+          "provenance": "derived",
+          "source": "https://geprc.com/product/geprc-speedx2-2809-v1-1-motor/",
+          "note": "GEPRC SPEEDX2 2809 V1.1: published outer diameter 34.2 mm divided by 2."
+        },
+        "geometry.contact.motorZM": {
+          "provenance": "estimate",
+          "source": "https://geprc.com/product/geprc-speedx2-2809-v1-1-motor/",
+          "note": "Estimate: motor center at half the published motor height (36.7 mm / 2), assuming the top of the motor is at the propeller plane through the CG. Published motor height may include the shaft."
         }
       },
       "catalog": {
@@ -14812,7 +15513,9 @@
           "control.pid.yaw",
           "control.pid.levelP",
           "control.airmode",
-          "control.gyroLpfHz"
+          "control.gyroLpfHz",
+          "geometry.contact.motorBellRadiusM",
+          "geometry.contact.motorZM"
         ],
         "simulationSummary": {
           "provenance": "derived_or_estimated",
@@ -17455,7 +18158,27 @@
               "castShadow": false
             }
           ],
-          "assetFallback": "procedural_threejs"
+          "assetFallback": "procedural_threejs",
+          "ductGeometry": {
+            "provenance": "derived",
+            "note": "Visual estimated duct construction; metres. Inner and outer radii are apothems of parallel regular polygons, identical at every LOD. See drone-models-spec.md, Duct clearance.",
+            "segmentsByLod": [
+              20,
+              12,
+              8
+            ],
+            "tipClearanceM": 0.001143,
+            "fullTipClearanceM": 0.001143,
+            "minimumTipClearanceM": 0.0005,
+            "innerRadiusM": 0.039243,
+            "wallThicknessM": 0.0048664,
+            "outerRadiusM": 0.0441094,
+            "outerSupportLengthM": 0.0441094,
+            "outerSupportWidthM": 0.0441094,
+            "adjacentMotorDistanceM": 0.0876812,
+            "adjacentGapM": -0.0005375,
+            "mergedShroud": true
+          }
         },
         "licensing": {
           "recommended": "procedural_threejs",
@@ -18425,7 +19148,27 @@
               "castShadow": false
             }
           ],
-          "assetFallback": "procedural_threejs"
+          "assetFallback": "procedural_threejs",
+          "ductGeometry": {
+            "provenance": "derived",
+            "note": "Visual estimated duct construction; metres. Inner and outer radii are apothems of parallel regular polygons, identical at every LOD. See drone-models-spec.md, Duct clearance.",
+            "segmentsByLod": [
+              20,
+              12,
+              8
+            ],
+            "tipClearanceM": 0.001,
+            "fullTipClearanceM": 0.001,
+            "minimumTipClearanceM": 0.0005,
+            "innerRadiusM": 0.021,
+            "wallThicknessM": 0.0029835,
+            "outerRadiusM": 0.0239835,
+            "outerSupportLengthM": 0.0239835,
+            "outerSupportWidthM": 0.0239835,
+            "adjacentMotorDistanceM": 0.053033,
+            "adjacentGapM": 0.005066,
+            "mergedShroud": false
+          }
         },
         "licensing": {
           "recommended": "procedural_threejs",
@@ -20080,6 +20823,14 @@
     {
       "scope": "all 23 aircraft",
       "change": "QA F4-10: recomputed derived thrust-to-weight and maximum thrust using the P-THR-02 full-charge definition. Retained previous reference-voltage estimates separately and added a separate sourced field for manufacturer-published thrust-to-weight."
+    },
+    {
+      "scope": "dji-fpv",
+      "change": "QA F4-16: refit derived linear and quadratic drag for Normal, Sport and full-throttle Manual level flight. Retained Sport tilt at the existing estimated 45° because DJI does not publish a Sport-specific tilt; recorded DJI's mode-unspecified 60° FAQ value separately. kQ unchanged."
+    },
+    {
+      "scope": "ducted aircraft and contact geometry",
+      "change": "QA N15/N16: corrected estimated Avata 2 and DJI Neo wheelbases to fit published envelopes, recomputed inertia and drag reference area, added ductGeometry for eight ducted aircraft, and added optional geometry.contact where supported."
     }
   ],
   "djiEquivalent": {
