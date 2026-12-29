@@ -6,8 +6,12 @@ export interface BuildingFootprint {
   heightM: number;
   ring: Array<[number, number]>;
   holes?: Array<Array<[number, number]>>;
-  material?: "grass" | "asphalt" | "concrete" | "wood" | "snow" | "water";
+  material?: "grass" | "asphalt" | "concrete" | "wood" | "snow" | "sand" | "rock" | "building" | "landmark" | "water";
   tags?: Record<string, string>;
+  facade?: string;
+  roof?: string;
+  roofColour?: string;
+  levels?: number;
 }
 
 /** Signed area in the (east, north) plane. Positive means counter-clockwise. */
@@ -210,7 +214,8 @@ export function buildBuildingsMesh(buildings: BuildingFootprint[], grid: Terrain
   geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
-  const material = new THREE.MeshStandardMaterial({ color: 0xb7aa98, roughness: 0.85, metalness: 0.02 });
+  const facade = buildings.find((building) => building.facade)?.facade ?? "#e7d7c1";
+  const material = new THREE.MeshStandardMaterial({ color: facade, roughness: 0.82, metalness: 0.02 });
   const mesh = new THREE.Mesh(geometry, material);
   mesh.userData.surface = "building";
   mesh.userData.material = buildings[0]?.material ?? "concrete";

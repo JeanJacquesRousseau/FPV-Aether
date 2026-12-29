@@ -1,0 +1,283 @@
+import * as THREE from "three";
+import type { SurfaceMaterial } from "../physics/types";
+import { decodeTerrainBin, sampleTerrainHeight, type TerrainGrid } from "./terrainGrid";
+
+export interface MaleconHeroData {
+  promenade: Array<[number, number]>;
+  road: Array<[number, number]>;
+  sidewalk: Array<[number, number]>;
+  beach: Array<[number, number]>;
+  seawall: Array<[number, number]>;
+  coast: Array<[number, number]>;
+  deckM: number;
+  props: Array<{ kind: string; north: number; east: number; authored: boolean }>;
+  landmarks: Array<{
+    id: string;
+    kind: string;
+    ring?: Array<[number, number]>;
+    north?: number;
+    east?: number;
+    heightM: number;
+    heightEstimated?: boolean;
+  }>;
+  backdrop: {
+    peak: { lat: number; lon: number; elevationM: number };
+    christ: { lat: number; lon: number; heightM: number };
+    teleferico: Array<[number, number]>;
+  };
+}
+
+export function pointInRing(north: number, east: number, ring: Array<[number, number]>): boolean {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [ni, ei] = ring[i]!;
+    const [nj, ej] = ring[j]!;
+    const crosses = ei > east !== ej > east && north < ((nj - ni) * (east - ei)) / (ej - ei) + ni;
+    if (crosses) inside = !inside;
+  }
+  return inside;
+}
+
+export function heroMaterialAt(hero: MaleconHeroData, north: number, east: number, water: boolean): SurfaceMaterial {
+  if (water) return "water";
+  if (hero.beach.length > 2 && pointInRing(north, east, hero.beach)) return "sand";
+  if (pointInRing(north, east, hero.road)) return "asphalt";
+  if (pointInRing(north, east, hero.promenade) || pointInRing(north, east, hero.sidewalk)) return "concrete";
+  return "grass";
+}
+
+function nedMesh(geometry: THREE.BufferGeometry, color: number, surface: string, material: SurfaceMaterial): THREE.Mesh {
+  const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color, roughness: 0.86, metalness: 0.02 }));
+  mesh.userData.surface = surface;
+  mesh.userData.material = material;
+  return mesh;
+}
+
+function wallGeometry(line: Array<[number, number]>, grid: TerrainGrid, _dropM: number): THREE.BufferGeometry {
+  const positions: number[] = [];
+  const indices: number[] = [];
+  for (let i = 0; i < line.length - 1; i++) {
+    const a = line[i]!;
+    const b = line[i + 1]!;
+    const ha = sampleTerrainHeight(grid, a[0], a[1]) ?? grid.originElev;
+    const hb = sampleTerrainHeight(grid, b[0], b[1]) ?? grid.originElev;
+    const base = positions.length / 3;
+    const topA = grid.originElev - ha;
+    const topB = grid.originElev - hb;
+    // Drop the face to sea level so a ray 1 m above the water meets the wall.
+    const seaDown = grid.originElev;
+    positions.push(a[0], a[1], topA, b[0], b[1], topB, a[0], a[1], seaDown, b[0], b[1], seaDown);
+    indices.push(base, base + 1, base + 2, base + 1, base + 3, base + 2);
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+function extrudeRing(ring: Array<[number, number]>, grid: TerrainGrid, heightM: number): THREE.BufferGeometry {
+  const positions: number[] = [];
+  const indices: number[] = [];
+  const open = ring[0] && ring[ring.length - 1] && ring[0][0] === ring[ring.length - 1]![0] ? ring.slice(0, -1) : ring;
+  let ground = Infinity;
+  for (const [north, east] of open) ground = Math.min(ground, sampleTerrainHeight(grid, north, east) ?? grid.originElev);
+  const baseDown = grid.originElev - ground;
+  const roofDown = baseDown - heightM;
+  for (const [north, east] of open) positions.push(north, east, baseDown);
+  for (const [north, east] of open) positions.push(north, east, roofDown);
+  const n = open.length;
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n;
+    indices.push(i, j, n + i, j, n + j, n + i);
+  }
+  for (let i = 1; i < n - 1; i++) indices.push(n, n + i, n + i + 1);
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+function cylinder(north: number, east: number, down: number, radius: number, height: number): THREE.BufferGeometry {
+  const geometry = new THREE.CylinderGeometry(radius, radius, height, 8);
+  geometry.rotateX(Math.PI / 2);
+  geometry.translate(north, east, down - height / 2);
+  return geometry;
+}
+
+export function buildMaleconHero(
+  hero: MaleconHeroData,
+  grid: TerrainGrid,
+  backdrop: TerrainGrid | null,
+): { visual: THREE.Group; collision: THREE.Group } {
+  const visual = new THREE.Group();
+  visual.name = "malecon-hero";
+  const collision = new THREE.Group();
+  collision.name = "malecon-hero-collision";
+
+  const seawall = nedMesh(wallGeometry(hero.seawall, grid, 3.2), 0xcfc3a8, "landmark", "rock");
+  seawall.name = "malecon-seawall";
+  visual.add(seawall);
+  collision.add(seawall.clone());
+
+  const fort = hero.landmarks.find((item) => item.kind === "fort");
+  if (fort?.ring) {
+    const mesh = nedMesh(extrudeRing(fort.ring, grid, fort.heightM), 0xd8c7a4, "landmark", "landmark");
+    mesh.name = "landmark-fortaleza";
+    visual.add(mesh);
+    collision.add(mesh.clone());
+  }
+  const light = hero.landmarks.find((item) => item.kind === "lighthouse");
+  if (light?.north !== undefined && light.east !== undefined) {
+    const ground = sampleTerrainHeight(grid, light.north, light.east) ?? grid.originElev;
+    const mesh = nedMesh(cylinder(light.north, light.east, grid.originElev - ground, 2.2, light.heightM), 0xf2efe6, "landmark", "landmark");
+    mesh.name = "landmark-lighthouse";
+    visual.add(mesh);
+    collision.add(mesh.clone());
+  }
+
+  const palmTrunk = new THREE.CylinderGeometry(0.35, 0.4, 6, 6);
+  palmTrunk.rotateX(Math.PI / 2);
+  const palmCrown = new THREE.SphereGeometry(1.8, 6, 5);
+  const lamp = new THREE.CylinderGeometry(0.12, 0.12, 5, 6);
+  lamp.rotateX(Math.PI / 2);
+  const bench = new THREE.BoxGeometry(1.6, 0.5, 0.45);
+  const palms = hero.props.filter((prop) => prop.kind === "palm");
+  const lamps = hero.props.filter((prop) => prop.kind === "lamp");
+  const benches = hero.props.filter((prop) => prop.kind === "bench");
+  const addInstances = (items: typeof palms, geometry: THREE.BufferGeometry, color: number, yLift: number) => {
+    if (items.length === 0) return;
+    const mesh = new THREE.InstancedMesh(geometry, new THREE.MeshStandardMaterial({ color, roughness: 0.8 }), items.length);
+    const dummy = new THREE.Object3D();
+    items.forEach((prop, index) => {
+      const height = sampleTerrainHeight(grid, prop.north, prop.east) ?? grid.originElev;
+      dummy.position.set(prop.north, prop.east, grid.originElev - height - yLift);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(index, dummy.matrix);
+    });
+    visual.add(mesh);
+  };
+  addInstances(palms, palmTrunk, 0x8a6232, 3);
+  addInstances(palms, palmCrown, 0x2f7a3a, 6.4);
+  addInstances(lamps, lamp, 0x33383c, 2.5);
+  addInstances(benches, bench, 0x6b4a2e, 0.3);
+
+  const addColliderInstances = (items: typeof palms, radius: number, heightM: number, name: string) => {
+    if (items.length === 0) return;
+    const geometry = new THREE.CylinderGeometry(radius, radius, heightM, 6);
+    geometry.rotateX(Math.PI / 2);
+    const mesh = new THREE.InstancedMesh(geometry, new THREE.MeshBasicMaterial(), items.length);
+    const dummy = new THREE.Object3D();
+    items.forEach((prop, index) => {
+      const height = sampleTerrainHeight(grid, prop.north, prop.east) ?? grid.originElev;
+      dummy.position.set(prop.north, prop.east, grid.originElev - height - heightM / 2);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(index, dummy.matrix);
+    });
+    mesh.name = name;
+    mesh.userData.surface = "prop";
+    mesh.userData.material = name.includes("palm") ? "wood" : "concrete";
+    collision.add(mesh);
+  };
+  addColliderInstances(palms, 0.35, 6, "palm-trunk");
+  addColliderInstances(lamps, 0.12, 5, "lamp-post");
+
+  if (backdrop) {
+    const positions: number[] = [];
+    const indices: number[] = [];
+    const step = 2;
+    const cols = Math.floor((backdrop.cols - 1) / step) + 1;
+    const rows = Math.floor((backdrop.rows - 1) / step) + 1;
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const north = backdrop.minNorth + r * step * backdrop.cellM;
+        const east = backdrop.minEast + c * step * backdrop.cellM;
+        const height = sampleTerrainHeight(backdrop, north, east) ?? 0;
+        positions.push(north, east, backdrop.originElev - height);
+      }
+    }
+    for (let r = 0; r < rows - 1; r++) {
+      for (let c = 0; c < cols - 1; c++) {
+        const i = r * cols + c;
+        indices.push(i, i + 1, i + cols, i + 1, i + cols + 1, i + cols);
+      }
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+    geometry.setIndex(indices);
+    geometry.computeVertexNormals();
+    const mesh = nedMesh(geometry, 0x3f6a45, "terrain", "grass");
+    mesh.name = "malecon-backdrop";
+    visual.add(mesh);
+
+    if (hero.backdrop.teleferico.length > 1) {
+      const cable = hero.backdrop.teleferico.map(([north, east]) => {
+        const height = sampleTerrainHeight(backdrop, north, east) ?? 200;
+        return new THREE.Vector3(north, east, backdrop.originElev - height - 8);
+      });
+      const line = new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints(cable),
+        new THREE.LineBasicMaterial({ color: 0x222222 }),
+      );
+      line.name = "teleferico";
+      visual.add(line);
+    }
+  }
+
+  return { visual, collision };
+}
+
+export function decodeBackdrop(buffer: ArrayBuffer): TerrainGrid {
+  return decodeTerrainBin(buffer);
+}
+
+export async function createHeroWater(
+  coast: Array<[number, number]>,
+  originElev: number,
+  sunDirection: THREE.Vector3,
+): Promise<THREE.Mesh | null> {
+  try {
+    const { Water } = await import("three/examples/jsm/objects/Water.js");
+    const geometry = new THREE.PlaneGeometry(7200, 8600, 1, 1);
+    const water = new Water(geometry, {
+      textureWidth: 256,
+      textureHeight: 256,
+      waterNormals: makeNormalTexture(),
+      sunDirection,
+      sunColor: 0xfff2d0,
+      waterColor: 0x0b4f6c,
+      distortionScale: 1.4,
+      fog: false,
+    });
+    water.rotation.x = -Math.PI / 2;
+    // Visual sea plane at 0 m MSL. NED down of sea level is the origin elevation.
+    water.position.set(0, -originElev, 0);
+    water.userData.surface = "water";
+    water.userData.material = "water";
+    water.name = "malecon-sea";
+    void coast;
+    return water;
+  } catch {
+    return null;
+  }
+}
+
+function makeNormalTexture(): THREE.Texture {
+  const size = 64;
+  const data = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const i = (y * size + x) * 4;
+      data[i] = 128 + Math.round(18 * Math.sin(x * 0.4));
+      data[i + 1] = 128 + Math.round(18 * Math.cos(y * 0.35));
+      data[i + 2] = 255;
+      data[i + 3] = 255;
+    }
+  }
+  const texture = new THREE.DataTexture(data, size, size);
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.wrapT = THREE.RepeatWrapping;
+  texture.needsUpdate = true;
+  return texture;
+}

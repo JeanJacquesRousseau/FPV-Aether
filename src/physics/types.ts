@@ -18,7 +18,7 @@ export interface FlightInputs {
 export type SurfaceKind = "terrain" | "building" | "landmark" | "water" | "vegetation" | "prop";
 
 /** Contact material mapped from OSM tags, water, and landmark surfaces. */
-export type SurfaceMaterial = "grass" | "asphalt" | "concrete" | "wood" | "snow" | "water";
+export type SurfaceMaterial = "grass" | "asphalt" | "concrete" | "wood" | "snow" | "sand" | "rock" | "building" | "landmark" | "water";
 
 export interface CollisionHit {
   point: Vec3;
@@ -45,6 +45,7 @@ export type GroundSample =
       down: number;
       surface: SurfaceKind;
       water: boolean;
+      material?: SurfaceMaterial;
     }
   | { loaded: false; down: null; surface: null; water: false };
 

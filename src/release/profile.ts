@@ -89,8 +89,8 @@ export const RELEASE_PROFILE: ReleaseProfile = {
       lon: -70.686823,
       headingDeg: 305,
       aglM: 2.5,
-      mapsTerrainElevationM: 12.5,
-      source: "FPV Maps hero spec, GLO-30 sample",
+      mapsTerrainElevationM: 8.489,
+      source: "Malecón hero build, conditioned GLO-30 grid",
     },
     {
       id: "pp-malecon-east",
@@ -99,8 +99,8 @@ export const RELEASE_PROFILE: ReleaseProfile = {
       lon: -70.684991,
       headingDeg: 310,
       aglM: 3,
-      mapsTerrainElevationM: 6.1,
-      source: "FPV Maps hero spec, GLO-30 sample",
+      mapsTerrainElevationM: 6.608,
+      source: "Malecón hero build, conditioned GLO-30 grid",
     },
     {
       id: "pp-malecon-west",
@@ -109,18 +109,38 @@ export const RELEASE_PROFILE: ReleaseProfile = {
       lon: -70.688834,
       headingDeg: 300,
       aglM: 3,
-      mapsTerrainElevationM: 9.1,
-      source: "FPV Maps hero spec, GLO-30 sample",
+      mapsTerrainElevationM: 7.303,
+      source: "Malecón hero build, conditioned GLO-30 grid",
     },
     {
-      id: "pp-fortaleza-san-felipe",
-      name: "Fortaleza San Felipe",
-      lat: 19.804147,
-      lon: -70.695883,
+      id: "pp-fortaleza-approach",
+      name: "Fortaleza San Felipe, from the Puntilla",
+      lat: 19.803359,
+      lon: -70.695094,
+      headingDeg: 330,
+      aglM: 12,
+      mapsTerrainElevationM: 14.343,
+      source: "Malecón hero build, conditioned GLO-30 grid",
+    },
+    {
+      id: "pp-puntilla-overlook",
+      name: "Puntilla Malecón footway by the fort",
+      lat: 19.804367,
+      lon: -70.695615,
       headingDeg: 125,
-      aglM: 30,
-      mapsTerrainElevationM: 9.5,
-      source: "https://www.openstreetmap.org/way/254282388",
+      aglM: 6,
+      mapsTerrainElevationM: 6.997,
+      source: "Malecón hero build, conditioned GLO-30 grid",
+    },
+    {
+      id: "pp-long-beach",
+      name: "Beach east of the Malecón",
+      lat: 19.794372,
+      lon: -70.67881,
+      headingDeg: 290,
+      aglM: 3,
+      mapsTerrainElevationM: 2.952,
+      source: "Malecón hero build, conditioned GLO-30 grid",
     },
   ],
   bounds: {
@@ -223,5 +243,5 @@ export function sliceEnvironmentConfig(): EnvironmentConfig {
 
 export function sliceSpawnChoices(dev: boolean): string[] | null {
   if (dev) return null;
-  return [RELEASE_PROFILE.defaultSpawnId];
+  return RELEASE_PROFILE.spawns.map((spawn) => spawn.id);
 }

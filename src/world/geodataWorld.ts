@@ -13,6 +13,12 @@ import { isWaterSurface, WaterPolygonIndex, waterOuterRing, type WaterPolygon } 
 import { materialAtPoint, materialFromOsmTags, type SurfacePolygon, type SurfaceWay } from "./surfaceMaterial";
 import { sweepNedLocal } from "./sweepCollision";
 import {
+  buildMaleconHero,
+  decodeBackdrop,
+  heroMaterialAt,
+  type MaleconHeroData,
+} from "./maleconHero";
+import {
   isOlympicLandmarkChunk,
   loadOlympicLandmark,
   shouldSuppressOlympicOsmBuilding,
@@ -34,10 +40,11 @@ interface MapManifest {
   locationId: string;
   origin: { lat: number; lon: number; elevationM: number };
   chunkSizeM: number;
-  terrain: { url: string };
   buildingsUrl: string;
   waterUrl?: string;
   surfacesUrl?: string;
+  heroUrl?: string;
+  terrain: { url: string; backdropUrl?: string };
   chunks: Array<{ id: string; boundsLocal: [number, number, number, number] }>;
   landmarks?: Array<{ id: string; url: string; collisionUrl?: string }>;
 }
@@ -52,7 +59,6 @@ export class GeodataWorld implements World {
   private readonly collisionRoot = new THREE.Group();
   private readonly collisionNed = new THREE.Group();
   private readonly collisionStructures = new THREE.Group();
-  private scene: THREE.Scene | null = null;
   private grid: TerrainGrid | null = null;
   private buildings: BuildingFootprint[] = [];
   private waterPolygons: WaterPolygon[] = [];
@@ -60,6 +66,7 @@ export class GeodataWorld implements World {
   private surfacePolygons: SurfacePolygon[] = [];
   private surfaceWays: SurfaceWay[] = [];
   private buildingCells = new Map<string, BuildingFootprint[]>();
+  private hero: MaleconHeroData | null = null;
   /** Per 512 m chunk: 256 x 256 cells of 2 m. 0 = unknown, 1 = land, 2 = water. */
   private readonly environmentWater = new Map<number, Uint8Array>();
   private environmentWaterChunk = Number.NaN;
@@ -109,6 +116,9 @@ export class GeodataWorld implements World {
         }));
       }
       this.waterIndex = new WaterPolygonIndex(this.waterPolygons);
+      if (manifest.heroUrl) {
+        this.hero = (await fetchJson(manifest.heroUrl)) as MaleconHeroData;
+      }
       if (manifest.surfacesUrl) {
         const surfaces = (await fetchJson(manifest.surfacesUrl)) as {
           polygons?: SurfacePolygon[];
@@ -144,6 +154,19 @@ export class GeodataWorld implements World {
     const spawn = this.spawnNed(resolveSpawn(this.location, this.spawnId));
     this.focus = spawn;
     this.ensureChunksAround(spawn, 0.2, true);
+    if (this.hero && this.grid) {
+      let backdrop = null;
+      if (this.manifest?.terrain.backdropUrl) {
+        backdrop = decodeBackdrop(await fetchBuffer(this.manifest.terrain.backdropUrl));
+      }
+      const built = buildMaleconHero(this.hero, this.grid, backdrop);
+      this.visualRoot.add(built.visual);
+      for (const child of [...built.collision.children]) {
+        this.collisionRoot.add(child);
+        this.addNedCollider(child);
+      }
+      this.collisionRoot.visible = false;
+    }
 
     const items = openDataAttributions(this.location.id);
     return {
@@ -171,6 +194,7 @@ export class GeodataWorld implements World {
     this.surfacePolygons = [];
     this.surfaceWays = [];
     this.buildingCells.clear();
+    this.hero = null;
     this.environmentWater.clear();
     this.environmentWaterChunk = Number.NaN;
     this.environmentWaterMask = null;
@@ -315,7 +339,8 @@ export class GeodataWorld implements World {
     }
     const elevationM = this.grid.originElev - terrain;
     const water = this.isWaterAt(north, east, elevationM);
-    return { loaded: true, down: terrain, surface: water ? "water" : "terrain", water };
+    const material = this.hero ? heroMaterialAt(this.hero, north, east, water) : water ? "water" : "grass";
+    return { loaded: true, down: terrain, surface: water ? "water" : "terrain", water, material };
   }
 
   queryCollision(origin: Vec3, direction: Vec3, maxDistance: number): CollisionHit | null {
@@ -567,7 +592,9 @@ export class GeodataWorld implements World {
     if (this.isWaterAt(hit.point.x, hit.point.y, elevationM)) {
       return { ...hit, surface: "water", material: "water" };
     }
-    const material = materialAtPoint(hit.point.x, hit.point.y, this.surfacePolygons, this.surfaceWays, "grass");
+    const material = this.hero
+      ? heroMaterialAt(this.hero, hit.point.x, hit.point.y, false)
+      : materialAtPoint(hit.point.x, hit.point.y, this.surfacePolygons, this.surfaceWays, "grass");
     return { ...hit, surface: hit.surface === "water" ? "terrain" : hit.surface, material };
   }
 
@@ -613,8 +640,16 @@ export class GeodataWorld implements World {
     source.traverse((obj) => {
       if (!(obj instanceof THREE.Mesh)) return;
       const geometry = obj.geometry.clone();
+      if (!geometry.boundingBox) geometry.computeBoundingBox();
+      if (!geometry.boundingSphere) geometry.computeBoundingSphere();
       const material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
-      const mesh = new THREE.Mesh(geometry, material);
+      const mesh =
+        obj instanceof THREE.InstancedMesh
+          ? new THREE.InstancedMesh(geometry, material, obj.count)
+          : new THREE.Mesh(geometry, material);
+      if (obj instanceof THREE.InstancedMesh && mesh instanceof THREE.InstancedMesh) {
+        mesh.instanceMatrix.copy(obj.instanceMatrix);
+      }
       const base = obj.name || source.name;
       mesh.name = source.name.includes("olympic") || source.name.includes("landmark") ? `landmark-${base}` : base;
       mesh.userData.surface = obj.userData.surface ?? source.userData.surface;
@@ -631,7 +666,16 @@ export class GeodataWorld implements World {
       mesh.matrixAutoUpdate = false;
       mesh.matrix.identity();
       mesh.matrixWorld.identity();
-      if (mesh.userData.surface === "building" || mesh.userData.surface === "landmark" || mesh.name.includes("landmark") || mesh.name.includes("building")) {
+      if (
+        mesh.userData.surface === "building" ||
+        mesh.userData.surface === "landmark" ||
+        mesh.userData.surface === "prop" ||
+        mesh.name.includes("landmark") ||
+        mesh.name.includes("building") ||
+        mesh.name.includes("palm") ||
+        mesh.name.includes("lamp") ||
+        mesh.name.includes("seawall")
+      ) {
         this.collisionStructures.add(mesh);
       } else {
         this.collisionNed.add(mesh);
