@@ -78,11 +78,6 @@ export class TestFieldWorld implements World {
     this.unload();
     this.root.name = "test-field";
 
-    const hemi = new THREE.HemisphereLight(0xe7f3ff, 0x6a7358, 1.15);
-    const sun = new THREE.DirectionalLight(0xfff6e4, 1.45);
-    sun.position.set(40, 80, 20);
-    this.root.add(hemi, sun);
-
     const ground = new THREE.Mesh(
       new THREE.PlaneGeometry(800, 800),
       new THREE.MeshStandardMaterial({ map: makeGridTexture(), roughness: 0.95, metalness: 0 }),
@@ -107,8 +102,6 @@ export class TestFieldWorld implements World {
     tower.position.set(22, 3, -22);
     this.root.add(tower);
 
-    context.scene.background = new THREE.Color(0x87b5d9);
-    context.scene.fog = new THREE.Fog(0x87b5d9, 80, 420);
     context.scene.add(this.root);
     buildBvh(this.root);
     this.loaded = true;

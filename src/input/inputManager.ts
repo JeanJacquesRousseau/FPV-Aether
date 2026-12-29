@@ -59,6 +59,14 @@ export class InputManager {
   private requireRearm = false;
   private armBlockReason: string | null = null;
   private timestampWarning = false;
+  private paused = false;
+  private menuCaptured = false;
+  private waitRelease = false;
+  private prevOptions = false;
+  private menuRepeatAt = 0;
+  private menuHoldDir = { x: 0, y: 0 };
+  private prevMenuButtons: boolean[] = [];
+  private lostWhilePaused = false;
 
   constructor(settings: InputSettings, target: Window = window, options: InputManagerOptions = {}) {
     this.settings = settings;
@@ -135,15 +143,133 @@ export class InputManager {
     this.calibration.startBind(pad, this.bindings);
   }
 
+  setPaused(paused: boolean): void {
+    this.paused = paused;
+    if (!paused) this.waitRelease = true;
+  }
+
+  setMenuCaptured(captured: boolean): void {
+    this.menuCaptured = captured;
+    this.keyboard.releaseMenuHolds();
+    if (!captured) this.waitRelease = true;
+  }
+
+  isPaused(): boolean {
+    return this.paused;
+  }
+
+  isMenuCaptured(): boolean {
+    return this.menuCaptured;
+  }
+
+  /** Poll once per rendered frame. Safe while physics is paused. */
+  pollMenu(nowMs = this.now()): {
+    openWeather: boolean;
+    disconnected: boolean;
+    moveX: number;
+    moveY: number;
+    select: boolean;
+    cancel: boolean;
+    reset: boolean;
+    tabPrev: boolean;
+    tabNext: boolean;
+    buttonsHeld: boolean;
+  } {
+    const pad = this.readPad();
+    const keys = this.menuCaptured ? this.keyboard.consumeMenuEdges() : {
+      up: false, down: false, left: false, right: false, select: false, cancel: false, reset: false, tabPrev: false, tabNext: false,
+    };
+    const options = pad.buttons[9] === true;
+    const optionsEdge = options && !this.prevOptions;
+    this.prevOptions = options;
+    const weatherKey = this.keyboard.consumeWeatherEdge();
+    const edge = (index: number): boolean => pad.buttons[index] === true && this.prevMenuButtons[index] !== true;
+    this.prevMenuButtons = pad.buttons;
+    let moveX = keys.right ? 1 : keys.left ? -1 : 0;
+    let moveY = keys.down ? 1 : keys.up ? -1 : 0;
+    const stickX = pad.axes[0] ?? 0;
+    const stickY = pad.axes[1] ?? 0;
+    const dpadX = (pad.buttons[15] ? 1 : 0) + (pad.buttons[14] ? -1 : 0);
+    const dpadY = (pad.buttons[13] ? 1 : 0) + (pad.buttons[12] ? -1 : 0);
+    const axisX = Math.abs(stickX) > 0.5 ? Math.sign(stickX) : dpadX;
+    const axisY = Math.abs(stickY) > 0.5 ? Math.sign(stickY) : dpadY;
+    if (this.menuCaptured && (axisX !== 0 || axisY !== 0)) {
+      if (axisX !== this.menuHoldDir.x || axisY !== this.menuHoldDir.y) {
+        moveX = axisX;
+        moveY = axisY;
+        this.menuHoldDir = { x: axisX, y: axisY };
+        this.menuRepeatAt = nowMs + 400;
+      } else if (nowMs >= this.menuRepeatAt) {
+        moveX = axisX;
+        moveY = axisY;
+        this.menuRepeatAt = nowMs + 120;
+      }
+    } else if (axisX === 0 && axisY === 0) {
+      this.menuHoldDir = { x: 0, y: 0 };
+    }
+    const buttonsHeld = pad.buttons.some(Boolean) || this.keyboard.anyButtonHeld();
+    if (this.waitRelease && !buttonsHeld) this.waitRelease = false;
+    return {
+      openWeather: optionsEdge || weatherKey,
+      disconnected: !pad.connected && this.latchedPad !== null,
+      moveX,
+      moveY,
+      select: keys.select || (this.menuCaptured && edge(0)),
+      cancel: keys.cancel || (this.menuCaptured && edge(1)),
+      reset: keys.reset || (this.menuCaptured && edge(3)),
+      tabPrev: keys.tabPrev || (this.menuCaptured && edge(4)),
+      tabNext: keys.tabNext || (this.menuCaptured && edge(5)),
+      buttonsHeld,
+    };
+  }
+
   sample(dt = PHYSICS_DT): PilotCommand {
     const pad = this.readPad();
     const presence = this.watch.observe(pad, this.now());
     this.timestampWarning = presence.timestampWarning;
 
-    if (this.armed && presence.justLost) {
+    if (this.paused || this.menuCaptured) {
+      if (this.armed && presence.lost) this.lostWhilePaused = true;
+      this.prevButtons = pad.buttons;
+      this.keyboard.sample();
+      return {
+        throttle: this.lastCommand?.throttle ?? 0,
+        roll: 0,
+        pitch: 0,
+        yaw: 0,
+        armToggle: false,
+        reset: false,
+        cameraToggle: false,
+        debugToggle: false,
+      };
+    }
+
+    if (this.waitRelease) {
+      const held = pad.buttons.some(Boolean) || this.keyboard.anyButtonHeld();
+      this.prevButtons = pad.buttons;
+      this.keyboard.sample();
+      if (held) {
+        return {
+          throttle: this.lastCommand?.throttle ?? 0,
+          roll: 0,
+          pitch: 0,
+          yaw: 0,
+          armToggle: false,
+          reset: false,
+          cameraToggle: false,
+          debugToggle: false,
+        };
+      }
+      this.waitRelease = false;
+    }
+
+    if (this.armed && (presence.justLost || (this.lostWhilePaused && presence.lost))) {
+      this.lostWhilePaused = false;
       this.failsafeStage = 1;
       this.failsafeElapsed = 0;
       this.requireRearm = true;
+    } else if (!presence.lost) {
+      this.lostWhilePaused = false;
     }
 
     if (this.failsafeStage === 1) {

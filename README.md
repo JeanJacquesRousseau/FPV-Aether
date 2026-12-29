@@ -32,7 +32,7 @@ src/
   world/      World interface, test field, lazy-loaded 3D Tiles worlds
   render/     renderer, FPV/chase cameras, aircraft visuals
   ui/         menu, OSD, debug overlay, settings
-  environment/ placeholder wind, density, and weather preset
+  environment/ weather, wind, density, presets, and quality settings
 docs/contracts/
   aircraft.md
   world.md
@@ -53,7 +53,7 @@ Mode 2 on a DualShock 4: left stick throttle (Y) and yaw (X), right stick pitch 
 - Center = hover / 50%
 - Incremental
 
-Keyboard fallback: WASD or arrows for pitch/roll (`W` is pitch forward / nose down), Q/E yaw, R/F throttle, Space arm, Backspace reset, C camera, `` ` `` debug. Canonical stick signs are documented in `docs/contracts/input.md`.
+Keyboard fallback: WASD or arrows for pitch/roll (`W` is pitch forward / nose down), Q/E yaw, R/F throttle, Space arm, Backspace reset, C camera, `` ` `` debug, **P** weather. Canonical stick signs are documented in `docs/contracts/input.md`. DualShock 4 Options opens the weather menu and pauses the sim.
 
 Default pad buttons: Cross arm, Circle reset, Square camera, Triangle debug. Axis indices are not hardcoded: standard mapping is the default, known non-standard DualShock 4 Bluetooth profiles are selected from the pad id, and Settings → Bind axes can detect each stick. Bindings persist per gamepad id in `localStorage`, along with deadzone, expo, invert, and calibration.
 
