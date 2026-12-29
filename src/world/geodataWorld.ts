@@ -48,7 +48,6 @@ export class GeodataWorld implements World {
   private readonly visualRoot = new THREE.Group();
   private readonly collisionRoot = new THREE.Group();
   private readonly collisionNed = new THREE.Group();
-  private scene: THREE.Scene | null = null;
   private grid: TerrainGrid | null = null;
   private buildings: BuildingFootprint[] = [];
   private waterPolygons: WaterPolygon[] = [];
@@ -71,7 +70,6 @@ export class GeodataWorld implements World {
   async load(context: WorldLoadContext): Promise<WorldLoadResult> {
     installBvh();
     this.unload();
-    this.scene = context.scene;
     if (this.location.kind !== "geodata" || this.location.origin.lat === null || this.location.origin.lon === null) {
       return { ok: false, fallbackReason: `${this.location.name} is missing a geodata origin.`, attributions: [] };
     }
@@ -111,16 +109,6 @@ export class GeodataWorld implements World {
     this.nedRoot.add(this.visualRoot, this.collisionRoot);
     this.nedRoot.updateMatrixWorld(true);
     context.scene.add(this.nedRoot);
-    context.scene.background = new THREE.Color(0x8eb7d8);
-    context.scene.fog = new THREE.Fog(0x8eb7d8, 1200, 7000);
-
-    const hemi = new THREE.HemisphereLight(0xffffff, 0x445544, 0.9);
-    hemi.name = "geodata-hemi";
-    context.scene.add(hemi);
-    const sun = new THREE.DirectionalLight(0xfff6e4, 1.2);
-    sun.position.set(400, 800, 200);
-    sun.name = "geodata-sun";
-    context.scene.add(sun);
 
     if (this.location.id === "mtl-olympic-stadium") {
       await this.loadOlympicLandmarkSlot();
@@ -145,10 +133,6 @@ export class GeodataWorld implements World {
     disposeGroup(this.collisionRoot);
     this.collisionNed.clear();
     this.nedRoot.clear();
-    for (const name of ["geodata-hemi", "geodata-sun"]) {
-      const obj = this.scene?.getObjectByName(name);
-      if (obj) this.scene?.remove(obj);
-    }
     this.loadedChunks.clear();
     this.pendingChunks.clear();
     this.grid = null;
@@ -199,6 +183,26 @@ export class GeodataWorld implements World {
 
   getGroundHeight(north: number, east: number): number {
     return this.getGroundDown(north, east) ?? 0;
+  }
+
+  /** Bare terrain, orthometric metres MSL. NaN when the grid is missing. */
+  getTerrainElevationM(north: number, east: number): number {
+    if (!this.grid) return NaN;
+    return sampleTerrainHeight(this.grid, north, east) ?? NaN;
+  }
+
+  getWaterSurfaceElevationM(north: number, east: number): number | null {
+    const sample = this.sampleGround(north, east);
+    return sample.loaded && sample.water ? 0 : null;
+  }
+
+  /** Building footprints for environment shelter. Missing data means no sheltering. */
+  listBuildings(): ReadonlyArray<{
+    id: string;
+    heightM: number;
+    ring: Array<[number, number]>;
+  }> {
+    return this.buildings;
   }
 
   sampleGround(north: number, east: number): GroundSample {

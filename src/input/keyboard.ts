@@ -9,6 +9,7 @@ export interface KeyboardState {
   cameraPressed: boolean;
   debugPressed: boolean;
   modePressed: boolean;
+  weatherPressed: boolean;
   anyFlightKey: boolean;
 }
 
@@ -34,6 +35,8 @@ export class KeyboardInput {
   private cameraEdge = false;
   private debugEdge = false;
   private modeEdge = false;
+  private weatherEdge = false;
+  private menuHeld = new Set<string>();
 
   constructor(private readonly target: Window) {
     this.target.addEventListener("keydown", this.onKeyDown);
@@ -61,6 +64,7 @@ export class KeyboardInput {
       cameraPressed: this.cameraEdge,
       debugPressed: this.debugEdge,
       modePressed: this.modeEdge,
+      weatherPressed: this.weatherEdge,
       anyFlightKey: [...FLIGHT_KEYS].some((code) => this.down.has(code)),
     };
     this.armEdge = false;
@@ -68,11 +72,48 @@ export class KeyboardInput {
     this.cameraEdge = false;
     this.debugEdge = false;
     this.modeEdge = false;
+    this.weatherEdge = false;
     return state;
   }
 
-  private held(code: string): boolean {
+  held(code: string): boolean {
     return this.down.has(code);
+  }
+
+  consumeWeatherEdge(): boolean {
+    const pressed = this.weatherEdge;
+    this.weatherEdge = false;
+    return pressed;
+  }
+
+  consumeMenuEdges(): { up: boolean; down: boolean; left: boolean; right: boolean; select: boolean; cancel: boolean; reset: boolean; tabPrev: boolean; tabNext: boolean } {
+    const edges = {
+      up: this.takeMenu("ArrowUp") || this.takeMenu("KeyW"),
+      down: this.takeMenu("ArrowDown") || this.takeMenu("KeyS"),
+      left: this.takeMenu("ArrowLeft") || this.takeMenu("KeyA"),
+      right: this.takeMenu("ArrowRight") || this.takeMenu("KeyD"),
+      select: this.takeMenu("Enter") || this.takeMenu("Space"),
+      cancel: this.takeMenu("Escape"),
+      reset: this.takeMenu("KeyR"),
+      tabPrev: this.takeMenu("KeyQ"),
+      tabNext: this.takeMenu("KeyE"),
+    };
+    return edges;
+  }
+
+  anyButtonHeld(): boolean {
+    return this.down.size > 0;
+  }
+
+  private takeMenu(code: string): boolean {
+    if (!this.down.has(code) || this.menuHeld.has(code)) return false;
+    this.menuHeld.add(code);
+    return true;
+  }
+
+  releaseMenuHolds(): void {
+    this.menuHeld.clear();
+    for (const code of this.down) this.menuHeld.add(code);
   }
 
   private readonly onKeyDown = (event: KeyboardEvent): void => {
@@ -93,10 +134,13 @@ export class KeyboardInput {
       this.debugEdge = true;
     } else if (event.code === "KeyM") {
       this.modeEdge = true;
+    } else if (event.code === "KeyP") {
+      this.weatherEdge = true;
     }
   };
 
   private readonly onKeyUp = (event: KeyboardEvent): void => {
     this.down.delete(event.code);
+    this.menuHeld.delete(event.code);
   };
 }

@@ -138,9 +138,9 @@ export function stepPlaceholderQuad(
 
   const thrustBody = { x: 0, y: 0, z: -throttle * params.maxThrustN };
   const thrustWorld = quatRotate(orientation, thrustBody);
+  // Environment is sampled once at the start of the 1 ms step. Wind is airspeed, not a force.
   const env = inputs.environment.sample(state.time, state.position);
-  const wind = env.windNed;
-  const airVelocity = sub(state.velocity, wind);
+  const airVelocity = sub(state.velocity, env.windNed);
   const speed = length(airVelocity);
   const drag = add(
     scale(airVelocity, -params.dragLinear),

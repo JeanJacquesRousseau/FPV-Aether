@@ -1,0 +1,251 @@
+import { clamp, type BuildingProxy, type EnvironmentWorld, type ShelterSample } from "./types";
+
+const DEG = Math.PI / 180;
+
+function smooth(lo: number, hi: number, x: number): number {
+  const t = clamp((x - lo) / (hi - lo), 0, 1);
+  return t * t * (3 - 2 * t);
+}
+
+/** Allocation-free analytic shelter approximation in local NED horizontal coordinates (north, east). */
+export class ShelterModel {
+  readonly result: ShelterSample = { horizontalFactor: 1, upwardMps: 0, turbulenceMultiplier: 1 };
+  private north = 0;
+  private east = 0;
+  private alt = 0;
+  private dn = 0;
+  private de = 0;
+  private speed = 0;
+  private deficit = 0;
+  private speedup = 0;
+  private wake = 0;
+  private vertical = 0;
+  private cacheNorth = Number.NaN;
+  private cacheEast = Number.NaN;
+  private cacheAlt = Number.NaN;
+  private cacheDn = Number.NaN;
+  private cacheDe = Number.NaN;
+  private cacheSpeed = Number.NaN;
+  private cacheEnabled = false;
+  private count = 0;
+  private readonly index = new Map<string, number>();
+  private norths = new Float64Array(32);
+  private easts = new Float64Array(32);
+  private bases = new Float64Array(32);
+  private halfL = new Float64Array(32);
+  private halfW = new Float64Array(32);
+  private cbs = new Float64Array(32);
+  private sbs = new Float64Array(32);
+  private heights = new Float64Array(32);
+  private wakes = new Float64Array(32);
+  private reach2 = new Float64Array(32);
+  private expScale = new Float64Array(32);
+  private depths = new Float64Array(32);
+  private widths = new Float64Array(32);
+  private wakeCross = new Float64Array(32);
+  private sideCross = new Float64Array(32);
+  private roofCross = new Float64Array(32);
+  private shapeDn = Number.NaN;
+  private shapeDe = Number.NaN;
+  private seen = new Int32Array(32);
+  private seenCount = 0;
+  private readonly collect = (building: BuildingProxy): void => {
+    this.seen[this.seenCount++] = this.slot(building);
+    if (this.seenCount === this.seen.length) this.growSeen();
+  };
+
+  constructor(public world: EnvironmentWorld) {}
+
+  setWorld(world: EnvironmentWorld): void {
+    this.world = world;
+    this.index.clear();
+    this.count = 0;
+    this.cacheNorth = Number.NaN;
+  }
+
+  private grow(): void {
+    const n = this.norths.length * 2;
+    const copy = (src: Float64Array) => {
+      const next = new Float64Array(n);
+      next.set(src);
+      return next;
+    };
+    this.norths = copy(this.norths);
+    this.easts = copy(this.easts);
+    this.bases = copy(this.bases);
+    this.halfL = copy(this.halfL);
+    this.halfW = copy(this.halfW);
+    this.cbs = copy(this.cbs);
+    this.sbs = copy(this.sbs);
+    this.heights = copy(this.heights);
+    this.wakes = copy(this.wakes);
+    this.reach2 = copy(this.reach2);
+    this.expScale = copy(this.expScale);
+    this.depths = copy(this.depths);
+    this.widths = copy(this.widths);
+    this.wakeCross = copy(this.wakeCross);
+    this.sideCross = copy(this.sideCross);
+    this.roofCross = copy(this.roofCross);
+  }
+
+  private growSeen(): void {
+    const next = new Int32Array(this.seen.length * 2);
+    next.set(this.seen);
+    this.seen = next;
+  }
+
+  private slot(b: BuildingProxy): number {
+    const existing = this.index.get(b.id);
+    const heightM = b.topElevationM - b.baseElevationM;
+    if (existing !== undefined && this.heights[existing] === heightM && this.norths[existing] === b.centerNorth) return existing;
+    const i = existing ?? this.count++;
+    if (i >= this.norths.length) this.grow();
+    const wakeLength = Math.min(6 * heightM, 300);
+    const half = Math.hypot(b.halfLengthM, b.halfWidthM);
+    const reach = half + wakeLength + 1.15 * (half + 0.15 * wakeLength) + 2;
+    this.index.set(b.id, i);
+    this.norths[i] = b.centerNorth;
+    this.easts[i] = b.centerEast;
+    this.bases[i] = b.baseElevationM;
+    this.halfL[i] = b.halfLengthM;
+    this.halfW[i] = b.halfWidthM;
+    this.cbs[i] = Math.cos(b.headingDeg * DEG);
+    this.sbs[i] = Math.sin(b.headingDeg * DEG);
+    this.heights[i] = heightM;
+    this.wakes[i] = wakeLength;
+    this.reach2[i] = reach * reach;
+    this.expScale[i] = Math.min(2.5 * heightM, 125);
+    this.shapeDn = Number.NaN;
+    return i;
+  }
+
+  private refreshShapes(): void {
+    if (this.shapeDn === this.dn && this.shapeDe === this.de) return;
+    const dn = this.dn, de = this.de;
+    const rn = -de, re = dn;
+    for (let i = 0; i < this.count; i++) {
+      const cb = this.cbs[i]!, sb = this.sbs[i]!;
+      const halfL = this.halfL[i]!, halfW = this.halfW[i]!;
+      this.depths[i] = Math.abs(cb * dn + sb * de) * halfL + Math.abs(-sb * dn + cb * de) * halfW;
+      const width = Math.abs(cb * rn + sb * re) * halfL + Math.abs(-sb * rn + cb * re) * halfW;
+      const height = this.heights[i]!;
+      this.widths[i] = width;
+      this.wakeCross[i] = 1.15 * (width + 0.15 * this.wakes[i]!) + 0.5;
+      this.sideCross[i] = width + 0.6 * height + 0.5;
+      this.roofCross[i] = 1.2 * width + 0.5;
+    }
+    this.shapeDn = dn;
+    this.shapeDe = de;
+  }
+
+  private apply(i: number): void {
+    const H = this.heights[i]!;
+    if (!(H > 0)) return;
+    const n = this.north - this.norths[i]!;
+    const e = this.east - this.easts[i]!;
+    if (n * n + e * e > this.reach2[i]!) return;
+    const z = this.alt - this.bases[i]!;
+    if (z < -2 || z > 1.6 * H) return;
+    const dn = this.dn, de = this.de;
+    const depth = this.depths[i]!;
+    const width = this.widths[i]!;
+    const along = n * dn + e * de;
+    const wakeLength = this.wakes[i]!;
+    if (along >= depth + wakeLength || along <= -depth - 1.5 * H) return;
+    const cross = Math.abs(n * -de + e * dn);
+    const wakeCross = this.wakeCross[i]!;
+    const sideCross = this.sideCross[i]!;
+    const roofCross = this.roofCross[i]!;
+    if (cross > wakeCross && cross > sideCross && (z < H || cross > roofCross)) return;
+    const verticalMask = z >= 1.3 * H ? 0 : z <= 0.8 * H ? 1 : 1 - smooth(0.8 * H, 1.3 * H, z);
+    const x = along - depth;
+
+    if (x >= 0 && x < wakeLength) {
+      const spread = width + 0.15 * x;
+      const lateral = cross >= 1.15 * spread + 0.5 ? 0 : cross <= 0.75 * spread ? 1 : 1 - smooth(0.75 * spread, 1.15 * spread + 0.5, cross);
+      if (lateral > 0) {
+        const end = x <= 0.6 * wakeLength ? 1 : 1 - smooth(0.6 * wakeLength, wakeLength, x);
+        const influence = Math.exp(-x / this.expScale[i]!) * lateral * end * verticalMask;
+        this.deficit = 1 - (1 - this.deficit) * (1 - 0.7 * influence);
+        this.wake = Math.max(this.wake, influence);
+        this.vertical -= this.speed * 0.12 * influence * smooth(0, Math.max(1, 0.3 * H), z);
+      }
+    } else if (along <= -depth) {
+      const front = -depth - along;
+      if (front < 1.5 * H) {
+        const lateral = cross >= 1.2 * width + 0.5 ? 0 : cross <= 0.8 * width ? 1 : 1 - smooth(0.8 * width, 1.2 * width + 0.5, cross);
+        if (lateral > 0) {
+          const influence = (1 - smooth(0, 1.5 * H, front)) * lateral;
+          this.deficit = 1 - (1 - this.deficit) * (1 - 0.35 * influence * verticalMask);
+          this.vertical += this.speed * 0.20 * influence * smooth(0, Math.max(1, 0.5 * H), z) * (1 - smooth(H, 1.5 * H, z));
+        }
+      }
+    }
+
+    const axialAbs = Math.abs(along);
+    const axial = axialAbs <= depth ? 1 : axialAbs >= depth + 0.5 * H ? 0 : 1 - smooth(depth, depth + 0.5 * H, axialAbs);
+    if (axial <= 0) return;
+    const side = cross <= 0.8 * width || cross >= sideCross ? 0
+      : smooth(0.8 * width, width + 0.1 * H, cross) * (1 - smooth(width + 0.1 * H, sideCross, cross));
+    const roof = z <= H || z >= 1.6 * H || cross >= roofCross ? 0
+      : smooth(H, 1.15 * H, z) * (1 - smooth(1.15 * H, 1.6 * H, z)) * (1 - smooth(0.8 * width, roofCross, cross));
+    if (side <= 0 && roof <= 0) return;
+    this.speedup = Math.max(this.speedup, 0.15 * axial * Math.max(side * verticalMask, roof));
+    this.wake = Math.max(this.wake, 0.5 * axial * Math.max(side * verticalMask, roof));
+  }
+
+  sample(north: number, east: number, altitudeMsl: number, dirNorth: number, dirEast: number, speedMps: number, enabled = true): ShelterSample {
+    const r = this.result;
+    if (
+      enabled && speedMps > 0 &&
+      north === this.cacheNorth && east === this.cacheEast && altitudeMsl === this.cacheAlt &&
+      dirNorth === this.cacheDn && dirEast === this.cacheDe && speedMps === this.cacheSpeed && enabled === this.cacheEnabled
+    ) return r;
+    r.horizontalFactor = 1;
+    r.upwardMps = 0;
+    r.turbulenceMultiplier = 1;
+    if (!enabled || speedMps <= 0) return r;
+
+    const w = this.world;
+    this.north = north; this.east = east; this.alt = altitudeMsl;
+    this.dn = dirNorth; this.de = dirEast; this.speed = speedMps;
+    this.deficit = 0; this.speedup = 0; this.wake = 0; this.vertical = 0;
+    this.seenCount = 0;
+    w.forEachNearbyBuilding?.(north, east, this.collect);
+    this.refreshShapes();
+    for (let k = 0; k < this.seenCount; k++) this.apply(this.seen[k]!);
+
+    let slope = 0;
+    let lee = 0;
+    if (w.getTerrainElevationM) {
+      const terrain = w.getTerrainElevationM(north, east);
+      if (Number.isFinite(terrain)) {
+        const h = Math.max(0, altitudeMsl - terrain);
+        const ahead = w.getTerrainElevationM(north + 10 * dirNorth, east + 10 * dirEast);
+        const behind = w.getTerrainElevationM(north - 10 * dirNorth, east - 10 * dirEast);
+        const upwind = w.getTerrainElevationM(north - 40 * dirNorth, east - 40 * dirEast);
+        if (Number.isFinite(ahead) && Number.isFinite(behind) && Number.isFinite(upwind)) {
+          if (ahead !== terrain || behind !== terrain || upwind !== terrain) {
+            slope = clamp((ahead - behind) / 20, -1, 1);
+            const leeDrop = Math.max(0, upwind - terrain);
+            lee = smooth(2, 20, leeDrop) * clamp(-slope / 0.2, 0, 1) * Math.exp(-h / Math.max(10, leeDrop));
+            r.upwardMps = slope * Math.exp(-h / 80);
+          }
+        }
+      }
+    }
+
+    const horizontal = clamp(1 - this.deficit + this.speedup * (1 - this.deficit), 0.2, 1.15) * (1 - 0.4 * lee);
+    r.horizontalFactor = horizontal;
+    r.upwardMps = clamp(this.vertical + speedMps * horizontal * r.upwardMps, -0.5 * speedMps, 0.5 * speedMps);
+    r.turbulenceMultiplier = 1 + 0.8 * Math.max(this.wake, lee);
+    this.cacheNorth = north;
+    this.cacheEast = east;
+    this.cacheAlt = altitudeMsl;
+    this.cacheDn = dirNorth;
+    this.cacheDe = dirEast;
+    this.cacheSpeed = speedMps;
+    this.cacheEnabled = enabled;
+    return r;
+  }
+}

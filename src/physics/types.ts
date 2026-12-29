@@ -1,6 +1,6 @@
 import type { AircraftDefinition } from "../data/aircraftCatalog";
 import type { RenderBasis } from "./frames";
-import type { Environment } from "../environment/types";
+import type { Environment } from "./ref/environment";
 import type { Quat, Vec3 } from "./math";
 
 export type { Quat, Vec3 };

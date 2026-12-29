@@ -1,7 +1,19 @@
-import { RHO0, type Environment } from "../physics/ref/environment";
-import { NEUTRAL_ENVIRONMENT } from "./neutral";
+import { createEnvironmentSample, type Environment, type EnvironmentSample, type Vec3 } from "./types";
 
-/** Calm ISA sea-level default: zero wind, densityRatio 1, precipitation multipliers 1. */
-export const CALM_ENVIRONMENT: Environment = NEUTRAL_ENVIRONMENT;
+const CALM_SAMPLE: EnvironmentSample = createEnvironmentSample();
 
-export const CALM_AIR_DENSITY = RHO0;
+/**
+ * Stateless calm ISA default. Safe to reuse across independent physics runs
+ * because it does not advance an internal clock.
+ */
+export const CALM_AIR_DENSITY = 1.225;
+
+export const CALM_ENVIRONMENT: Environment = {
+  sample(_t: number, _posNed: Vec3): EnvironmentSample {
+    return CALM_SAMPLE;
+  },
+  reset(): void {},
+  airDensity(): number {
+    return 1.225;
+  },
+};
