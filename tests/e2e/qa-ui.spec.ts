@@ -28,8 +28,9 @@ for (const viewport of [
     await page.setViewportSize(viewport);
     await page.goto("/");
     await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
+    await page.getByTestId("fly-button").click();
     await expect(page.getByTestId("input-hint")).toBeVisible();
-    await page.getByTestId("settings-toggle").click();
+    await page.locator("#settings-toggle-flight").click();
     await expect(page.locator("#settings-panel")).toBeVisible();
     await expect(page.getByTestId("input-hint")).toBeHidden();
     await page.locator("#settings-panel").evaluate((panel) => {
@@ -48,7 +49,31 @@ for (const viewport of [
 test("F8: prompts to connect a controller when none is present", async ({ page }) => {
   await page.goto("/");
   await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
+  await page.getByTestId("fly-button").click();
   await expect(page.getByTestId("input-hint")).toContainText("CONNECT CONTROLLER / PRESS ANY BUTTON");
+});
+
+test("F29: map banner stays hidden while Settings or the menu is open", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
+  await page.getByTestId("location-selector").selectOption("puerto-plata");
+  await expect(page.getByTestId("map-banner")).toBeHidden();
+  await page.getByTestId("settings-toggle").click();
+  await expect(page.locator("#settings-panel")).toBeVisible();
+  await expect(page.getByTestId("map-banner")).toBeHidden();
+  await page.locator("#settings-panel").evaluate((panel) => {
+    panel.scrollTop = panel.scrollHeight;
+  });
+  await page.locator('input[data-axis="throttle"][data-field="deadzone"]').click();
+  await page.locator("#btn-arm").click();
+  await page.locator("#cal-save").click();
+  await page.locator("#settings-close").click();
+  await page.getByTestId("fly-button").click();
+  await expect(page.getByTestId("map-banner")).toBeVisible();
+  await expect(page.getByTestId("map-banner")).toContainText("Map key needed");
+  await page.locator("#settings-toggle-flight").click();
+  await expect(page.getByTestId("map-banner")).toBeHidden();
 });
 
 test("F9: starts when localStorage throws SecurityError", async ({ page }) => {
@@ -63,6 +88,8 @@ test("F9: starts when localStorage throws SecurityError", async ({ page }) => {
   });
   await page.goto("/");
   await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
-  await expect(page.getByTestId("storage-notice")).toContainText("Settings won't be saved");
   await expect(page.getByTestId("main-menu")).toBeVisible();
+  await expect(page.getByTestId("storage-notice")).toBeHidden();
+  await page.getByTestId("fly-button").click();
+  await expect(page.getByTestId("storage-notice")).toContainText("Settings won't be saved");
 });

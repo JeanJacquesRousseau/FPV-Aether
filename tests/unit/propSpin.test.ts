@@ -4,7 +4,13 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { parseAircraftCatalog } from "../../src/data/aircraftCatalog";
 import * as THREE from "three";
-import { collectPropPivots, createProceduralAircraft, updateAircraftVisual } from "../../src/render/aircraftVisual";
+import {
+  bladeTipRadiusM,
+  collectPropPivots,
+  createProceduralAircraft,
+  ductInnerRadiusM,
+  updateAircraftVisual,
+} from "../../src/render/aircraftVisual";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
 
@@ -76,7 +82,16 @@ describe("procedural propeller animation", () => {
     }
   });
 
-  it("places every blade root at 0.12 D and every tip at D/2", () => {
+  it("raises the leading edge on every aircraft, LOD, and props-out layout", () => {
+    const catalog = parseAircraftCatalog(JSON.parse(readFileSync(join(root, "public/data/aircraft.json"), "utf8")));
+    expect(catalog.aircraft).toHaveLength(23);
+    for (const aircraft of catalog.aircraft) {
+      assertPositivePitch(aircraft);
+      assertPositivePitch(propsOut(aircraft));
+    }
+  });
+
+  it("places every blade root at 0.12 D and every tip at the allowed radius", () => {
     const catalog = parseAircraftCatalog(JSON.parse(readFileSync(join(root, "public/data/aircraft.json"), "utf8")));
     expect(catalog.aircraft).toHaveLength(23);
     for (const aircraft of catalog.aircraft) {
@@ -88,7 +103,7 @@ describe("procedural propeller animation", () => {
           const pivot = lod.getObjectByName(prop.node);
           if (!pivot) throw new Error(`${aircraft.id} missing ${prop.node} on lod-${level}`);
           const hub = prop.diameterM * 0.12;
-          const tip = prop.diameterM * 0.5;
+          const tip = bladeTipRadiusM(aircraft, prop.diameterM);
           const tolerance = prop.diameterM * 0.005;
           const measured = bladeRadii(pivot);
           expect(measured.blades).toBe(prop.blades);
@@ -96,11 +111,145 @@ describe("procedural propeller animation", () => {
           expect(measured.root).toBeLessThan(hub + tolerance);
           expect(measured.tip).toBeGreaterThan(tip - tolerance);
           expect(measured.tip).toBeLessThan(tip + tolerance);
+          expect(prop.diameterM).toBe(aircraft.physics.geometry.propDiameterM);
+        }
+      }
+    }
+  });
+
+  it("keeps every ducted blade tip inside the duct inner radius", () => {
+    const catalog = parseAircraftCatalog(JSON.parse(readFileSync(join(root, "public/data/aircraft.json"), "utf8")));
+    const ducted = catalog.aircraft.filter((aircraft) => aircraft.visual.ducts);
+    expect(ducted).toHaveLength(8);
+    for (const aircraft of ducted) {
+      const model = createProceduralAircraft(aircraft);
+      for (const level of [0, 1, 2]) {
+        const lod = model.getObjectByName(`lod-${level}`);
+        if (!lod) throw new Error(`${aircraft.id} missing lod-${level}`);
+        for (const prop of aircraft.visual.propellers) {
+          const pivot = lod.getObjectByName(prop.node);
+          if (!pivot) throw new Error(`${aircraft.id} missing ${prop.node} on lod-${level}`);
+          const inner = ductInnerRadiusM(aircraft, prop.diameterM);
+          const measured = bladeRadii(pivot);
+          expect(measured.tip, `${aircraft.id} lod-${level} ${prop.node}`).toBeLessThan(inner);
+          expect(prop.diameterM).toBe(aircraft.physics.geometry.propDiameterM);
         }
       }
     }
   });
 });
+
+function propsOut(aircraft: ReturnType<typeof parseAircraftCatalog>["aircraft"][number]) {
+  return {
+    ...aircraft,
+    physics: {
+      ...aircraft.physics,
+      geometry: { ...aircraft.physics.geometry, propsIn: false },
+    },
+    visual: {
+      ...aircraft.visual,
+      propellers: aircraft.visual.propellers.map((prop) => ({
+        ...prop,
+        direction: (prop.direction === "clockwise" ? "counterclockwise" : "clockwise") as "clockwise" | "counterclockwise",
+        rotationSign: (prop.rotationSign === 1 ? -1 : 1) as -1 | 1,
+      })),
+    },
+  };
+}
+
+function assertPositivePitch(aircraft: ReturnType<typeof parseAircraftCatalog>["aircraft"][number]): void {
+  const model = createProceduralAircraft(aircraft);
+  for (const level of [0, 1, 2]) {
+    const lod = model.getObjectByName(`lod-${level}`);
+    if (!lod) throw new Error(`${aircraft.id} missing lod-${level}`);
+    for (const prop of aircraft.visual.propellers) {
+      const pivot = lod.getObjectByName(prop.node);
+      if (!pivot) throw new Error(`${aircraft.id} missing ${prop.node} on lod-${level}`);
+      const measured = bladePitch(pivot, prop.rotationSign);
+      expect(measured.rootLeadMinusTrail, `${aircraft.id} lod-${level} ${prop.node} root`).toBeGreaterThan(0);
+      expect(measured.tipLeadMinusTrail, `${aircraft.id} lod-${level} ${prop.node} tip`).toBeGreaterThan(0);
+      expect(measured.rootPitchDeg, `${aircraft.id} lod-${level} ${prop.node} root pitch`).toBeGreaterThan(24);
+      expect(measured.rootPitchDeg).toBeLessThan(34);
+      expect(measured.tipPitchDeg, `${aircraft.id} lod-${level} ${prop.node} tip pitch`).toBeGreaterThan(7);
+      expect(measured.tipPitchDeg).toBeLessThan(13);
+    }
+  }
+}
+
+function bladePitch(
+  pivot: THREE.Object3D,
+  rotationSign: number,
+): { rootLeadMinusTrail: number; tipLeadMinusTrail: number; rootPitchDeg: number; tipPitchDeg: number } {
+  pivot.updateMatrixWorld(true);
+  const inverse = pivot.matrixWorld.clone().invert();
+  const blades = pivot.getObjectByName(`${pivot.name}-blades`);
+  if (!blades) throw new Error(`missing blades for ${pivot.name}`);
+  const rootSamples: Array<{ leadMinusTrail: number; pitchDeg: number }> = [];
+  const tipSamples: Array<{ leadMinusTrail: number; pitchDeg: number }> = [];
+
+  for (const blade of blades.children) {
+    const vertices: THREE.Vector3[] = [];
+    blade.traverse((obj) => {
+      if (!(obj instanceof THREE.Mesh)) return;
+      const position = obj.geometry.getAttribute("position");
+      const vertex = new THREE.Vector3();
+      for (let i = 0; i < position.count; i++) {
+        vertex.fromBufferAttribute(position, i).applyMatrix4(obj.matrixWorld).applyMatrix4(inverse);
+        vertices.push(vertex.clone());
+      }
+    });
+    const radii = vertices.map((vertex) => Math.hypot(vertex.x, vertex.z));
+    const rootR = Math.min(...radii);
+    const tipR = Math.max(...radii);
+    rootSamples.push(stationPitch(vertices.filter((vertex) => Math.hypot(vertex.x, vertex.z) <= rootR + 1e-6), rotationSign));
+    tipSamples.push(stationPitch(vertices.filter((vertex) => Math.hypot(vertex.x, vertex.z) >= tipR - 1e-6), rotationSign));
+  }
+
+  const average = (samples: Array<{ leadMinusTrail: number; pitchDeg: number }>, key: "leadMinusTrail" | "pitchDeg") =>
+    samples.reduce((sum, sample) => sum + sample[key], 0) / samples.length;
+
+  return {
+    rootLeadMinusTrail: Math.min(...rootSamples.map((sample) => sample.leadMinusTrail)),
+    tipLeadMinusTrail: Math.min(...tipSamples.map((sample) => sample.leadMinusTrail)),
+    rootPitchDeg: average(rootSamples, "pitchDeg"),
+    tipPitchDeg: average(tipSamples, "pitchDeg"),
+  };
+}
+
+function stationPitch(
+  vertices: THREE.Vector3[],
+  rotationSign: number,
+): { leadMinusTrail: number; pitchDeg: number } {
+  const angles = vertices.map((vertex) => Math.atan2(vertex.z, vertex.x));
+  const center = Math.atan2(
+    angles.reduce((sum, angle) => sum + Math.sin(angle), 0),
+    angles.reduce((sum, angle) => sum + Math.cos(angle), 0),
+  );
+  // Negative rotationSign is clockwise viewed from above and increases atan2(z, x).
+  const motionSign = rotationSign < 0 ? 1 : -1;
+  const leading: THREE.Vector3[] = [];
+  const trailing: THREE.Vector3[] = [];
+  for (const vertex of vertices) {
+    let delta = Math.atan2(vertex.z, vertex.x) - center;
+    delta = Math.atan2(Math.sin(delta), Math.cos(delta));
+    if (delta * motionSign > 0) leading.push(vertex);
+    else trailing.push(vertex);
+  }
+  if (leading.length === 0 || trailing.length === 0) {
+    throw new Error("blade station is missing a leading or trailing edge");
+  }
+  const lead = centroid(leading);
+  const trail = centroid(trailing);
+  const leadMinusTrail = lead.y - trail.y;
+  const chord = Math.hypot(lead.x - trail.x, lead.z - trail.z);
+  return { leadMinusTrail, pitchDeg: (Math.atan2(leadMinusTrail, chord) * 180) / Math.PI };
+}
+
+function centroid(vertices: THREE.Vector3[]): THREE.Vector3 {
+  const sum = new THREE.Vector3();
+  for (const vertex of vertices) sum.add(vertex);
+  return sum.multiplyScalar(1 / vertices.length);
+}
 
 function bladeRadii(pivot: THREE.Object3D): { blades: number; root: number; tip: number } {
   pivot.updateMatrixWorld(true);
