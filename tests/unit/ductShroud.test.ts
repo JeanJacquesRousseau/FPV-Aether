@@ -9,6 +9,53 @@ import { createProceduralAircraft } from "../../src/render/aircraftVisual";
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
 
 describe("duct shrouds", () => {
+  it("fits every ducted LOD0 bounding box inside the catalog envelope", () => {
+    const catalog = parseAircraftCatalog(JSON.parse(readFileSync(join(root, "public/data/aircraft.json"), "utf8")));
+    const ducted = catalog.aircraft.filter((aircraft) => aircraft.visual.ducts);
+    expect(ducted).toHaveLength(8);
+    for (const aircraft of ducted) {
+      const model = createProceduralAircraft(aircraft);
+      const lod = model.getObjectByName("lod-0");
+      if (!lod) throw new Error(`${aircraft.id} missing lod-0`);
+      const box = lodBoundingBox(lod);
+      const envelope = aircraft.visual.envelopeM;
+      expect(box.width, `${aircraft.id} LOD0 width`).toBeLessThanOrEqual(envelope.width + 5e-5);
+      expect(box.length, `${aircraft.id} LOD0 length`).toBeLessThanOrEqual(envelope.length + 5e-5);
+      expect(box.height, `${aircraft.id} LOD0 height`).toBeLessThanOrEqual(envelope.height + 5e-5);
+    }
+  });
+
+  it("builds a watertight shroud with no intersecting duct meshes", () => {
+    const catalog = parseAircraftCatalog(JSON.parse(readFileSync(join(root, "public/data/aircraft.json"), "utf8")));
+    for (const aircraft of catalog.aircraft.filter((item) => item.visual.ducts)) {
+      const geometry = aircraft.visual.ductGeometry;
+      if (!geometry) throw new Error(`${aircraft.id} missing ductGeometry`);
+      const model = createProceduralAircraft(aircraft);
+      for (const level of [0, 1, 2] as const) {
+        const lod = model.getObjectByName(`lod-${level}`);
+        if (!lod) throw new Error(`${aircraft.id} missing lod-${level}`);
+        const ducts = ductMeshes(lod);
+        if (geometry.adjacentGapM <= 0 || geometry.mergedShroud) {
+          expect(ducts, `${aircraft.id} lod-${level} merged shroud`).toHaveLength(1);
+        } else {
+          expect(ducts).toHaveLength(4);
+        }
+        expect(ductMeshesIntersect(ducts), `${aircraft.id} lod-${level} duct intersection`).toBe(false);
+        for (const shroud of ducts) {
+          expect(manifoldReport(shroud).openEdges, `${aircraft.id} lod-${level} open edges`).toBe(0);
+          expect(manifoldReport(shroud).duplicateFaces, `${aircraft.id} lod-${level} duplicate faces`).toBe(0);
+          expect(minimumWallM(shroud, aircraft), `${aircraft.id} lod-${level} wall`).toBeGreaterThanOrEqual(0.0008 - 1e-6);
+        }
+        for (const prop of aircraft.visual.propellers) {
+          const arm = lod.getObjectByName(`arm-${prop.node}`);
+          if (!(arm instanceof THREE.Mesh)) throw new Error(`${aircraft.id} missing arm on lod-${level}`);
+          const gap = Math.min(...ducts.map((duct) => armOuterGap(arm, duct, prop.positionM)));
+          expect(gap, `${aircraft.id} lod-${level} ${prop.node} arm`).toBeLessThanOrEqual(0.0001);
+        }
+      }
+    }
+  });
+
   it("keeps every ducted shroud clear, watertight, and inside the envelope", () => {
     const catalog = parseAircraftCatalog(JSON.parse(readFileSync(join(root, "public/data/aircraft.json"), "utf8")));
     const ducted = catalog.aircraft.filter((aircraft) => aircraft.visual.ducts);
