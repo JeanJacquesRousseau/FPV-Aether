@@ -36,6 +36,7 @@
           <p id="menu-input-status" class="menu-input-status" data-testid="menu-input-status" role="status"></p>
           <div class="row">
             <button type="button" id="fly-button" data-testid="fly-button">Fly</button>
+            <button type="button" id="weather-toggle" data-testid="weather-toggle">Weather</button>
             <button type="button" id="settings-toggle" data-testid="settings-toggle">Settings</button>
           </div>
         </div>
@@ -49,6 +50,7 @@
         <button type="button" id="menu-toggle" data-testid="menu-toggle">Menu</button>
         <button type="button" id="camera-toggle" data-testid="camera-toggle">Chase cam</button>
         <button type="button" id="debug-toggle" data-testid="debug-toggle">Debug</button>
+        <button type="button" id="weather-toggle-flight" data-testid="weather-toggle-flight">Weather</button>
         <button type="button" id="settings-toggle-flight">Settings</button>
         <button type="button" id="google-toggle" data-testid="google-toggle">Photorealistic 3D (Google)</button>
         <button type="button" id="credits-toggle" data-testid="credits-toggle">Credits</button>
@@ -90,6 +92,8 @@
       </div>
 
       <pre id="debug-overlay" class="debug hidden" data-testid="debug-overlay"></pre>
+
+      <aside id="weather-panel" class="weather hidden" data-testid="weather-panel" role="dialog" aria-label="Weather"></aside>
 
       <aside id="settings-panel" class="settings hidden" data-testid="settings-panel">
         <div class="settings-header">

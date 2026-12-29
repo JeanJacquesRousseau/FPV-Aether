@@ -62,12 +62,21 @@ export class InputManager {
   private bindings: GamepadBindings = defaultBindingsForPad({ id: "", mapping: "standard", axes: [0, 0, 0, 0] });
   private readonly watch = new GamepadWatch();
   private latchedPad: { index: number; id: string } | null = null;
+  private seenPad = false;
   private failsafe = false;
   private failsafeStage: 0 | 1 | 2 = 0;
   private lossStartedMs: number | null = null;
   private requireRearm = false;
   private armBlockReason: string | null = null;
   private timestampWarning = false;
+  private paused = false;
+  private menuCaptured = false;
+  private waitRelease = false;
+  private prevOptions = false;
+  private menuRepeatAt = 0;
+  private menuHoldDir = { x: 0, y: 0 };
+  private prevMenuButtons: boolean[] = [];
+  private lostWhilePaused = false;
   private armPrevByPad = new Map<string, boolean>();
   private armReleasedSinceGate = new Map<string, boolean>();
   private lastArmPadKey = "";
@@ -174,10 +183,103 @@ export class InputManager {
     this.calibration.startBind(pad, this.bindings);
   }
 
+  setPaused(paused: boolean): void {
+    this.paused = paused;
+    if (!paused) this.waitRelease = true;
+  }
+
+  setMenuCaptured(captured: boolean): void {
+    this.menuCaptured = captured;
+    this.keyboard.releaseMenuHolds();
+    if (!captured) this.waitRelease = true;
+  }
+
+  isPaused(): boolean {
+    return this.paused;
+  }
+
+  isMenuCaptured(): boolean {
+    return this.menuCaptured;
+  }
+
+  /** Poll once per rendered frame. Safe while physics is paused. */
+  pollMenu(nowMs = this.now()): {
+    openWeather: boolean;
+    disconnected: boolean;
+    moveX: number;
+    moveY: number;
+    select: boolean;
+    cancel: boolean;
+    reset: boolean;
+    tabPrev: boolean;
+    tabNext: boolean;
+    buttonsHeld: boolean;
+  } {
+    const pad = this.readPad();
+    if (pad.connected) this.seenPad = true;
+    const keys = this.menuCaptured ? this.keyboard.consumeMenuEdges() : {
+      up: false, down: false, left: false, right: false, select: false, cancel: false, reset: false, tabPrev: false, tabNext: false,
+    };
+    const resolved = resolveInputConfig(this.settings, pad, this.store);
+    const selectButton = resolved.buttons.arm;
+    const cancelButton = resolved.buttons.reset;
+    const resetButton = resolved.buttons.debug;
+    const optionsButton = 9;
+    const options = pad.buttons[optionsButton] === true;
+    const optionsEdge = options && !this.prevOptions;
+    this.prevOptions = options;
+    const weatherKey = this.keyboard.consumeWeatherEdge();
+    const edge = (index: number): boolean => pad.buttons[index] === true && this.prevMenuButtons[index] !== true;
+    const selectEdge = edge(selectButton);
+    const cancelEdge = edge(cancelButton);
+    const resetEdge = edge(resetButton);
+    const tabPrevEdge = edge(4);
+    const tabNextEdge = edge(5);
+    this.prevMenuButtons = pad.buttons.slice();
+    let moveX = keys.right ? 1 : keys.left ? -1 : 0;
+    let moveY = keys.down ? 1 : keys.up ? -1 : 0;
+    const stickX = pad.axes[resolved.axes.yaw] ?? 0;
+    const stickY = pad.axes[resolved.axes.throttle] ?? 0;
+    const dpadX = (pad.buttons[15] ? 1 : 0) + (pad.buttons[14] ? -1 : 0);
+    const dpadY = (pad.buttons[13] ? 1 : 0) + (pad.buttons[12] ? -1 : 0);
+    const axisX = Math.abs(stickX) > 0.5 ? Math.sign(stickX) : dpadX;
+    const axisY = Math.abs(stickY) > 0.5 ? Math.sign(stickY) : dpadY;
+    if (this.menuCaptured && (axisX !== 0 || axisY !== 0)) {
+      if (axisX !== this.menuHoldDir.x || axisY !== this.menuHoldDir.y) {
+        moveX = axisX;
+        moveY = axisY;
+        this.menuHoldDir = { x: axisX, y: axisY };
+        this.menuRepeatAt = nowMs + 400;
+      } else if (nowMs >= this.menuRepeatAt) {
+        moveX = axisX;
+        moveY = axisY;
+        this.menuRepeatAt = nowMs + 120;
+      }
+    } else if (axisX === 0 && axisY === 0) {
+      this.menuHoldDir = { x: 0, y: 0 };
+    }
+    const buttonsHeld = pad.buttons.some(Boolean) || this.keyboard.anyButtonHeld();
+    if (this.waitRelease && !buttonsHeld) this.waitRelease = false;
+    return {
+      openWeather: optionsEdge || weatherKey,
+      disconnected: this.seenPad && !pad.connected,
+      moveX,
+      moveY,
+      select: keys.select || (this.menuCaptured && selectEdge),
+      cancel: keys.cancel || (this.menuCaptured && cancelEdge),
+      reset: keys.reset || (this.menuCaptured && resetEdge),
+      tabPrev: keys.tabPrev || (this.menuCaptured && tabPrevEdge),
+      tabNext: keys.tabNext || (this.menuCaptured && tabNextEdge),
+      buttonsHeld,
+    };
+  }
+
   sample(dt = PHYSICS_DT): PilotCommand {
     const sampleNow = this.now();
     if (
       this.armed &&
+      !this.paused &&
+      !this.menuCaptured &&
       this.lastSampleMs !== null &&
       (sampleNow - this.lastSampleMs) / 1000 > this.failsafeGraceS
     ) {
@@ -193,6 +295,41 @@ export class InputManager {
     setMappingLocked(this.armed);
     const savedBinding = Boolean(this.store && pad.id && loadPadBindings(this.store, pad.id, pad));
     observeRestProof(pad, this.now(), savedBinding);
+
+    if (this.paused || this.menuCaptured) {
+      if (this.armed && presence.lost) this.lostWhilePaused = true;
+      this.prevButtons = pad.buttons;
+      this.keyboard.sample();
+      return {
+        throttle: this.lastCommand?.throttle ?? 0,
+        roll: 0,
+        pitch: 0,
+        yaw: 0,
+        armToggle: false,
+        reset: false,
+        cameraToggle: false,
+        debugToggle: false,
+      };
+    }
+
+    if (this.waitRelease) {
+      const held = pad.buttons.some(Boolean) || this.keyboard.anyButtonHeld();
+      this.prevButtons = pad.buttons;
+      this.keyboard.sample();
+      if (held) {
+        return {
+          throttle: this.lastCommand?.throttle ?? 0,
+          roll: 0,
+          pitch: 0,
+          yaw: 0,
+          armToggle: false,
+          reset: false,
+          cameraToggle: false,
+          debugToggle: false,
+        };
+      }
+      this.waitRelease = false;
+    }
 
     if (pad.connected && pad.id && !presence.lost) {
       this.lastPresentMs = this.now();
@@ -212,13 +349,16 @@ export class InputManager {
     if (
       this.armed &&
       padLossApplies &&
-      (presence.justLost || shapeLoss || this.eventLossStartMs !== null) &&
+      (presence.justLost || shapeLoss || this.eventLossStartMs !== null || (this.lostWhilePaused && presence.lost)) &&
       this.failsafeStage === 0
     ) {
+      this.lostWhilePaused = false;
       this.failsafeStage = 1;
       this.lossStartedMs = this.eventLossStartMs ?? this.lastPresentMs ?? this.now();
       this.requireRearm = true;
       this.beginArmGate();
+    } else if (!presence.lost) {
+      this.lostWhilePaused = false;
     }
 
     if (this.failsafeStage === 1) {

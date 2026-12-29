@@ -1,14 +1,17 @@
-import type { Environment, WindVectorField } from "./types";
+import { createEnvironmentSample, type Environment, type EnvironmentSample, type Vec3 } from "./types";
 
-const ZERO_WIND: WindVectorField = {
-  sample() {
-    return { x: 0, y: 0, z: 0 };
-  },
-};
+const CALM_SAMPLE: EnvironmentSample = createEnvironmentSample();
 
-/** Constant calm default used until a real environment model lands. */
+/**
+ * Stateless calm ISA default. Safe to reuse across independent physics runs
+ * because it does not advance an internal clock.
+ */
 export const CALM_ENVIRONMENT: Environment = {
-  weatherPresetId: "calm",
-  airDensityKgM3: 1.225,
-  wind: ZERO_WIND,
+  sample(_t: number, _posNed: Vec3): EnvironmentSample {
+    return CALM_SAMPLE;
+  },
+  reset(): void {},
+  airDensity(): number {
+    return 1.225;
+  },
 };

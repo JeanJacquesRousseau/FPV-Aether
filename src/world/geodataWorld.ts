@@ -50,11 +50,16 @@ export class GeodataWorld implements World {
   private readonly visualRoot = new THREE.Group();
   private readonly collisionRoot = new THREE.Group();
   private readonly collisionNed = new THREE.Group();
-  private scene: THREE.Scene | null = null;
   private grid: TerrainGrid | null = null;
   private buildings: BuildingFootprint[] = [];
   private waterPolygons: WaterPolygon[] = [];
   private waterIndex = new WaterPolygonIndex([]);
+  /** Per 512 m chunk: 256 x 256 cells of 2 m. 0 = unknown, 1 = land, 2 = water. */
+  private readonly environmentWater = new Map<number, Uint8Array>();
+  private environmentWaterChunk = Number.NaN;
+  private environmentWaterMask: Uint8Array | null = null;
+  private environmentRevision = 0;
+
   private manifest: MapManifest | null = null;
   private readonly loadedChunks = new Set<string>();
   private readonly pendingChunks = new Set<string>();
@@ -73,7 +78,6 @@ export class GeodataWorld implements World {
   async load(context: WorldLoadContext): Promise<WorldLoadResult> {
     installBvh();
     this.unload();
-    this.scene = context.scene;
     if (this.location.kind !== "geodata" || this.location.origin.lat === null || this.location.origin.lon === null) {
       return { ok: false, fallbackReason: `${this.location.name} is missing a geodata origin.`, attributions: [] };
     }
@@ -113,16 +117,6 @@ export class GeodataWorld implements World {
     this.nedRoot.add(this.visualRoot, this.collisionRoot);
     this.nedRoot.updateMatrixWorld(true);
     context.scene.add(this.nedRoot);
-    context.scene.background = new THREE.Color(0x8eb7d8);
-    context.scene.fog = new THREE.Fog(0x8eb7d8, 1200, 7000);
-
-    const hemi = new THREE.HemisphereLight(0xffffff, 0x445544, 0.9);
-    hemi.name = "geodata-hemi";
-    context.scene.add(hemi);
-    const sun = new THREE.DirectionalLight(0xfff6e4, 1.2);
-    sun.position.set(400, 800, 200);
-    sun.name = "geodata-sun";
-    context.scene.add(sun);
 
     if (this.location.id === "mtl-olympic-stadium") {
       await this.loadOlympicLandmarkSlot();
@@ -147,16 +141,16 @@ export class GeodataWorld implements World {
     disposeGroup(this.collisionRoot);
     this.collisionNed.clear();
     this.nedRoot.clear();
-    for (const name of ["geodata-hemi", "geodata-sun"]) {
-      const obj = this.scene?.getObjectByName(name);
-      if (obj) this.scene?.remove(obj);
-    }
     this.loadedChunks.clear();
     this.pendingChunks.clear();
     this.grid = null;
     this.buildings = [];
     this.waterPolygons = [];
     this.waterIndex = new WaterPolygonIndex([]);
+    this.environmentWater.clear();
+    this.environmentWaterChunk = Number.NaN;
+    this.environmentWaterMask = null;
+    this.environmentRevision++;
     this.landmark = null;
     this.landmarkCollisionReady = false;
   }
@@ -230,6 +224,78 @@ export class GeodataWorld implements World {
 
   getGroundHeight(north: number, east: number): number {
     return this.getGroundDown(north, east) ?? 0;
+  }
+
+  /** Bare terrain, orthometric metres MSL. NaN when the grid is missing. */
+  getTerrainElevationM(north: number, east: number): number {
+    if (!this.grid) return NaN;
+    return sampleTerrainHeight(this.grid, north, east) ?? NaN;
+  }
+
+  getWaterSurfaceElevationM(north: number, east: number): number | null {
+    const sample = this.sampleGround(north, east);
+    return sample.loaded && sample.water ? 0 : null;
+  }
+
+  /** Changes whenever the world or its collision chunks change. */
+  getEnvironmentRevision(): number {
+    return this.environmentRevision;
+  }
+
+  /**
+   * Water surface for the environment, from a lazy 2 m mask per 512 m chunk.
+   * Each cell is classified once at its centre from the map data. Only a new
+   * water cell performs the original collision query, to retain bridges and roofs.
+   */
+  getEnvironmentWaterSurfaceElevationM(north: number, east: number): number | null {
+    if (!this.grid || !Number.isFinite(north) || !Number.isFinite(east)) return null;
+    const cn = Math.floor(north / 512), ce = Math.floor(east / 512);
+    const k = (cn + 32768) * 65536 + (ce + 32768);
+    let mask = this.environmentWaterMask;
+    if (k !== this.environmentWaterChunk || mask === null) {
+      const found = this.environmentWater.get(k);
+      if (found) mask = found;
+      else {
+        mask = new Uint8Array(256 * 256);
+        this.environmentWater.set(k, mask);
+      }
+      this.environmentWaterChunk = k;
+      this.environmentWaterMask = mask;
+    }
+    const i = Math.min(255, Math.max(0, Math.floor((north - cn * 512) / 2)));
+    const j = Math.min(255, Math.max(0, Math.floor((east - ce * 512) / 2)));
+    const index = i * 256 + j;
+    let value = mask[index]!;
+    if (value === 0) {
+      value = this.classifyEnvironmentWater(cn * 512 + i * 2 + 1, ce * 512 + j * 2 + 1);
+      mask[index] = value;
+    }
+    return value === 2 ? 0 : null;
+  }
+
+  private invalidateEnvironmentWater(): void {
+    this.environmentWater.clear();
+    this.environmentWaterChunk = Number.NaN;
+    this.environmentWaterMask = null;
+    this.environmentRevision++;
+  }
+
+  private classifyEnvironmentWater(north: number, east: number): number {
+    const grid = this.grid;
+    if (!grid) return 1;
+    const terrain = sampleTerrainHeight(grid, north, east);
+    if (terrain === null || !this.isWaterAt(north, east, terrain)) return 1;
+    // Only water cells need the original check for bridges, roofs or unloaded chunks.
+    return this.getWaterSurfaceElevationM(north, east) === null ? 1 : 2;
+  }
+
+  /** Building footprints for environment shelter. Missing data means no sheltering. */
+  listBuildings(): ReadonlyArray<{
+    id: string;
+    heightM: number;
+    ring: Array<[number, number]>;
+  }> {
+    return this.buildings;
   }
 
   sampleGround(north: number, east: number): GroundSample {
@@ -398,6 +464,7 @@ export class GeodataWorld implements World {
     this.nedRoot.updateMatrixWorld(true);
     this.collisionNed.updateMatrixWorld(true);
     this.loadedChunks.add(id);
+    this.invalidateEnvironmentWater();
   }
 
   private rayTerrain(origin: Vec3, direction: Vec3, maxDistance: number): CollisionHit | null {
@@ -496,6 +563,7 @@ export class GeodataWorld implements World {
       this.collisionNed.updateMatrixWorld(true);
       this.nedRoot.updateMatrixWorld(true);
       this.landmarkCollisionReady = true;
+      this.invalidateEnvironmentWater();
     } catch {
       this.landmark = null;
       this.landmarkCollisionReady = false;
