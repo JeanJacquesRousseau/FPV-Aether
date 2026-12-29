@@ -190,6 +190,34 @@ describe("aircraft catalog", () => {
     }
   });
 
+  it("ships a catalog that deep-equals the source file", () => {
+    const source = JSON.parse(readFileSync(join(root, "data/drone-catalog.json"), "utf8")) as {
+      aircraft: Array<Record<string, unknown> & { id: string; catalog: Record<string, unknown> }>;
+    } & Record<string, unknown>;
+    const shipped = JSON.parse(readFileSync(join(root, "public/data/aircraft.json"), "utf8")) as Record<string, unknown> & {
+      aircraft: Array<Record<string, unknown> & { id: string; physics: Record<string, unknown> }>;
+    };
+    for (const [key, value] of Object.entries(source)) {
+      if (key === "aircraft") continue;
+      expect(shipped[key]).toEqual(value);
+    }
+    expect(shipped.aircraft).toHaveLength(source.aircraft.length);
+    for (const entry of source.aircraft) {
+      const raw = shipped.aircraft.find((craft) => craft.id === entry.id);
+      const { catalog: sourceCatalog, ...physics } = entry;
+      expect(raw?.physics).toEqual(physics);
+      expect(raw?.derived).toEqual(sourceCatalog.derived);
+      expect((raw?.visual as { ductGeometry?: unknown } | undefined)?.ductGeometry).toEqual(
+        (sourceCatalog.rendering as { ductGeometry?: unknown } | undefined)?.ductGeometry,
+      );
+    }
+    const fpv = shipped.aircraft.find((craft) => craft.id === "dji-fpv");
+    const fpvSource = source.aircraft.find((craft) => craft.id === "dji-fpv");
+    expect((fpv?.physics.aero as { quadDrag: { y: number } }).quadDrag.y).toBe(
+      (fpvSource as unknown as { aero: { quadDrag: { y: number } } }).aero.quadDrag.y,
+    );
+  });
+
   it("ships catalog physics that deep-equal the source file", () => {
     const source = JSON.parse(readFileSync(join(root, "data/drone-catalog.json"), "utf8")) as {
       aircraft: Array<Record<string, unknown> & { id: string; catalog: Record<string, unknown> }>;
