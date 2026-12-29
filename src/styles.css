@@ -261,6 +261,7 @@ fieldset {
 .hidden { display: none !important; }
 .armed { color: var(--accent); }
 .disarmed { color: var(--danger); }
+.failsafe { color: var(--warn); }
 
 @media (max-width: 720px) {
   .osd-top, .osd-bottom { font-size: 14px; left: 12px; right: 12px; }

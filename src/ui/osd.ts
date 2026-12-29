@@ -15,10 +15,15 @@ export class Osd {
     this.flightTime = 0;
   }
 
-  update(state: RigidBodyState, groundHeight: number, cellCount: number, dt: number): void {
+  update(state: RigidBodyState, groundHeight: number, cellCount: number, dt: number, failsafe = false): void {
     if (state.armed) this.flightTime += dt;
-    this.armed.textContent = state.armed ? "ARMED" : "DISARMED";
-    this.armed.className = state.armed ? "armed" : "disarmed";
+    if (failsafe) {
+      this.armed.textContent = "RX LOSS / FAILSAFE";
+      this.armed.className = "failsafe";
+    } else {
+      this.armed.textContent = state.armed ? "ARMED" : "DISARMED";
+      this.armed.className = state.armed ? "armed" : "disarmed";
+    }
     this.timer.textContent = formatTimer(this.flightTime);
     // Placeholder pack voltage: full-charge cell voltage sagging gently with throttle.
     const volts = cellCount * (4.2 - 0.35 * state.throttle);

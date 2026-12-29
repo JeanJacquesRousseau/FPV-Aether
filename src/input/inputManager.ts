@@ -9,6 +9,7 @@ import {
 } from "./bindings";
 import { CalibrationSession } from "./calibration";
 import { readPreferredGamepad } from "./gamepad";
+import { GamepadWatch } from "./gamepadWatch";
 import { KeyboardInput } from "./keyboard";
 import { processAxis, stepIncrementalThrottle, throttleFromAxis } from "./mapping";
 import type { KeyValueStore } from "./settings";
@@ -26,9 +27,12 @@ export interface PilotCommand {
   debugToggle: boolean;
 }
 
+export const REARM_THROTTLE_MAX = 0.05;
+
 export interface InputManagerOptions {
   store?: KeyValueStore | null;
   readPad?: () => RawGamepadSnapshot;
+  now?: () => number;
 }
 
 /**
@@ -49,12 +53,23 @@ export class InputManager {
   private readonly readPad: () => RawGamepadSnapshot;
   private activePadId = "";
   private bindings: GamepadBindings = defaultBindingsForPad({ id: "", mapping: "standard", axes: [0, 0, 0, 0] });
+  private readonly watch = new GamepadWatch();
+  private readonly now: () => number;
+  private failsafe = false;
+  private requireRearm = false;
 
   constructor(settings: InputSettings, target: Window = window, options: InputManagerOptions = {}) {
     this.settings = settings;
     this.keyboard = new KeyboardInput(target);
     this.store = options.store ?? (typeof localStorage === "undefined" ? null : localStorage);
     this.readPad = options.readPad ?? readPreferredGamepad;
+    this.now = options.now ?? (() => (typeof performance === "undefined" ? Date.now() : performance.now()));
+    target.addEventListener("gamepadconnected", (event) => {
+      this.watch.noteConnected(event.gamepad.id);
+    });
+    target.addEventListener("gamepaddisconnected", (event) => {
+      this.watch.noteDisconnected(event.gamepad.id);
+    });
   }
 
   setSettings(settings: InputSettings): void {
@@ -71,6 +86,10 @@ export class InputManager {
 
   isArmed(): boolean {
     return this.armed;
+  }
+
+  isFailsafe(): boolean {
+    return this.failsafe;
   }
 
   setArmed(armed: boolean): void {
@@ -98,6 +117,10 @@ export class InputManager {
   /** Sample once per physics step. dt defaults to the fixed physics step. */
   sample(dt = PHYSICS_DT): PilotCommand {
     const pad = this.readPad();
+    const presence = this.watch.observe(pad, this.now());
+    if (presence.justLost && this.armed) {
+      this.enterFailsafe();
+    }
     this.syncBindings(pad);
     if (this.calibration.phase === "bind") {
       const finished = this.calibration.observeBind(pad);
@@ -170,7 +193,24 @@ export class InputManager {
     const debugToggle = this.buttonEdge(pad, this.bindings.buttons.debug) || keys.debugPressed;
     this.prevButtons = pad.buttons;
 
-    if (armToggle) this.armed = !this.armed;
+    const stickThrottle = throttle;
+    if (this.failsafe) {
+      throttle = 0;
+      this.armed = false;
+      this.incrementalThrottle = 0;
+    }
+
+    if (armToggle) {
+      if (this.requireRearm) {
+        if (!presence.lost && pad.connected && stickThrottle <= REARM_THROTTLE_MAX) {
+          this.requireRearm = false;
+          this.failsafe = false;
+          this.armed = true;
+        }
+      } else {
+        this.armed = !this.armed;
+      }
+    }
     if (reset) {
       this.resetFlightState();
       this.latched.reset = true;
@@ -211,6 +251,13 @@ export class InputManager {
     const events = { ...this.latched };
     this.latched = { reset: false, cameraToggle: false, debugToggle: false };
     return events;
+  }
+
+  private enterFailsafe(): void {
+    this.failsafe = true;
+    this.requireRearm = true;
+    this.armed = false;
+    this.incrementalThrottle = 0;
   }
 
   persistCurrentBindings(): void {

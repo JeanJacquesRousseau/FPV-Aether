@@ -138,7 +138,7 @@ export async function startApp(): Promise<void> {
       rig.update(state, visual.root, frameDt);
       world.update(rig.active(), renderer);
       const ground = world.getGroundHeight(state.position.x, state.position.z);
-      if (flying) osd.update(state, ground, aircraft.cellCount, frameDt);
+      if (flying) osd.update(state, ground, aircraft.cellCount, frameDt, input.isFailsafe());
       debug.update(input.getLastProcessed(), loop.getStats());
       const status = requireElement("status-line");
       status.textContent = flying
