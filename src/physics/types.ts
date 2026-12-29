@@ -14,10 +14,14 @@ export interface FlightInputs {
   environment: Environment;
 }
 
+export type SurfaceKind = "terrain" | "building" | "landmark" | "water" | "vegetation" | "prop";
+
 export interface CollisionHit {
   point: Vec3;
   normal: Vec3;
   distance: number;
+  /** Present once a world tags hits. PR #3 uses `water` for sea and inland water. */
+  surface?: SurfaceKind;
 }
 
 /** World queries used by the flight model. Implementations must be deterministic for a given loaded scene. */
@@ -29,6 +33,13 @@ export interface CollisionWorld {
     direction: Vec3,
     maxDistance: number,
   ): CollisionHit | null;
+  /**
+   * Optional water-surface altitude in meters, up-positive.
+   * Used until PR #3's water flag is on this stack.
+   */
+  waterLevelAt?(north: number, east: number): number | null;
+  /** Optional PR #3 ground sample. `water` marks a crash surface. */
+  sampleGround?(north: number, east: number): { water?: boolean; surface?: string | null };
 }
 
 export interface RigidBodyState {
@@ -59,7 +70,7 @@ export interface FlightTelemetry {
 
 export interface SpawnPose {
   position: Vec3;
-  /** Yaw about render +Y, radians. 0 faces north / render -Z. Converted to FRD on spawn. */
+  /** Yaw about NED +Down, radians. 0 faces north, positive clockwise toward east. */
   yawRad: number;
 }
 
@@ -74,6 +85,10 @@ export interface FlightModel {
   getState(): RigidBodyState;
   reset(spawn: SpawnPose): void;
   getTelemetry?(): FlightTelemetry;
+  getCrashHint?(): string | null;
+  setFlightMode?(mode: string): boolean;
+  getFlightMode?(): string;
+  supportedFlightModes?(): string[];
 }
 
 export function cloneState(state: RigidBodyState): RigidBodyState {

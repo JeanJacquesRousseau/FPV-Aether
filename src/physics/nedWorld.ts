@@ -22,6 +22,19 @@ export class NedCollisionWorld implements CollisionWorld {
       point: renderToNed(hit.point),
       normal: renderToNed(hit.normal),
       distance: hit.distance,
+      surface: hit.surface,
     };
+  }
+
+  waterLevelAt(north: number, east: number): number | null {
+    if (typeof this.inner.waterLevelAt !== "function") return null;
+    const render = nedToRender({ x: north, y: east, z: 0 });
+    return this.inner.waterLevelAt(render.x, render.z);
+  }
+
+  sampleGround(north: number, east: number): { water?: boolean; surface?: string | null } {
+    if (typeof this.inner.sampleGround !== "function") return {};
+    const render = nedToRender({ x: north, y: east, z: 0 });
+    return this.inner.sampleGround(render.x, render.z);
   }
 }

@@ -141,12 +141,14 @@ export class TestFieldWorld implements World {
 
   getGroundHeight(x: number, z: number): number {
     if (!this.loaded) return 0;
+    this.root.updateMatrixWorld(true);
     const height = groundHeightFromRay(this.root, x, z, 80, 160);
     return height ?? 0;
   }
 
   queryCollision(origin: Vec3, direction: Vec3, maxDistance: number): CollisionHit | null {
     if (!this.loaded) return null;
+    this.root.updateMatrixWorld(true);
     return raycastRoot(this.root, origin, direction, maxDistance);
   }
 }
