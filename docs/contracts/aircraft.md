@@ -23,8 +23,8 @@ interface AircraftCatalog {
 
 - Physics state is world **NED** and body **FRD**. The quaternion is `[w, x, y, z]` body→world. `RigidBodyState.position` is north, east, down. Ground contact uses the NED down axis.
 - Visual assets are glTF: meters, **+Y up**, **-Z forward**, **+X right**, origin at the center of mass, scale `[1, 1, 1]`.
-- The renderer is the only place that converts. `nedToRender` maps NED `(north, east, down)` to glTF `(east, -down, -north)`. Body FRD maps to the asset frame as `[body y, -body z, -body x]`.
-- World implementations may keep a Y-up query surface for Three.js scenes. `NedCollisionWorld` converts those queries into the NED contract before the flight model sees them.
+- The renderer is the only place that converts. `nedToRender` uses the active world's `renderBasis`. The canonical glTF basis maps NED `(north, east, down)` to `(east, -down, -north)`. Body FRD maps to the asset frame as `[body y, -body z, -body x]`.
+- World implementations may keep a Y-up query surface for Three.js scenes. `NedCollisionWorld` converts those queries into the NED contract with the same world basis before the flight model sees them.
 
 ## `AircraftDefinition`
 

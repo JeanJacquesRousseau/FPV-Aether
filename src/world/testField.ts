@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { GLTF_RENDER_BASIS } from "../physics/frames";
 import type { CollisionHit, Vec3 } from "../physics/types";
 import { buildBvh, installBvh } from "./bvh";
 import { groundHeightFromRay, raycastRoot } from "./raycast";
@@ -67,6 +68,7 @@ function addBox(root: THREE.Group, x: number, y: number, z: number, sx: number, 
 export class TestFieldWorld implements World {
   readonly id = "test-field";
   readonly kind = "procedural" as const;
+  readonly renderBasis = GLTF_RENDER_BASIS;
   private readonly root = new THREE.Group();
   private loaded = false;
 

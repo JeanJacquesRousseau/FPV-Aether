@@ -1,4 +1,5 @@
 import type { AircraftDefinition } from "../data/aircraftCatalog";
+import type { RenderBasis } from "./frames";
 import type { Environment } from "../environment/types";
 import type { Quat, Vec3 } from "./math";
 
@@ -51,6 +52,8 @@ export interface SpawnPose {
 
 export interface FlightModel {
   readonly id: string;
+  /** World render↔ENU basis used when spawn yaw is converted into NED. */
+  setRenderBasis?(basis: RenderBasis): void;
   init(aircraft: AircraftDefinition, spawn: SpawnPose): void;
   /**
    * Advance one fixed step. Must be a pure function of current state, inputs, dt,

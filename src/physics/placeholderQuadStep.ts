@@ -14,7 +14,7 @@ import {
   sub,
   type Vec3,
 } from "./math";
-import { renderQuatToNedFrd } from "./frames";
+import { GLTF_RENDER_BASIS, renderQuatToNedFrd, type RenderBasis } from "./frames";
 import { axisRateRad } from "./rates";
 import type { CollisionWorld, FlightInputs, RigidBodyState, SpawnPose } from "./types";
 
@@ -76,7 +76,12 @@ export function paramsFromAircraft(aircraft: AircraftDefinition): PlaceholderPar
   };
 }
 
-export function createSpawnState(spawn: SpawnPose, groundDown: number, radius: number): RigidBodyState {
+export function createSpawnState(
+  spawn: SpawnPose,
+  groundDown: number,
+  radius: number,
+  basis: RenderBasis = GLTF_RENDER_BASIS,
+): RigidBodyState {
   return {
     position: {
       x: spawn.position.x,
@@ -84,7 +89,7 @@ export function createSpawnState(spawn: SpawnPose, groundDown: number, radius: n
       z: Math.min(spawn.position.z, groundDown - radius),
     },
     velocity: { x: 0, y: 0, z: 0 },
-    orientation: renderQuatToNedFrd(quatFromYaw(spawn.yawRad)),
+    orientation: renderQuatToNedFrd(quatFromYaw(spawn.yawRad), basis),
     angularVelocity: { x: 0, y: 0, z: 0 },
     armed: false,
     throttle: 0,
