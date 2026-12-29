@@ -84,6 +84,11 @@ export interface EnvironmentSnapshot {
  */
 export class EnvironmentModel implements EnvironmentProvider {
   readonly state: { timeS: number; seed: number; config: EnvironmentConfig; wetness: number; snowDepthM: number; addedMassFraction: number };
+
+  /** Config the live weather is converging to, including a ramp that reset will snap to. */
+  get appliedConfig(): EnvironmentConfig {
+    return this.transitionTo ?? this.state.config;
+  }
   private turb: DrydenTurbulence;
   private gustRng: SeededRandom;
   private readonly shelter: ShelterModel;
@@ -123,6 +128,11 @@ export class EnvironmentModel implements EnvironmentProvider {
   private profileVeer = Number.NaN;
   private precipCacheTemp = Number.NaN;
   private precipCacheConfig: EnvironmentConfig["precipitation"] | null = null;
+  private drydenH = Number.NaN;
+  private drydenW20 = Number.NaN;
+  private drydenMul = Number.NaN;
+  private drydenSigma = Number.NaN;
+  private drydenScale = Number.NaN;
 
   constructor(config: EnvironmentConfig = createCalmConfig(), readonly world: EnvironmentWorld = FLAT_ENVIRONMENT_WORLD, seed = 1) {
     this.validateWorld(world);
@@ -135,6 +145,7 @@ export class EnvironmentModel implements EnvironmentProvider {
 
   reset(seed: number = this.state.seed): void {
     const s = this.state;
+    if (this.transitionTo) s.config = this.transitionTo;
     s.seed = seed >>> 0;
     s.timeS = 0;
     s.wetness = clamp(s.config.visual.initialWetness, 0, 1);
@@ -248,14 +259,20 @@ export class EnvironmentModel implements EnvironmentProvider {
     const w = this.state.config.wind;
     const h = this.agl(p);
     const w20 = windSpeedAtHeight(20 * 0.3048, w);
-    drydenParameters(
-      h, w20,
-      w.turbulenceEnabled ? w.turbulenceMultiplier * shelterTurbulence : 0,
-      w.turbulenceEnabled ? w.convectiveSigmaMps : 0,
-      w.turbulenceLengthScale, this.params,
-    );
+    const mul = w.turbulenceEnabled ? w.turbulenceMultiplier * shelterTurbulence : 0;
+    const sigma = w.turbulenceEnabled ? w.convectiveSigmaMps : 0;
+    if (
+      h === this.drydenH && w20 === this.drydenW20 && mul === this.drydenMul &&
+      sigma === this.drydenSigma && w.turbulenceLengthScale === this.drydenScale
+    ) return;
+    drydenParameters(h, w20, mul, sigma, w.turbulenceLengthScale, this.params);
     // Vertical fluctuations vanish at the ground.
     this.params.sigmaW *= smoothstep(0, 1, h);
+    this.drydenH = h;
+    this.drydenW20 = w20;
+    this.drydenMul = mul;
+    this.drydenSigma = sigma;
+    this.drydenScale = w.turbulenceLengthScale;
   }
 
   step(p: ReadonlyVec3, velocityNed: ReadonlyVec3, dt: number): void {

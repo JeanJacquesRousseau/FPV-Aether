@@ -103,18 +103,38 @@ test("F5-11: DS4 Apply keeps an armed flight and blends Rain over 3 s", async ({
   );
   expect(moved).toBeLessThan(8);
 
-  await page.waitForTimeout(250);
+  const appliedTime = justApplied!.timeS;
+  await expect.poll(async () => {
+    await page.evaluate(() => {
+      (window as unknown as { __AETHER_TEST__?: { advance: (seconds: number) => number } }).__AETHER_TEST__?.advance(0.25);
+    });
+    return (await debug(page))?.timeS ?? 0;
+  }).toBeGreaterThan(appliedTime);
   const early = await debug(page);
   expect(early?.armed).toBe(true);
-  expect(early?.timeS).toBeGreaterThan(justApplied!.timeS);
   const earlyWind = Math.hypot(early!.windNed.x, early!.windNed.y, early!.windNed.z);
   expect(earlyWind).toBeLessThan(2);
 
-  await expect.poll(async () => (await debug(page))?.presetId, { timeout: 5000 }).toBe("rain");
+  await expect.poll(async () => {
+    await page.evaluate(() => {
+      (window as unknown as { __AETHER_TEST__?: { advance: (seconds: number) => number } }).__AETHER_TEST__?.advance(3.05);
+    });
+    return (await debug(page))?.presetId;
+  }).toBe("rain");
   const settled = await debug(page);
   expect(settled?.armed).toBe(true);
-  expect(settled?.timeS).toBeGreaterThan(timeBefore + 2.5);
+  expect(settled!.timeS).toBeGreaterThan(justApplied!.timeS + 2.9);
   const settledWind = Math.hypot(settled!.windNed.x, settled!.windNed.y, settled!.windNed.z);
   expect(settledWind).toBeGreaterThan(earlyWind + 0.5);
-  await expect.poll(async () => (await debug(page))?.particleCount ?? 0, { timeout: 4000 }).toBeGreaterThan(0);
+  await expect.poll(async () => (await debug(page))?.particleCount ?? 0).toBeGreaterThan(0);
+
+  await page.evaluate(() => {
+    (window as unknown as { __AETHER_TEST__?: { advance: (seconds: number) => number } }).__AETHER_TEST__?.advance(0.8);
+  });
+  await page.evaluate(() => {
+    window.dispatchEvent(new KeyboardEvent("keydown", { code: "Backspace", bubbles: true }));
+  });
+  await expect.poll(async () => (await debug(page))?.timeS ?? 1).toBeLessThan(0.2);
+  expect((await debug(page))?.presetId).toBe("rain");
+  expect((await debug(page))?.weatherPresetId).toBe("rain");
 });

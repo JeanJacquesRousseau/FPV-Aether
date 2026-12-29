@@ -64,7 +64,7 @@ async function enableMockKey(page: Page): Promise<void> {
 
 test("attribution DOM nodes stay stable across frames", async ({ page }) => {
   await mockGoogle(page);
-  await page.goto("/");
+  await page.goto("/?dev=1");
   await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
   await page.getByTestId("location-selector").selectOption("montreal");
   await expect(page.getByTestId("attribution")).toBeVisible();
@@ -86,7 +86,7 @@ test("Google logo loads once and stays loaded while the layer is visible", async
   page.on("request", (request) => {
     if (request.url().includes("google-maps-logo")) logoRequests += 1;
   });
-  await page.goto("/");
+  await page.goto("/?dev=1");
   await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
   await page.getByTestId("location-selector").selectOption("montreal");
   await enableMockKey(page);
@@ -104,7 +104,7 @@ test("Google logo loads once and stays loaded while the layer is visible", async
 
 test("hiding Google restores every open-data mesh and switching worlds disposes the layer", async ({ page }) => {
   await mockGoogle(page);
-  await page.goto("/");
+  await page.goto("/?dev=1");
   await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
   await page.getByTestId("location-selector").selectOption("montreal");
   await enableMockKey(page);
@@ -154,7 +154,7 @@ test("hiding Google restores every open-data mesh and switching worlds disposes 
 for (const status of [401, 403, 429]) {
   test(`root ${status} shows a fallback notice and disables the Google button`, async ({ page }) => {
     const mocked = await mockGoogle(page, { rootStatus: status });
-    await page.goto("/");
+    await page.goto("/?dev=1");
     await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
     await page.getByTestId("location-selector").selectOption("montreal");
     await enableMockKey(page);
@@ -171,7 +171,7 @@ for (const status of [401, 403, 429]) {
 
   test(`child tile ${status} shows a fallback notice and disables the Google button`, async ({ page }) => {
     await mockGoogle(page, { tileStatus: status });
-    await page.goto("/");
+    await page.goto("/?dev=1");
     await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
     await page.getByTestId("location-selector").selectOption("montreal");
     await enableMockKey(page);

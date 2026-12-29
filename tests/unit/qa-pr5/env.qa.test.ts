@@ -6,7 +6,7 @@ import { configForPreset, findPreset } from "../../../src/environment/presetsUi"
 import { defaultLocationWeather, loadWeatherSettings, saveWeatherSettings, defaultWeatherSettings, WEATHER_SETTINGS_KEY } from "../../../src/environment/weatherSettings";
 import { QUALITY_BUDGETS, particleCount } from "../../../src/environment/quality";
 import { nedToRender, renderToNed } from "../../../src/render/environment/renderCoordinates";
-import { parseAircraftCatalog } from "../../../src/data/aircraftCatalog";
+import { findAircraft, parseAircraftCatalog } from "../../../src/data/aircraftCatalog";
 import { PlaceholderQuadModel } from "../../../src/physics/placeholderQuad";
 import { FlatWorld } from "../../../src/physics/flatWorld";
 
