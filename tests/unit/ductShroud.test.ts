@@ -74,6 +74,30 @@ describe("duct shrouds", () => {
     }
   });
 
+  it("keeps every ducted arm at least 2 mm below the blades and blur disc", () => {
+    const catalog = parseAircraftCatalog(JSON.parse(readFileSync(join(root, "public/data/aircraft.json"), "utf8")));
+    for (const aircraft of catalog.aircraft.filter((item) => item.visual.ducts)) {
+      const model = createProceduralAircraft(aircraft);
+      for (const level of [0, 1, 2] as const) {
+        const lod = model.getObjectByName(`lod-${level}`)!;
+        lod.updateMatrixWorld(true);
+        const ducts = ductMeshes(lod);
+        const ductBottom = Math.min(...ducts.map((duct) => new THREE.Box3().setFromObject(duct).min.y));
+        for (const prop of aircraft.visual.propellers) {
+          const pivot = lod.getObjectByName(prop.node)!;
+          const bladeMin = meshMinY(pivot, "-blade-");
+          const blurMin = meshMinY(pivot, "-blur");
+          const arm = lod.getObjectByName(`arm-${prop.node}`);
+          if (!(arm instanceof THREE.Mesh)) throw new Error(`${aircraft.id} missing arm on lod-${level}`);
+          const armBox = new THREE.Box3().setFromObject(arm);
+          expect(bladeMin - armBox.max.y, `${aircraft.id} lod-${level} ${prop.node} blade clearance`).toBeGreaterThanOrEqual(0.002 - 1e-6);
+          expect(blurMin - armBox.max.y, `${aircraft.id} lod-${level} ${prop.node} blur clearance`).toBeGreaterThanOrEqual(0.002 - 1e-6);
+          expect(armBox.min.y, `${aircraft.id} lod-${level} ${prop.node} arm attachment`).toBeGreaterThanOrEqual(ductBottom - 1e-6);
+        }
+      }
+    }
+  });
+
   it("keeps arms, LEDs, and cameras out of the propeller sweep", () => {
     const catalog = parseAircraftCatalog(JSON.parse(readFileSync(join(root, "public/data/aircraft.json"), "utf8")));
     for (const aircraft of catalog.aircraft.filter((item) => item.visual.ducts)) {
@@ -456,6 +480,21 @@ function modelFootprint(
 
 function bladeTipRadius(pivot: THREE.Object3D): number {
   return radialMax(pivot, "-blade-");
+}
+
+function meshMinY(root: THREE.Object3D, token: string): number {
+  let min = Number.POSITIVE_INFINITY;
+  root.updateMatrixWorld(true);
+  root.traverse((obj) => {
+    if (!(obj instanceof THREE.Mesh) || !obj.name.includes(token)) return;
+    const position = obj.geometry.getAttribute("position");
+    const vertex = new THREE.Vector3();
+    for (let i = 0; i < position.count; i++) {
+      vertex.fromBufferAttribute(position, i).applyMatrix4(obj.matrixWorld);
+      min = Math.min(min, vertex.y);
+    }
+  });
+  return min;
 }
 
 function blurRadius(pivot: THREE.Object3D): number {

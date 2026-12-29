@@ -224,7 +224,10 @@ function buildLod(aircraft: AircraftDefinition, level: 0 | 1 | 2): THREE.Group {
 
   if (aircraft.visual.ducts && ductGeometryOf(aircraft)) {
     const axial = bladeAxialRange(group, aircraft);
-    const ductMin = axial.min - 0.0005;
+    const armThickness = Math.max(0.004, aircraft.physics.geometry.wheelbaseM * 0.035);
+    const armBottom = axial.min - 0.002 - armThickness;
+    const envelopeBottom = -aircraft.visual.transform.groundOffsetM;
+    const ductMin = Math.max(envelopeBottom, Math.min(axial.min - 0.0005, armBottom));
     const ductMax = axial.max + 0.0005;
     const ducts = createDuctMeshes(aircraft, level, ductMin, ductMax);
     for (const item of ducts) {
@@ -384,7 +387,7 @@ function fitArmsToShroud(group: THREE.Group, aircraft: AircraftDefinition, sweep
     arm.geometry.dispose();
     arm.geometry = new THREE.BoxGeometry(thickness, thickness, length);
     const mid = inner + length / 2;
-    const armY = sweepMinY - thickness / 2 - 0.0004;
+    const armY = sweepMinY - 0.002 - thickness / 2;
     arm.position.set((dirX / span) * mid, armY, (dirZ / span) * mid);
     arm.lookAt((dirX / span) * (mid + 0.01), armY, (dirZ / span) * (mid + 0.01));
   }
