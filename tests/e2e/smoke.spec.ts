@@ -37,7 +37,7 @@ test("Aether FPV loads, renders, and selectors work without console errors", asy
   const location = page.getByTestId("location-selector");
   await location.selectOption("cabarete");
   await expect(location).toHaveValue("cabarete");
-  await expect(page.getByTestId("map-banner")).toContainText("Map key needed");
+  await expect(page.getByTestId("map-banner")).toBeHidden();
 
   await location.selectOption("test-field");
   await expect(location).toHaveValue("test-field");
@@ -45,6 +45,7 @@ test("Aether FPV loads, renders, and selectors work without console errors", asy
 
   await page.getByTestId("fly-button").click();
   await expect(page.getByTestId("flight-bar")).toBeVisible();
+  await expect(page.getByTestId("map-banner")).toBeHidden();
   await expect(page.getByTestId("osd")).toBeVisible();
   await expect(page.getByTestId("crosshair")).toBeVisible();
 

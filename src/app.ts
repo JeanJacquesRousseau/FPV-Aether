@@ -60,6 +60,7 @@ export async function startApp(): Promise<void> {
   const flightBar = requireElement("flight-bar");
   const osdRoot = requireElement("osd");
   let flying = false;
+  let mapBannerText = "";
 
   fillSelectors(aircraftCatalog, locationsCatalog, settings);
   showAircraftNote(aircraft);
@@ -149,20 +150,28 @@ export async function startApp(): Promise<void> {
       const ground = world.getGroundHeight(state.position.x, state.position.z);
       if (flying) osd.update(state, ground, aircraft.cellCount, frameDt, input.getOsdHint());
       const settingsOpen = settingsPanel.isOpen();
+      const hideBanners = settingsOpen || !flying;
       const inputHint = requireElement("input-hint");
       const hint = input.getOsdHint();
-      if (hint && !settingsOpen) {
+      if (hint && !hideBanners) {
         inputHint.textContent = hint;
         inputHint.classList.remove("hidden");
       } else {
         inputHint.classList.add("hidden");
       }
       const storageNotice = requireElement("storage-notice");
-      if (!storage.persistent && !settingsOpen) {
+      if (!storage.persistent && !hideBanners) {
         storageNotice.textContent = "Settings won't be saved";
         storageNotice.classList.remove("hidden");
       } else {
         storageNotice.classList.add("hidden");
+      }
+      const mapBanner = requireElement("map-banner");
+      if (mapBannerText && !hideBanners) {
+        mapBanner.textContent = mapBannerText;
+        mapBanner.classList.remove("hidden");
+      } else {
+        mapBanner.classList.add("hidden");
       }
       debug.update(input.getLastProcessed(), loop.getStats());
       const status = requireElement("status-line");
@@ -198,13 +207,9 @@ export async function startApp(): Promise<void> {
     });
     const loaded = await loadLocationWorld(location, keys, { scene, camera: rig.active(), renderer }, world);
     world = loaded.world;
+    mapBannerText = loaded.banner ?? "";
     const banner = requireElement("map-banner");
-    if (loaded.banner) {
-      banner.textContent = loaded.banner;
-      banner.classList.remove("hidden");
-    } else {
-      banner.classList.add("hidden");
-    }
+    banner.classList.add("hidden");
     const attribution = requireElement("attribution");
     if (loaded.attributions.length > 0) {
       attribution.textContent = loaded.attributions.join(" · ");
