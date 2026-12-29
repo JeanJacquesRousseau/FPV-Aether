@@ -8,6 +8,8 @@ const cos = (d: number): number => Math.cos(d * D);
 export interface SolarPosition {
   /** Geometric elevation above the horizon, degrees; no atmospheric refraction. */
   elevationDeg: number;
+  /** Apparent elevation including NOAA atmospheric refraction, degrees. Use for rendering. */
+  apparentElevationDeg: number;
   /** Degrees clockwise from true north. */
   azimuthDeg: number;
   /** Unit vector from the observer toward the sun, local NED. */
@@ -44,8 +46,10 @@ export function solarPosition(location: EnvironmentLocation, utcMs: number): Sol
   const up = sin(lat) * sin(decl) + cos(lat) * cos(decl) * cos(hourAngle);
   const north = cos(lat) * sin(decl) - sin(lat) * cos(decl) * cos(hourAngle);
   const east = -cos(decl) * sin(hourAngle);
+  const elevationDeg = Math.asin(Math.max(-1, Math.min(1, up))) / D;
   return {
-    elevationDeg: Math.asin(Math.max(-1, Math.min(1, up))) / D,
+    elevationDeg,
+    apparentElevationDeg: elevationDeg + atmosphericRefractionDeg(elevationDeg),
     azimuthDeg: (Math.atan2(east, north) / D + 360) % 360,
     directionNed: { x: north, y: east, z: 0 - up },
   };
@@ -73,4 +77,17 @@ export function localTimeToUtc(date: string, hour: number, timeZone: string): nu
 
 function throwCheck(match: RegExpExecArray | null, hour: number): void {
   if (!match || !Number.isFinite(hour) || hour < 0 || hour > 24) throw new RangeError("Invalid local date or hour.");
+}
+
+/** NOAA solar calculator refraction correction, degrees, for a geometric elevation in degrees. */
+export function atmosphericRefractionDeg(elevationDeg: number): number {
+  if (elevationDeg > 85) return 0;
+  const te = Math.tan(elevationDeg * D);
+  let c: number;
+  if (elevationDeg > 5) c = 58.1 / te - 0.07 / te ** 3 + 0.000086 / te ** 5;
+  else if (elevationDeg > -0.575) {
+    const e = elevationDeg;
+    c = 1735 + e * (-518.2 + e * (103.4 + e * (-12.79 + e * 0.711)));
+  } else c = -20.774 / te;
+  return c / 3600;
 }
