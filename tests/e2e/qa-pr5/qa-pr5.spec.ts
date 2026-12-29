@@ -19,7 +19,7 @@ const errors: string[] = [];
 async function start(page: Page) {
   page.on("pageerror", (e) => errors.push(String(e.stack ?? e).slice(0, 600)));
   page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
-  await page.goto("/");
+  await page.goto("/?dev=1");
   await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
 }
 

@@ -48,6 +48,13 @@ import type { GoogleVisualLayer } from "./world/googleVisualLayer";
 import { hasGoogleMapsKey, resolveMapKeys } from "./world/mapKeys";
 import type { Attribution, World } from "./world/types";
 import { loadLocationWorld } from "./world/worldManager";
+import {
+  RELEASE_PROFILE,
+  isDevCatalogEnabled,
+  releaseWeatherPresetId,
+  visibleAircraft,
+  visibleLocations,
+} from "./release/profile";
 
 export async function startApp(): Promise<void> {
   const canvas = requireElement<HTMLCanvasElement>("sim-canvas");
@@ -59,11 +66,13 @@ export async function startApp(): Promise<void> {
     loadAircraftCatalog(),
     loadLocationsCatalog(),
   ]);
+  const devCatalog = isDevCatalogEnabled();
+  const sliceLocations = visibleLocations(locationsCatalog, devCatalog);
 
   const storage = createSettingsStore();
   const store = storage.store;
   let settings = loadSettings(store);
-  settings = ensureSelections(settings, aircraftCatalog, locationsCatalog);
+  settings = ensureSelections(settings, aircraftCatalog, locationsCatalog, devCatalog);
   saveSettings(store, settings);
 
   const input = new InputManager(settings, window, { store });
@@ -85,7 +94,7 @@ export async function startApp(): Promise<void> {
   }
 
   let aircraft = findAircraft(aircraftCatalog, settings.selectedAircraftId);
-  let location = findLocation(locationsCatalog, settings.selectedLocationId);
+  let location = findLocation({ ...locationsCatalog, locations: sliceLocations }, settings.selectedLocationId);
   let spawnId = location.defaultSpawnId;
   const flightModelOverride = new URLSearchParams(window.location.search).get("flightModel");
   let model: FlightModel = createFlightModel(aircraft, flightModelOverride);
@@ -115,7 +124,14 @@ export async function startApp(): Promise<void> {
   let worldLoading = false;
   let mapBannerText = "";
 
-  fillSelectors(aircraftCatalog, locationsCatalog, settings, spawnId);
+  fillSelectors(aircraftCatalog, locationsCatalog, settings, spawnId, devCatalog);
+  const summary = document.getElementById("release-summary");
+  if (summary) {
+    summary.textContent = RELEASE_PROFILE.summary;
+    summary.classList.toggle("hidden", devCatalog);
+  }
+  requireElement("weather-toggle").classList.toggle("hidden", !devCatalog);
+  requireElement("weather-toggle-flight").classList.toggle("hidden", !devCatalog);
   fillLensSelector(aircraft, 0);
   fillFlightModeSelectors(aircraft, aircraft.physics.control.defaultMode);
   syncCameraTiltLimits(aircraft);
@@ -183,7 +199,7 @@ export async function startApp(): Promise<void> {
             onApply: (state, restart) => applyWeather(state.presetId, state.quality, restart),
             onCancel: () => closeWeather(false),
             onResetDefault: () => {
-              const presetId = defaultPresetForLocation(location.id);
+              const presetId = releaseWeatherPresetId(devCatalog, location.id, defaultPresetForLocation(location.id));
               weatherPanel?.setDefaults(presetId);
               previewWeather(presetId);
             },
@@ -234,7 +250,7 @@ export async function startApp(): Promise<void> {
     const id = (event.target as HTMLSelectElement).value;
     settings.selectedLocationId = id;
     saveSettings(store, settings);
-    location = findLocation(locationsCatalog, id);
+    location = findLocation({ ...locationsCatalog, locations: sliceLocations }, id);
     spawnId = location.defaultSpawnId;
     fillSpawnSelector(location, spawnId);
     void reloadWorld();
@@ -586,9 +602,12 @@ export async function startApp(): Promise<void> {
   }
 
   function currentLocationWeather() {
+    const presetId = releaseWeatherPresetId(devCatalog, location.id, defaultPresetForLocation(location.id));
+    if (!devCatalog) {
+      return defaultLocationWeather(presetId, presetDate(presetId), presetHour(presetId));
+    }
     const saved = weatherSettings.byLocation[location.id];
     if (saved) return saved;
-    const presetId = defaultPresetForLocation(location.id);
     return defaultLocationWeather(presetId, presetDate(presetId), presetHour(presetId));
   }
 
@@ -744,26 +763,28 @@ function fillSelectors(
   locationsCatalog: LocationsCatalog,
   settings: InputSettings,
   spawnId: string,
+  devCatalog: boolean,
 ): void {
   const aircraftSelect = requireElement<HTMLSelectElement>("aircraft-selector");
   const locationSelect = requireElement<HTMLSelectElement>("location-selector");
   aircraftSelect.replaceChildren();
-  for (const craft of selectableAircraft(aircraftCatalog)) {
+  const aircraftChoices = devCatalog ? selectableAircraft(aircraftCatalog) : visibleAircraft(aircraftCatalog, false);
+  for (const craft of aircraftChoices) {
     const option = document.createElement("option");
     option.value = craft.id;
     option.textContent = craft.mainLineup ? craft.name : `${craft.name} · more`;
     aircraftSelect.append(option);
   }
   locationSelect.replaceChildren();
-  for (const item of locationsCatalog.locations) {
+  for (const item of visibleLocations(locationsCatalog, devCatalog)) {
     const option = document.createElement("option");
     option.value = item.id;
-    option.textContent = item.name;
+    option.textContent = item.id === RELEASE_PROFILE.locationId && !devCatalog ? RELEASE_PROFILE.locationLabel : item.name;
     locationSelect.append(option);
   }
   aircraftSelect.value = settings.selectedAircraftId;
   locationSelect.value = settings.selectedLocationId;
-  fillSpawnSelector(findLocation(locationsCatalog, settings.selectedLocationId), spawnId);
+  fillSpawnSelector(findLocation({ ...locationsCatalog, locations: visibleLocations(locationsCatalog, devCatalog) }, settings.selectedLocationId), spawnId);
 }
 
 function fillSpawnSelector(location: LocationDefinition, spawnId: string): void {
@@ -830,8 +851,14 @@ function ensureSelections(
   settings: InputSettings,
   aircraftCatalog: AircraftCatalog,
   locationsCatalog: LocationsCatalog,
+  devCatalog: boolean,
 ): InputSettings {
   const next = { ...settings };
+  if (!devCatalog) {
+    next.selectedAircraftId = RELEASE_PROFILE.aircraftId;
+    next.selectedLocationId = RELEASE_PROFILE.locationId;
+    return next;
+  }
   const resolved = resolveAircraftId(next.selectedAircraftId);
   const selected = aircraftCatalog.aircraft.find((item) => item.id === resolved);
   if (!selected || !selected.active) {

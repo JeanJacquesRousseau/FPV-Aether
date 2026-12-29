@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 
 test("Cabarete shoreline shows water instead of collision terrain", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto("/");
+  await page.goto("/?dev=1");
   await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
   await page.getByTestId("location-selector").selectOption("cabarete");
   await expect(page.getByTestId("location-selector")).toHaveValue("cabarete");

@@ -261,8 +261,19 @@ export class GeodataWorld implements World {
       spawn.lat !== null && spawn.lon !== null
         ? this.geoToLocal(spawn.lat, spawn.lon, spawn.terrainElevationM ?? this.location.origin.elevationM)
         : { x: 0, y: 0, z: 0 };
-    const ground = this.getGroundDown(local.x, local.y) ?? local.z;
+    const sampledTerrainM = this.getTerrainElevationM(local.x, local.y);
+    const mapsTerrainM = spawn.terrainElevationM ?? this.location.origin.elevationM;
+    const terrainM = Number.isFinite(sampledTerrainM) ? sampledTerrainM : mapsTerrainM;
+    const originElev = this.grid?.originElev ?? this.location.origin.elevationM;
+    const ground = originElev - terrainM;
     const yawRad = headingDegToYawRad(spawn.headingDeg);
+    if (spawn.id === "pp-malecon" || spawn.id === "pp-fortaleza-san-felipe") {
+      console.info(
+        `[spawn] ${spawn.id} mapsTerrainM=${mapsTerrainM.toFixed(2)} sampledTerrainM=${
+          Number.isFinite(sampledTerrainM) ? sampledTerrainM.toFixed(2) : "unavailable"
+        } aglM=${spawn.aglM} spawnElevationM=${(terrainM + spawn.aglM).toFixed(2)}`,
+      );
+    }
     return {
       id: spawn.id,
       position: { x: local.x, y: local.y, z: ground - spawn.aglM },

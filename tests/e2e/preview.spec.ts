@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 
 test("selection preview stays visible beside the menu at 1280x800", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto("/");
+  await page.goto("/?dev=1");
   await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
 
   const aircraft = page.getByTestId("aircraft-selector");

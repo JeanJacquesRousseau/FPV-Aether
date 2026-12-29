@@ -7,7 +7,7 @@ for (const viewport of [
 ]) {
   test(`F2: Settings controls are clickable over the menu at ${viewport.width}x${viewport.height}`, async ({ page }) => {
     await page.setViewportSize(viewport);
-    await page.goto("/");
+    await page.goto("/?dev=1");
     await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
     await page.getByTestId("settings-toggle").click();
     await expect(page.locator("#settings-panel")).toBeVisible();
@@ -26,7 +26,7 @@ for (const viewport of [
 ]) {
   test(`F22: Settings stays clickable under banners at ${viewport.width}x${viewport.height}`, async ({ page }) => {
     await page.setViewportSize(viewport);
-    await page.goto("/");
+    await page.goto("/?dev=1");
     await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
     await page.getByTestId("fly-button").click();
     await expect(page.getByTestId("input-hint")).toBeVisible();
@@ -59,7 +59,7 @@ for (const viewport of [
 ]) {
   test(`OSD stays clear of banners and the flight bar at ${viewport.width}x${viewport.height}`, async ({ page }) => {
     await page.setViewportSize(viewport);
-    await page.goto("/");
+    await page.goto("/?dev=1");
     await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
     await page.getByTestId("location-selector").selectOption("puerto-plata");
     await page.getByTestId("fly-button").click();
@@ -103,7 +103,7 @@ for (const viewport of [
 }
 
 test("F8: prompts to connect a controller when none is present", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?dev=1");
   await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
   await page.getByTestId("fly-button").click();
   await expect(page.getByTestId("input-hint")).toContainText("CONNECT CONTROLLER / PRESS ANY BUTTON");
@@ -115,7 +115,7 @@ for (const viewport of [
 ]) {
   test(`F32: menu shows the controller prompt at ${viewport.width}x${viewport.height}`, async ({ page }) => {
     await page.setViewportSize(viewport);
-    await page.goto("/");
+    await page.goto("/?dev=1");
     await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
     const status = page.getByTestId("menu-input-status");
     await expect(status).toBeVisible();
@@ -130,7 +130,7 @@ test("F32: menu shows Gamepad API unavailable", async ({ page }) => {
   await page.addInitScript(() => {
     Object.defineProperty(navigator, "getGamepads", { configurable: true, value: undefined });
   });
-  await page.goto("/");
+  await page.goto("/?dev=1");
   await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
   await expect(page.getByTestId("menu-input-status")).toContainText("GAMEPAD API UNAVAILABLE");
 });
@@ -152,7 +152,7 @@ test("F37: Bind axes prompt advances as the wizard observes each axis", async ({
     });
     (window as unknown as { __pad: typeof pad }).__pad = pad;
   });
-  await page.goto("/");
+  await page.goto("/?dev=1");
   await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
   await page.getByTestId("fly-button").click();
   await page.locator("#settings-toggle-flight").click();
@@ -189,7 +189,7 @@ for (const viewport of [
 ]) {
   test(`Settings Close stays visible at ${viewport.width}x${viewport.height} after resize`, async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
-    await page.goto("/");
+    await page.goto("/?dev=1");
     await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
     await page.getByTestId("aircraft-selector").selectOption("dji-avata-2");
     await page.getByTestId("settings-toggle").click();
@@ -207,7 +207,7 @@ for (const viewport of [
 
 test("F29: map banner stays hidden while Settings or the menu is open", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/");
+  await page.goto("/?dev=1");
   await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
   await page.getByTestId("location-selector").selectOption("puerto-plata");
   await expect(page.getByTestId("map-banner")).toBeHidden();
@@ -239,7 +239,7 @@ test("F9: starts when localStorage throws SecurityError", async ({ page }) => {
       get: blocked,
     });
   });
-  await page.goto("/");
+  await page.goto("/?dev=1");
   await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
   await expect(page.getByTestId("main-menu")).toBeVisible();
   await expect(page.getByTestId("storage-notice")).toBeHidden();
