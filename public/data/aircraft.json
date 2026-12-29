@@ -13,13 +13,14 @@
     "thrust": "Thrust-to-weight ratios are engineering estimates by aircraft class. Maximum total thrust = T/W * m * g. They are not measurements.",
     "inertia": "20% of all-up mass represents motors, propellers and outer arms, distributed as four equal point masses at (±a, ±a), where a = wheelbase/(2*sqrt(2)). The battery and remaining mass are uniform boxes centered at the center of gravity. With L = wheelbase, battery box = 0.40L × 0.22L × 0.15L and central body = 0.55L × 0.40L × 0.20L. In FRD, Ixx=m(w²+h²)/12, Iyy=m(l²+h²)/12, Izz=m(l²+w²)/12.",
     "drag": "All aircraft now use the balanced calibration described in assumptions.correctedDrag. Hobby 5-inch aircraft additionally use assumptions.fullThrottleDrag.",
-    "motors": "Hobby maximum loaded rotor speed = 0.8*KV*nominal pack voltage. DJI specifications collected here do not give motor models or KV; estimate DJI maximum rotor speed from propeller tip speed of 130 m/s (DJI FPV types) or 110 m/s (camera drones), and back-calculate effective KV. kT=(max thrust/4)/omegaMax²; kQ/kT=0.10*propeller diameter. Motor time constants are class estimates of the time to reach 63% of a speed change; spin-down is 1.25 times spin-up.",
+    "motors": "Hobby maximum loaded rotor speed = 0.8*KV*nominal pack voltage. DJI specifications collected here do not give motor models or KV; estimate DJI maximum rotor speed from propeller tip speed of 130 m/s (DJI FPV types) or 110 m/s (camera drones), and back-calculate effective KV. kT=(max thrust/4)/omegaMax²; Initial kQ/kT=0.10*propeller diameter; current kQ values are calibrated as described in assumptions.hoverCalibration. Motor time constants are class estimates of the time to reach 63% of a speed change; spin-down is 1.25 times spin-up.",
     "battery": "DJI cell counts are inferred from voltage where not stated. Full-charge voltages not found in the collected data, battery resistance, and generic OCV curves are estimated. Resistance is chosen to give about 10% sag at an estimated momentum-theory full-thrust current.",
     "controls": "Rates, PID gains, yaw limits and unspecified mode limits are simulation defaults. The physics schema v1 has no Horizon mode; the application can add Horizon for hobby aircraft.",
     "marker": "Derived values in every entry are estimates unless a field-level source states otherwise.",
     "correctedDrag": "Used for all aircraft. rho=1.225 kg/m3, g=9.81 m/s2. At reference speed v and nose-down pitch theta: H=m*g*tan(theta), required thrust=m*g/cos(theta), vx=v*cos(theta), body vz=-v*sin(theta). Drag opposes the horizontal motion: required body drag magnitudes are H*cos(theta) on x and H*sin(theta) on z. lx=0.15*H/v; kx=0.85*H*cos(theta)/vx^2; kz=H*sin(theta)/vz^2; lz=0; ky=1.15*kx; ly=lx. Linear drag does not scale with RPM. CdA=H/(0.5*rho*v^2); Cd=CdA/(0.35*wheelbase^2). All classes except hobby 5-inch freestyle and race retain their previous reference tilt.",
     "genericInertia": "Generic classes: 30% of mass at four motor positions; remaining 70% in a central box. See each field provenance.",
-    "fullThrottleDrag": "Applies to freestyle5 and race5: iflight-nazgul-evoque-f5-v3, geprc-mark5, emax-hawk-apex, generic-5-freestyle and generic-5-race. Keep each reference speed v. Use full-throttle thrust at full charge, including battery sag. With omega=maxOmegaRadS*V/referenceVoltageV, P_e=4*kQ*omega^3/electricalEfficiency+auxiliaryPowerW. Solve V=OCV_full-internalResistanceOhm*P_e/V for the high-voltage solution. Then T=4*kT*omega^2, and the derived reference tilt is theta=acos(m*g/T). Apply correctedDrag with this theta; the resulting required thrust equals T. This places steady full-throttle level flight at the catalog reference speed."
+    "fullThrottleDrag": "Applies to freestyle5 and race5: iflight-nazgul-evoque-f5-v3, geprc-mark5, emax-hawk-apex, generic-5-freestyle and generic-5-race. Keep each reference speed v. Use full-throttle thrust at full charge, including battery sag. With omega=maxOmegaRadS*V/referenceVoltageV, P_e=4*kQ*omega^3/electricalEfficiency+auxiliaryPowerW. Solve V=OCV_full-internalResistanceOhm*P_e/V for the high-voltage solution. Then T=4*kT*omega^2, and the derived reference tilt is theta=acos(m*g/T). Apply correctedDrag with this theta; the resulting required thrust equals T. This places steady full-throttle level flight at the catalog reference speed.",
+    "hoverCalibration": "Derived endurance calibration. Hover electrical power=sum(kQ*omega^3)/electricalEfficiency+auxiliaryPowerW, with omega=sqrt(m*g/4/kT) for maintained hover. Battery current follows I from P=V*I and V=OCV(SoC)-I*R; integrate until usableFraction of capacity is consumed. Prefer published hover time, otherwise published flight time as a proxy, otherwise a labeled class-typical estimate. Ranges use midpoints except where noted per aircraft. Electrical efficiency remains 0.8 because no independent efficiency data justify changing it. iFlight Nazgul Evoque F5 V3 and DJI Avata 2 retain the exact kQ values supplied by FPV Physics, based on fixed-throttle P-BAT-03. That test keeps throttle constant, so rotor speed and power fall as voltage drops and the aircraft descends. Both endurance measures are recorded in catalog.derived.hoverCalibration."
   },
   "aircraft": [
     {
@@ -78,7 +79,7 @@
         "topSpeedMps": 27,
         "topSpeedEstimate": false,
         "flightTime": "23 min max flight; 21 min hover",
-        "simulationFlightTimeMin": 23,
+        "simulationFlightTimeMin": 21,
         "camera": {
           "lenses": [
             {
@@ -135,7 +136,22 @@
         },
         "motorTimeConstantUpS": 0.03,
         "motorTimeConstantDownS": 0.0375,
-        "maxRpm": 32583
+        "maxRpm": 32583,
+        "hoverCalibration": {
+          "provenance": "derived",
+          "targetMin": 21,
+          "basis": "published hover",
+          "source": "https://www.dji.com/avata-2/specs",
+          "note": "DJI publishes 21 min hover and 23 min flight.",
+          "previousKQ": 2.4206e-9,
+          "kQ": 4.8412e-9,
+          "electricalEfficiency": 0.8,
+          "hoverOmegaRadS": 1706,
+          "hoverElectricalPowerW": 123.19,
+          "maintainedHoverMin": 13.955,
+          "fixedThrottleTestMin": 18.881,
+          "calibrationMethod": "P-BAT-03 fixed-throttle reference"
+        }
       },
       "sources": [
         "https://www.dji.com/avata-2/specs",
@@ -740,7 +756,7 @@
         "propulsion": {
           "motorKv": 2759,
           "kT": 3.1767e-7,
-          "kQ": 2.4206e-9,
+          "kQ": 4.8412e-9,
           "maxOmegaRadS": 3412.1,
           "referenceVoltageV": 14.76,
           "motorTimeConstantUpS": 0.03,
@@ -942,9 +958,9 @@
             "note": "Not a measured aircraft value."
           },
           "propulsion.kQ": {
-            "provenance": "estimate",
-            "source": "Derived simulation value; see top-level assumptions.motors.",
-            "note": "Not a measured aircraft value."
+            "provenance": "derived",
+            "source": "https://www.dji.com/avata-2/specs",
+            "note": "Derived from published hover target of 21 min. FPV Physics supplied value; matches physics/params reference copy. Its reported endurance is the fixed-throttle P-BAT-03 procedure. See catalog.derived.hoverCalibration and assumptions.hoverCalibration."
           },
           "propulsion.motorTimeConstantUpS": {
             "provenance": "estimate",
@@ -976,6 +992,11 @@
             "provenance": "derived",
             "source": "Steady level flight at the existing reference speed and tilt; see top-level assumptions.correctedDrag.",
             "note": "Derived from estimated calibration conditions; not a measured drag value."
+          },
+          "propulsion.electricalEfficiency": {
+            "provenance": "estimate",
+            "source": "Retained electrical efficiency estimate of 0.8; no independent per-aircraft efficiency measurement was found.",
+            "note": "Endurance determines the ratio kQ/electricalEfficiency; calibration changes kQ only."
           }
         }
       },
@@ -1287,7 +1308,7 @@
         "topSpeedMps": 39,
         "topSpeedEstimate": false,
         "flightTime": "20 min max flight at 40 km/h; 16 min hover",
-        "simulationFlightTimeMin": 20,
+        "simulationFlightTimeMin": 16,
         "camera": {
           "lenses": [
             {
@@ -1344,7 +1365,22 @@
         },
         "motorTimeConstantUpS": 0.03,
         "motorTimeConstantDownS": 0.0375,
-        "maxRpm": 18446
+        "maxRpm": 18446,
+        "hoverCalibration": {
+          "provenance": "derived",
+          "targetMin": 16,
+          "basis": "published hover",
+          "source": "https://www.dji.com/support/product/dji-fpv",
+          "note": "",
+          "previousKQ": 3.8684e-8,
+          "kQ": 5.3266e-8,
+          "electricalEfficiency": 0.8,
+          "hoverOmegaRadS": 823.65,
+          "hoverElectricalPowerW": 151.82,
+          "maintainedHoverMin": 15.995,
+          "fixedThrottleTestMin": 20.912,
+          "calibrationMethod": "altitude-maintaining hover"
+        }
       },
       "sources": [
         "https://www.dji.com/support/product/dji-fpv",
@@ -1990,7 +2026,7 @@
         "propulsion": {
           "motorKv": 1039,
           "kT": 0.000002874,
-          "kQ": 3.8684e-8,
+          "kQ": 5.3266e-8,
           "maxOmegaRadS": 1931.6,
           "referenceVoltageV": 22.2,
           "motorTimeConstantUpS": 0.03,
@@ -2196,9 +2232,9 @@
             "note": "Not a measured aircraft value."
           },
           "propulsion.kQ": {
-            "provenance": "estimate",
-            "source": "Derived simulation value; see top-level assumptions.motors.",
-            "note": "Not a measured aircraft value."
+            "provenance": "derived",
+            "source": "https://www.dji.com/support/product/dji-fpv",
+            "note": "Derived from published hover target of 16 min. Solved for altitude-maintaining hover at constant omega=sqrt(m*g/4/kT), integrating battery coulomb counting with voltage sag to usable capacity. See catalog.derived.hoverCalibration and assumptions.hoverCalibration."
           },
           "propulsion.motorTimeConstantUpS": {
             "provenance": "estimate",
@@ -2226,6 +2262,11 @@
             "provenance": "derived",
             "source": "Steady level flight at the existing reference speed and tilt; see top-level assumptions.correctedDrag.",
             "note": "Derived from estimated calibration conditions; not a measured drag value."
+          },
+          "propulsion.electricalEfficiency": {
+            "provenance": "estimate",
+            "source": "Retained electrical efficiency estimate of 0.8; no independent per-aircraft efficiency measurement was found.",
+            "note": "Endurance determines the ratio kQ/electricalEfficiency; calibration changes kQ only."
           }
         }
       },
@@ -2636,7 +2677,22 @@
         },
         "motorTimeConstantUpS": 0.028,
         "motorTimeConstantDownS": 0.035,
-        "maxRpm": 48874
+        "maxRpm": 48874,
+        "hoverCalibration": {
+          "provenance": "derived",
+          "targetMin": 18,
+          "basis": "published hover",
+          "source": "https://www.dji.com/neo/specs",
+          "note": "Without optional propeller guards.",
+          "previousKQ": 1.7978e-10,
+          "kQ": 1.9909e-10,
+          "electricalEfficiency": 0.8,
+          "hoverOmegaRadS": 3058.7,
+          "hoverElectricalPowerW": 31.485,
+          "maintainedHoverMin": 18.007,
+          "fixedThrottleTestMin": 24.659,
+          "calibrationMethod": "altitude-maintaining hover"
+        }
       },
       "sources": [
         "https://www.dji.com/neo/specs",
@@ -3259,7 +3315,7 @@
         "propulsion": {
           "motorKv": 8369,
           "kT": 3.539e-8,
-          "kQ": 1.7978e-10,
+          "kQ": 1.9909e-10,
           "maxOmegaRadS": 5118.1,
           "referenceVoltageV": 7.3,
           "motorTimeConstantUpS": 0.028,
@@ -3481,9 +3537,9 @@
             "note": "Not a measured aircraft value."
           },
           "propulsion.kQ": {
-            "provenance": "estimate",
-            "source": "Derived simulation value; see top-level assumptions.motors.",
-            "note": "Not a measured aircraft value."
+            "provenance": "derived",
+            "source": "https://www.dji.com/neo/specs",
+            "note": "Derived from published hover target of 18 min. Solved for altitude-maintaining hover at constant omega=sqrt(m*g/4/kT), integrating battery coulomb counting with voltage sag to usable capacity. See catalog.derived.hoverCalibration and assumptions.hoverCalibration."
           },
           "propulsion.motorTimeConstantUpS": {
             "provenance": "estimate",
@@ -3523,6 +3579,11 @@
             "provenance": "derived",
             "source": "Steady level flight at the existing reference speed and tilt; see top-level assumptions.correctedDrag.",
             "note": "Derived from estimated calibration conditions; not a measured drag value."
+          },
+          "propulsion.electricalEfficiency": {
+            "provenance": "estimate",
+            "source": "Retained electrical efficiency estimate of 0.8; no independent per-aircraft efficiency measurement was found.",
+            "note": "Endurance determines the ratio kQ/electricalEfficiency; calibration changes kQ only."
           }
         }
       },
@@ -3790,8 +3851,8 @@
           72
         ],
         "collisionDimensionsEstimated": false,
-        "wheelbaseMm": 231.6,
-        "wheelbaseEstimated": true,
+        "wheelbaseMm": 247,
+        "wheelbaseEstimated": false,
         "propellers": {
           "count": 4,
           "description": "DJI 6030F",
@@ -3837,7 +3898,7 @@
         "topSpeedMps": 16,
         "topSpeedEstimate": false,
         "flightTime": "38 min flight; 33 min hover (Plus battery: 51 / 44 min)",
-        "simulationFlightTimeMin": 38,
+        "simulationFlightTimeMin": 33,
         "camera": {
           "lenses": [
             {
@@ -3852,7 +3913,11 @@
             -90,
             60
           ],
-          "tiltEstimate": false
+          "tiltEstimate": false,
+          "mechanicalTiltRangeDeg": [
+            -135,
+            80
+          ]
         },
         "flightModes": [
           "cine",
@@ -3868,9 +3933,9 @@
         "thrustToWeight": 2.2,
         "hoverThrottleNormalizedRotorSpeed": 0.6742,
         "inertiaKgM2": {
-          "ixx": 0.00046359,
-          "iyy": 0.00057887,
-          "izz": 0.0009841
+          "ixx": 0.00052716,
+          "iyy": 0.00065825,
+          "izz": 0.001119
         },
         "drag": {
           "referenceTopSpeedMps": 16,
@@ -3878,8 +3943,8 @@
           "requiredThrustN": 3.1759,
           "horizontalDragForceN": 2.0414,
           "effectiveDragAreaM2": 0.013019,
-          "assumedReferenceAreaM2": 0.018778,
-          "dimensionlessCd": 0.69331,
+          "assumedReferenceAreaM2": 0.021353,
+          "dimensionlessCd": 0.60971,
           "quadDrag": {
             "x": 0.0088483,
             "y": 0.010176,
@@ -3893,14 +3958,29 @@
         },
         "motorTimeConstantUpS": 0.04,
         "motorTimeConstantDownS": 0.05,
-        "maxRpm": 13785
+        "maxRpm": 13785,
+        "hoverCalibration": {
+          "provenance": "derived",
+          "targetMin": 33,
+          "basis": "published hover",
+          "source": "https://www.dji.com/mini-3/specs",
+          "note": "Standard battery.",
+          "previousKQ": 9.7858e-9,
+          "kQ": 5.5571e-9,
+          "electricalEfficiency": 0.8,
+          "hoverOmegaRadS": 973.25,
+          "hoverElectricalPowerW": 28.615,
+          "maintainedHoverMin": 32.988,
+          "fixedThrottleTestMin": 44.099,
+          "calibrationMethod": "altitude-maintaining hover"
+        }
       },
       "sources": [
         "https://www.dji.com/mini-3/specs",
         "https://dl.djicdn.com/downloads/DJI_Mini_3/UM/DJI_Mini_3_User_Manual_V1.0_EN.pdf",
         "https://support.dji.com/help/content?customId=01700006559&lang=en&spaceId=17"
       ],
-      "notes": "DJI Mini 3 (non-Pro) with the standard battery. Replaces DJI Mini 4 Pro in the active lineup. Optional Intelligent Flight Battery Plus: 3850 mAh, 28.4 Wh, approx. 121 g; 51 min flight, 44 min hover; aircraft about 290 g. Downward vision system only. ATTI fallback when downward vision is unavailable and GNSS is weak or the compass is disturbed. Cine vertical speeds and Cine tilt are simulation estimates.",
+      "notes": "DJI Mini 3 (non-Pro) with the standard battery. Replaces DJI Mini 4 Pro in the active lineup. Optional Intelligent Flight Battery Plus: 3850 mAh, 28.4 Wh, approx. 121 g; 51 min flight, 44 min hover; aircraft about 290 g. Downward vision system only. ATTI fallback when downward vision is unavailable and GNSS is weak or the compass is disturbed. Cine vertical speeds and Cine tilt are simulation estimates. QA F20: propeller 6 in (152.4 mm, DJI 6030F) verified. Motor diagonal corrected to DJI manual value 247 mm; center-to-motor distance is derived as 123.5 mm. Motor 2335 KV remains an estimate because DJI does not publish KV in the checked sources. Controllable gimbal tilt is -90° to 60°; mechanical tilt is -135° to 80°.",
       "rendering": {
         "approach": "procedural_threejs",
         "shape": "folding",
@@ -3913,9 +3993,9 @@
           {
             "name": "rear_right",
             "motorIndex": 0,
-            "x": 0.08189,
+            "x": 0.087328,
             "y": 0,
-            "z": 0.08189,
+            "z": 0.087328,
             "direction": "clockwise",
             "node": "prop_0",
             "spinAxis": [
@@ -3928,9 +4008,9 @@
           {
             "name": "front_right",
             "motorIndex": 1,
-            "x": 0.08189,
+            "x": 0.087328,
             "y": 0,
-            "z": -0.08189,
+            "z": -0.087328,
             "direction": "counterclockwise",
             "node": "prop_1",
             "spinAxis": [
@@ -3943,9 +4023,9 @@
           {
             "name": "rear_left",
             "motorIndex": 2,
-            "x": -0.08189,
+            "x": -0.087328,
             "y": 0,
-            "z": 0.08189,
+            "z": 0.087328,
             "direction": "counterclockwise",
             "node": "prop_2",
             "spinAxis": [
@@ -3958,9 +4038,9 @@
           {
             "name": "front_left",
             "motorIndex": 3,
-            "x": -0.08189,
+            "x": -0.087328,
             "y": 0,
-            "z": -0.08189,
+            "z": -0.087328,
             "direction": "clockwise",
             "node": "prop_3",
             "spinAxis": [
@@ -4022,9 +4102,9 @@
             "name": "front_left",
             "node": "led_front_left",
             "positionM": [
-              -0.05733,
+              -0.061134,
               0,
-              -0.05733
+              -0.061134
             ],
             "color": "#35ff70",
             "role": "orientation"
@@ -4033,9 +4113,9 @@
             "name": "front_right",
             "node": "led_front_right",
             "positionM": [
-              0.05733,
+              0.061134,
               0,
-              -0.05733
+              -0.061134
             ],
             "color": "#35ff70",
             "role": "orientation"
@@ -4044,9 +4124,9 @@
             "name": "rear_left",
             "node": "led_rear_left",
             "positionM": [
-              -0.05733,
+              -0.061134,
               0,
-              0.05733
+              0.061134
             ],
             "color": "#ff3030",
             "role": "orientation"
@@ -4055,9 +4135,9 @@
             "name": "rear_right",
             "node": "led_rear_right",
             "positionM": [
-              0.05733,
+              0.061134,
               0,
-              0.05733
+              0.061134
             ],
             "color": "#ff3030",
             "role": "orientation"
@@ -4075,7 +4155,7 @@
           },
           {
             "level": 1,
-            "distanceM": 4.63,
+            "distanceM": 4.94,
             "assetPath": null,
             "plannedAssetPath": "/models/dji-mini-3/lod1.glb",
             "maxTriangles": 4000,
@@ -4083,7 +4163,7 @@
           },
           {
             "level": 2,
-            "distanceM": 13.9,
+            "distanceM": 14.82,
             "assetPath": null,
             "plannedAssetPath": "/models/dji-mini-3/lod2.glb",
             "maxTriangles": 1200,
@@ -4101,7 +4181,6 @@
       "mainLineup": true,
       "mainLineupOrder": 4,
       "unsourcedOrDerivedPhysicsFields": [
-        "geometry.wheelbaseM",
         "geometry.layout",
         "geometry.propsIn",
         "inertia.ixx",
@@ -4152,8 +4231,8 @@
       "simulationSummary": {
         "provenance": "derived_or_estimated",
         "mass_kg": 0.248,
-        "wheelbase_m": 0.23163,
-        "arm_length_m": 0.11582,
+        "wheelbase_m": 0.247,
+        "arm_length_m": 0.1235,
         "dimensions_m": {
           "length": 0.251,
           "width": 0.362,
@@ -4164,7 +4243,7 @@
         "thrust_to_weight": 2.2,
         "thrustMethod": "Maximum total thrust = assumed thrust-to-weight × mass × g = 2.2 × 0.248 kg × g.",
         "drag": {
-          "effectiveCd": 0.69331,
+          "effectiveCd": 0.60971,
           "effectiveCdA_m2": 0.013019,
           "quadratic": {
             "x": 0.0088483,
@@ -4252,10 +4331,11 @@
           "note": "Folded, without propellers."
         },
         "diagonalWheelbaseMm": {
-          "value": null,
-          "provenance": "unknown",
-          "sources": [],
-          "note": "Not found in cited DJI specifications or manual."
+          "value": 247,
+          "provenance": "manufacturer",
+          "sources": [
+            "m_mini3"
+          ]
         },
         "propeller": {
           "value": {
@@ -4309,7 +4389,7 @@
           "value": null,
           "provenance": "unknown",
           "sources": [],
-          "note": "Not published in cited DJI specifications."
+          "note": "Not found in DJI Mini 3 official specifications or user manual. Catalog effective KV of 2335 is an estimate."
         },
         "thrustToWeight": {
           "value": null,
@@ -4462,8 +4542,8 @@
       "category": "camera",
       "placeholder": true,
       "massKg": 0.248,
-      "frameSizeMm": 231.63,
-      "armLengthM": 0.115815,
+      "frameSizeMm": 247,
+      "armLengthM": 0.1235,
       "propSizeIn": 6.000000000000001,
       "motorKv": 2335,
       "cellCount": 2,
@@ -4529,20 +4609,20 @@
           "auwKg": 0.248
         },
         "geometry": {
-          "wheelbaseM": 0.23163,
+          "wheelbaseM": 0.247,
           "propDiameterM": 0.1524,
           "layout": "quadX",
           "propsIn": true
         },
         "inertia": {
-          "ixx": 0.00046359,
-          "iyy": 0.00057887,
-          "izz": 0.0009841
+          "ixx": 0.00052716,
+          "iyy": 0.00065825,
+          "izz": 0.001119
         },
         "propulsion": {
           "motorKv": 2335,
           "kT": 6.4211e-7,
-          "kQ": 9.7858e-9,
+          "kQ": 5.5571e-9,
           "maxOmegaRadS": 1443.6,
           "referenceVoltageV": 7.38,
           "motorTimeConstantUpS": 0.04,
@@ -4675,8 +4755,9 @@
             "source": "Symmetric quad-X and props-in simulation convention."
           },
           "geometry.wheelbaseM": {
-            "provenance": "estimate",
-            "source": "sqrt((L-D)^2+(W-D)^2), using unfolded dimensions with propellers from https://www.dji.com/mini-3/specs"
+            "provenance": "manufacturer",
+            "source": "https://dl.djicdn.com/downloads/DJI_Mini_3/UM/DJI_Mini_3_User_Manual_V1.0_EN.pdf",
+            "note": "DJI Mini 3 User Manual v1.0, specifications, printed page 57: Diagonal Distance 247 mm."
           },
           "geometry.propDiameterM": {
             "provenance": "manufacturer",
@@ -4792,6 +4873,21 @@
           "aero": {
             "provenance": "estimate",
             "source": "Balanced steady flight at 16 m/s and 40 degrees nose-down; see assumptions.correctedDrag."
+          },
+          "propulsion.kQ": {
+            "provenance": "derived",
+            "source": "https://www.dji.com/mini-3/specs",
+            "note": "Derived from published hover target of 33 min. Solved for altitude-maintaining hover at constant omega=sqrt(m*g/4/kT), integrating battery coulomb counting with voltage sag to usable capacity. See catalog.derived.hoverCalibration and assumptions.hoverCalibration."
+          },
+          "propulsion.electricalEfficiency": {
+            "provenance": "estimate",
+            "source": "Retained electrical efficiency estimate of 0.8; no independent per-aircraft efficiency measurement was found.",
+            "note": "Endurance determines the ratio kQ/electricalEfficiency; calibration changes kQ only."
+          },
+          "propulsion.motorKv": {
+            "provenance": "estimate",
+            "source": "Derived simulation value from assumed propeller tip speed of 110 m/s; see assumptions.motors.",
+            "note": "DJI Mini 3 official specifications and user manual do not publish motor KV. 2335 KV is an estimate."
           }
         }
       },
@@ -4807,9 +4903,9 @@
           {
             "name": "rear_right",
             "motorIndex": 0,
-            "x": 0.08189,
+            "x": 0.087328,
             "y": 0,
-            "z": 0.08189,
+            "z": 0.087328,
             "direction": "clockwise",
             "node": "prop_0",
             "spinAxis": [
@@ -4822,9 +4918,9 @@
           {
             "name": "front_right",
             "motorIndex": 1,
-            "x": 0.08189,
+            "x": 0.087328,
             "y": 0,
-            "z": -0.08189,
+            "z": -0.087328,
             "direction": "counterclockwise",
             "node": "prop_1",
             "spinAxis": [
@@ -4837,9 +4933,9 @@
           {
             "name": "rear_left",
             "motorIndex": 2,
-            "x": -0.08189,
+            "x": -0.087328,
             "y": 0,
-            "z": 0.08189,
+            "z": 0.087328,
             "direction": "counterclockwise",
             "node": "prop_2",
             "spinAxis": [
@@ -4852,9 +4948,9 @@
           {
             "name": "front_left",
             "motorIndex": 3,
-            "x": -0.08189,
+            "x": -0.087328,
             "y": 0,
-            "z": -0.08189,
+            "z": -0.087328,
             "direction": "clockwise",
             "node": "prop_3",
             "spinAxis": [
@@ -4916,9 +5012,9 @@
             "name": "front_left",
             "node": "led_front_left",
             "positionM": [
-              -0.05733,
+              -0.061134,
               0,
-              -0.05733
+              -0.061134
             ],
             "color": "#35ff70",
             "role": "orientation"
@@ -4927,9 +5023,9 @@
             "name": "front_right",
             "node": "led_front_right",
             "positionM": [
-              0.05733,
+              0.061134,
               0,
-              -0.05733
+              -0.061134
             ],
             "color": "#35ff70",
             "role": "orientation"
@@ -4938,9 +5034,9 @@
             "name": "rear_left",
             "node": "led_rear_left",
             "positionM": [
-              -0.05733,
+              -0.061134,
               0,
-              0.05733
+              0.061134
             ],
             "color": "#ff3030",
             "role": "orientation"
@@ -4949,9 +5045,9 @@
             "name": "rear_right",
             "node": "led_rear_right",
             "positionM": [
-              0.05733,
+              0.061134,
               0,
-              0.05733
+              0.061134
             ],
             "color": "#ff3030",
             "role": "orientation"
@@ -4969,7 +5065,7 @@
           },
           {
             "level": 1,
-            "distanceM": 4.63,
+            "distanceM": 4.94,
             "assetPath": null,
             "plannedAssetPath": "/models/dji-mini-3/lod1.glb",
             "maxTriangles": 4000,
@@ -4977,7 +5073,7 @@
           },
           {
             "level": 2,
-            "distanceM": 13.9,
+            "distanceM": 14.82,
             "assetPath": null,
             "plannedAssetPath": "/models/dji-mini-3/lod2.glb",
             "maxTriangles": 1200,
@@ -4992,9 +5088,9 @@
           {
             "name": "rear_right",
             "motorIndex": 0,
-            "x": 0.08189,
+            "x": 0.087328,
             "y": 0,
-            "z": 0.08189,
+            "z": 0.087328,
             "direction": "clockwise",
             "node": "prop_0",
             "spinAxis": [
@@ -5004,9 +5100,9 @@
             ],
             "rotationSign": -1,
             "positionM": [
-              0.08189,
+              0.087328,
               0,
-              0.08189
+              0.087328
             ],
             "diameterM": 0.1524,
             "blades": 2
@@ -5014,9 +5110,9 @@
           {
             "name": "front_right",
             "motorIndex": 1,
-            "x": 0.08189,
+            "x": 0.087328,
             "y": 0,
-            "z": -0.08189,
+            "z": -0.087328,
             "direction": "counterclockwise",
             "node": "prop_1",
             "spinAxis": [
@@ -5026,9 +5122,9 @@
             ],
             "rotationSign": 1,
             "positionM": [
-              0.08189,
+              0.087328,
               0,
-              -0.08189
+              -0.087328
             ],
             "diameterM": 0.1524,
             "blades": 2
@@ -5036,9 +5132,9 @@
           {
             "name": "rear_left",
             "motorIndex": 2,
-            "x": -0.08189,
+            "x": -0.087328,
             "y": 0,
-            "z": 0.08189,
+            "z": 0.087328,
             "direction": "counterclockwise",
             "node": "prop_2",
             "spinAxis": [
@@ -5048,9 +5144,9 @@
             ],
             "rotationSign": 1,
             "positionM": [
-              -0.08189,
+              -0.087328,
               0,
-              0.08189
+              0.087328
             ],
             "diameterM": 0.1524,
             "blades": 2
@@ -5058,9 +5154,9 @@
           {
             "name": "front_left",
             "motorIndex": 3,
-            "x": -0.08189,
+            "x": -0.087328,
             "y": 0,
-            "z": -0.08189,
+            "z": -0.087328,
             "direction": "clockwise",
             "node": "prop_3",
             "spinAxis": [
@@ -5070,9 +5166,9 @@
             ],
             "rotationSign": -1,
             "positionM": [
-              -0.08189,
+              -0.087328,
               0,
-              -0.08189
+              -0.087328
             ],
             "diameterM": 0.1524,
             "blades": 2
@@ -5136,7 +5232,7 @@
         "topSpeedMps": 16,
         "topSpeedEstimate": false,
         "flightTime": "34 min flight; 30 min hover (Plus battery: 45 / 39 min)",
-        "simulationFlightTimeMin": 34,
+        "simulationFlightTimeMin": 30,
         "camera": {
           "lenses": [
             {
@@ -5193,7 +5289,22 @@
         },
         "motorTimeConstantUpS": 0.04,
         "motorTimeConstantDownS": 0.05,
-        "maxRpm": 13785
+        "maxRpm": 13785,
+        "hoverCalibration": {
+          "provenance": "derived",
+          "targetMin": 30,
+          "basis": "published hover",
+          "source": "https://www.dji.com/mini-4-pro/specs",
+          "note": "Archived alternate; standard battery.",
+          "previousKQ": 9.8252e-9,
+          "kQ": 6.5917e-9,
+          "electricalEfficiency": 0.8,
+          "hoverOmegaRadS": 973.25,
+          "hoverElectricalPowerW": 33.384,
+          "maintainedHoverMin": 30.005,
+          "fixedThrottleTestMin": 43.197,
+          "calibrationMethod": "altitude-maintaining hover"
+        }
       },
       "sources": [
         "https://www.dji.com/mini-4-pro/specs",
@@ -5842,7 +5953,7 @@
         "propulsion": {
           "motorKv": 2354,
           "kT": 6.447e-7,
-          "kQ": 9.8252e-9,
+          "kQ": 6.5917e-9,
           "maxOmegaRadS": 1443.6,
           "referenceVoltageV": 7.32,
           "motorTimeConstantUpS": 0.04,
@@ -6065,9 +6176,9 @@
             "note": "Not a measured aircraft value."
           },
           "propulsion.kQ": {
-            "provenance": "estimate",
-            "source": "Derived simulation value; see top-level assumptions.motors.",
-            "note": "Not a measured aircraft value."
+            "provenance": "derived",
+            "source": "https://www.dji.com/mini-4-pro/specs",
+            "note": "Derived from published hover target of 30 min. Solved for altitude-maintaining hover at constant omega=sqrt(m*g/4/kT), integrating battery coulomb counting with voltage sag to usable capacity. See catalog.derived.hoverCalibration and assumptions.hoverCalibration."
           },
           "propulsion.motorTimeConstantUpS": {
             "provenance": "estimate",
@@ -6103,6 +6214,11 @@
             "provenance": "derived",
             "source": "Steady level flight at the existing reference speed and tilt; see top-level assumptions.correctedDrag.",
             "note": "Derived from estimated calibration conditions; not a measured drag value."
+          },
+          "propulsion.electricalEfficiency": {
+            "provenance": "estimate",
+            "source": "Retained electrical efficiency estimate of 0.8; no independent per-aircraft efficiency measurement was found.",
+            "note": "Endurance determines the ratio kQ/electricalEfficiency; calibration changes kQ only."
           }
         }
       },
@@ -6454,7 +6570,7 @@
         "topSpeedMps": 21,
         "topSpeedEstimate": false,
         "flightTime": "46 min flight; 42 min hover",
-        "simulationFlightTimeMin": 46,
+        "simulationFlightTimeMin": 42,
         "camera": {
           "lenses": [
             {
@@ -6516,7 +6632,22 @@
         },
         "motorTimeConstantUpS": 0.055,
         "motorTimeConstantDownS": 0.06875,
-        "maxRpm": 9506
+        "maxRpm": 9506,
+        "hoverCalibration": {
+          "provenance": "derived",
+          "targetMin": 42,
+          "basis": "published hover",
+          "source": "https://www.dji.com/air-3/specs",
+          "note": "",
+          "previousKQ": 8.6635e-8,
+          "kQ": 5.0424e-8,
+          "electricalEfficiency": 0.8,
+          "hoverOmegaRadS": 671.15,
+          "hoverElectricalPowerW": 79.218,
+          "maintainedHoverMin": 41.983,
+          "fixedThrottleTestMin": 56.601,
+          "calibrationMethod": "altitude-maintaining hover"
+        }
       },
       "sources": [
         "https://www.dji.com/air-3/specs",
@@ -7182,7 +7313,7 @@
         "propulsion": {
           "motorKv": 805,
           "kT": 0.0000039202,
-          "kQ": 8.6635e-8,
+          "kQ": 5.0424e-8,
           "maxOmegaRadS": 995.48,
           "referenceVoltageV": 14.76,
           "motorTimeConstantUpS": 0.055,
@@ -7409,9 +7540,9 @@
             "note": "Not a measured aircraft value."
           },
           "propulsion.kQ": {
-            "provenance": "estimate",
-            "source": "Derived simulation value; see top-level assumptions.motors.",
-            "note": "Not a measured aircraft value."
+            "provenance": "derived",
+            "source": "https://www.dji.com/air-3/specs",
+            "note": "Derived from published hover target of 42 min. Solved for altitude-maintaining hover at constant omega=sqrt(m*g/4/kT), integrating battery coulomb counting with voltage sag to usable capacity. See catalog.derived.hoverCalibration and assumptions.hoverCalibration."
           },
           "propulsion.motorTimeConstantUpS": {
             "provenance": "estimate",
@@ -7443,6 +7574,11 @@
             "provenance": "derived",
             "source": "Steady level flight at the existing reference speed and tilt; see top-level assumptions.correctedDrag.",
             "note": "Derived from estimated calibration conditions; not a measured drag value."
+          },
+          "propulsion.electricalEfficiency": {
+            "provenance": "estimate",
+            "source": "Retained electrical efficiency estimate of 0.8; no independent per-aircraft efficiency measurement was found.",
+            "note": "Endurance determines the ratio kQ/electricalEfficiency; calibration changes kQ only."
           }
         }
       },
@@ -7800,7 +7936,7 @@
         "topSpeedMps": 21,
         "topSpeedEstimate": false,
         "flightTime": "45 min flight; 41 min hover",
-        "simulationFlightTimeMin": 45,
+        "simulationFlightTimeMin": 41,
         "camera": {
           "lenses": [
             {
@@ -7862,7 +7998,22 @@
         },
         "motorTimeConstantUpS": 0.055,
         "motorTimeConstantDownS": 0.06875,
-        "maxRpm": 9506
+        "maxRpm": 9506,
+        "hoverCalibration": {
+          "provenance": "derived",
+          "targetMin": 41,
+          "basis": "published hover",
+          "source": "https://www.dji.com/air-3s/specs",
+          "note": "",
+          "previousKQ": 8.7117e-8,
+          "kQ": 5.1726e-8,
+          "electricalEfficiency": 0.8,
+          "hoverOmegaRadS": 671.15,
+          "hoverElectricalPowerW": 81.188,
+          "maintainedHoverMin": 41.013,
+          "fixedThrottleTestMin": 56.42,
+          "calibrationMethod": "altitude-maintaining hover"
+        }
       },
       "sources": [
         "https://www.dji.com/air-3s/specs",
@@ -8293,7 +8444,7 @@
         "propulsion": {
           "motorKv": 814,
           "kT": 0.0000039419,
-          "kQ": 8.7117e-8,
+          "kQ": 5.1726e-8,
           "maxOmegaRadS": 995.48,
           "referenceVoltageV": 14.6,
           "motorTimeConstantUpS": 0.055,
@@ -8516,9 +8667,9 @@
             "note": "Not a measured aircraft value."
           },
           "propulsion.kQ": {
-            "provenance": "estimate",
-            "source": "Derived simulation value; see top-level assumptions.motors.",
-            "note": "Not a measured aircraft value."
+            "provenance": "derived",
+            "source": "https://www.dji.com/air-3s/specs",
+            "note": "Derived from published hover target of 41 min. Solved for altitude-maintaining hover at constant omega=sqrt(m*g/4/kT), integrating battery coulomb counting with voltage sag to usable capacity. See catalog.derived.hoverCalibration and assumptions.hoverCalibration."
           },
           "propulsion.motorTimeConstantUpS": {
             "provenance": "estimate",
@@ -8554,6 +8705,11 @@
             "provenance": "derived",
             "source": "Steady level flight at the existing reference speed and tilt; see top-level assumptions.correctedDrag.",
             "note": "Derived from estimated calibration conditions; not a measured drag value."
+          },
+          "propulsion.electricalEfficiency": {
+            "provenance": "estimate",
+            "source": "Retained electrical efficiency estimate of 0.8; no independent per-aircraft efficiency measurement was found.",
+            "note": "Endurance determines the ratio kQ/electricalEfficiency; calibration changes kQ only."
           }
         }
       },
@@ -8903,7 +9059,7 @@
         "topSpeedMps": 21,
         "topSpeedEstimate": false,
         "flightTime": "46 min flight; 40 min hover",
-        "simulationFlightTimeMin": 46,
+        "simulationFlightTimeMin": 40,
         "camera": {
           "lenses": [
             {
@@ -8964,7 +9120,22 @@
         },
         "motorTimeConstantUpS": 0.065,
         "motorTimeConstantDownS": 0.08125,
-        "maxRpm": 8798
+        "maxRpm": 8798,
+        "hoverCalibration": {
+          "provenance": "derived",
+          "targetMin": 40,
+          "basis": "published hover",
+          "source": "https://www.dji.com/support/product/mavic-3",
+          "note": "",
+          "previousKQ": 1.3587e-7,
+          "kQ": 8.2265e-8,
+          "electricalEfficiency": 0.8,
+          "hoverOmegaRadS": 621.12,
+          "hoverElectricalPowerW": 101.56,
+          "maintainedHoverMin": 39.995,
+          "fixedThrottleTestMin": 53.892,
+          "calibrationMethod": "altitude-maintaining hover"
+        }
       },
       "sources": [
         "https://www.dji.com/support/product/mavic-3",
@@ -9384,7 +9555,7 @@
         "propulsion": {
           "motorKv": 714,
           "kT": 0.0000056896,
-          "kQ": 1.3587e-7,
+          "kQ": 8.2265e-8,
           "maxOmegaRadS": 921.27,
           "referenceVoltageV": 15.4,
           "motorTimeConstantUpS": 0.065,
@@ -9615,9 +9786,9 @@
             "note": "Not a measured aircraft value."
           },
           "propulsion.kQ": {
-            "provenance": "estimate",
-            "source": "Derived simulation value; see top-level assumptions.motors.",
-            "note": "Not a measured aircraft value."
+            "provenance": "derived",
+            "source": "https://www.dji.com/support/product/mavic-3",
+            "note": "Derived from published hover target of 40 min. Solved for altitude-maintaining hover at constant omega=sqrt(m*g/4/kT), integrating battery coulomb counting with voltage sag to usable capacity. See catalog.derived.hoverCalibration and assumptions.hoverCalibration."
           },
           "propulsion.motorTimeConstantUpS": {
             "provenance": "estimate",
@@ -9644,6 +9815,11 @@
           "aero": {
             "provenance": "estimate",
             "source": "Balanced steady flight at 21 m/s and 35 degrees nose-down; see assumptions.correctedDrag."
+          },
+          "propulsion.electricalEfficiency": {
+            "provenance": "estimate",
+            "source": "Retained electrical efficiency estimate of 0.8; no independent per-aircraft efficiency measurement was found.",
+            "note": "Endurance determines the ratio kQ/electricalEfficiency; calibration changes kQ only."
           }
         }
       },
@@ -10000,7 +10176,7 @@
         "topSpeedMps": 21,
         "topSpeedEstimate": false,
         "flightTime": "43 min flight; 37 min hover",
-        "simulationFlightTimeMin": 43,
+        "simulationFlightTimeMin": 37,
         "camera": {
           "lenses": [
             {
@@ -10067,7 +10243,22 @@
         },
         "motorTimeConstantUpS": 0.065,
         "motorTimeConstantDownS": 0.08125,
-        "maxRpm": 8798
+        "maxRpm": 8798,
+        "hoverCalibration": {
+          "provenance": "derived",
+          "targetMin": 37,
+          "basis": "published hover",
+          "source": "https://www.dji.com/mavic-3-pro/specs",
+          "note": "",
+          "previousKQ": 1.4543e-7,
+          "kQ": 8.9189e-8,
+          "electricalEfficiency": 0.8,
+          "hoverOmegaRadS": 621.12,
+          "hoverElectricalPowerW": 109.86,
+          "maintainedHoverMin": 37.015,
+          "fixedThrottleTestMin": 49.91,
+          "calibrationMethod": "altitude-maintaining hover"
+        }
       },
       "sources": [
         "https://www.dji.com/mavic-3-pro/specs",
@@ -10751,7 +10942,7 @@
         "propulsion": {
           "motorKv": 714,
           "kT": 0.00000609,
-          "kQ": 1.4543e-7,
+          "kQ": 8.9189e-8,
           "maxOmegaRadS": 921.27,
           "referenceVoltageV": 15.4,
           "motorTimeConstantUpS": 0.065,
@@ -10978,9 +11169,9 @@
             "note": "Not a measured aircraft value."
           },
           "propulsion.kQ": {
-            "provenance": "estimate",
-            "source": "Derived simulation value; see top-level assumptions.motors.",
-            "note": "Not a measured aircraft value."
+            "provenance": "derived",
+            "source": "https://www.dji.com/mavic-3-pro/specs",
+            "note": "Derived from published hover target of 37 min. Solved for altitude-maintaining hover at constant omega=sqrt(m*g/4/kT), integrating battery coulomb counting with voltage sag to usable capacity. See catalog.derived.hoverCalibration and assumptions.hoverCalibration."
           },
           "propulsion.motorTimeConstantUpS": {
             "provenance": "estimate",
@@ -11012,6 +11203,11 @@
             "provenance": "derived",
             "source": "Steady level flight at the existing reference speed and tilt; see top-level assumptions.correctedDrag.",
             "note": "Derived from estimated calibration conditions; not a measured drag value."
+          },
+          "propulsion.electricalEfficiency": {
+            "provenance": "estimate",
+            "source": "Retained electrical efficiency estimate of 0.8; no independent per-aircraft efficiency measurement was found.",
+            "note": "Endurance determines the ratio kQ/electricalEfficiency; calibration changes kQ only."
           }
         }
       },
@@ -11370,7 +11566,7 @@
         "topSpeedMps": 25,
         "topSpeedEstimate": false,
         "flightTime": "51 min max flight",
-        "simulationFlightTimeMin": 51,
+        "simulationFlightTimeMin": 45,
         "camera": {
           "lenses": [
             {
@@ -11437,7 +11633,22 @@
         },
         "motorTimeConstantUpS": 0.07,
         "motorTimeConstantDownS": 0.0875,
-        "maxRpm": 7868
+        "maxRpm": 7868,
+        "hoverCalibration": {
+          "provenance": "derived",
+          "targetMin": 45,
+          "basis": "third-party hover",
+          "source": "https://dronespec.dronedesk.io/dji-mavic-4-pro",
+          "note": "Third-party value; official DJI specifications page returned 404.",
+          "previousKQ": 2.3581e-7,
+          "kQ": 1.3955e-7,
+          "electricalEfficiency": 0.8,
+          "hoverOmegaRadS": 543.31,
+          "hoverElectricalPowerW": 114.9,
+          "maintainedHoverMin": 44.992,
+          "fixedThrottleTestMin": 65.869,
+          "calibrationMethod": "altitude-maintaining hover"
+        }
       },
       "sources": [
         "https://dronespec.dronedesk.io/dji-mavic-4-pro",
@@ -11906,7 +12117,7 @@
         "propulsion": {
           "motorKv": 687,
           "kT": 0.0000088318,
-          "kQ": 2.3581e-7,
+          "kQ": 1.3955e-7,
           "maxOmegaRadS": 823.97,
           "referenceVoltageV": 14.32,
           "motorTimeConstantUpS": 0.07,
@@ -12141,9 +12352,9 @@
             "note": "Not a measured aircraft value."
           },
           "propulsion.kQ": {
-            "provenance": "estimate",
-            "source": "Derived simulation value; see top-level assumptions.motors.",
-            "note": "Not a measured aircraft value."
+            "provenance": "derived",
+            "source": "https://dronespec.dronedesk.io/dji-mavic-4-pro",
+            "note": "Derived from third-party hover target of 45 min. Solved for altitude-maintaining hover at constant omega=sqrt(m*g/4/kT), integrating battery coulomb counting with voltage sag to usable capacity. See catalog.derived.hoverCalibration and assumptions.hoverCalibration."
           },
           "propulsion.motorTimeConstantUpS": {
             "provenance": "estimate",
@@ -12179,6 +12390,11 @@
             "provenance": "derived",
             "source": "Steady level flight at the existing reference speed and tilt; see top-level assumptions.correctedDrag.",
             "note": "Derived from estimated calibration conditions; not a measured drag value."
+          },
+          "propulsion.electricalEfficiency": {
+            "provenance": "estimate",
+            "source": "Retained electrical efficiency estimate of 0.8; no independent per-aircraft efficiency measurement was found.",
+            "note": "Endurance determines the ratio kQ/electricalEfficiency; calibration changes kQ only."
           }
         }
       },
@@ -12565,28 +12781,43 @@
         },
         "drag": {
           "referenceTopSpeedMps": 52.778,
-          "referenceTiltDeg": 82.74187794549513,
-          "requiredThrustN": 54.152,
-          "horizontalDragForceN": 53.718,
-          "effectiveDragAreaM2": 0.031485,
+          "referenceTiltDeg": 81.95395855963015,
+          "requiredThrustN": 48.879,
+          "horizontalDragForceN": 48.398,
+          "effectiveDragAreaM2": 0.028367,
           "assumedReferenceAreaM2": 0.019494,
-          "dimensionlessCd": 1.6152,
+          "dimensionlessCd": 1.4552,
           "quadDrag": {
-            "x": 0.12975,
-            "y": 0.14921,
-            "z": 0.01944
+            "x": 0.10551,
+            "y": 0.12134,
+            "z": 0.017547
           },
           "linRotorDrag": {
-            "x": 0.15267,
-            "y": 0.15267,
+            "x": 0.13755,
+            "y": 0.13755,
             "z": 0
           },
           "calibration": "full-throttle",
-          "fullThrottleVoltageV": 22.082
+          "fullThrottleVoltageV": 20.979
         },
         "motorTimeConstantUpS": 0.025,
         "motorTimeConstantDownS": 0.03125,
-        "maxRpm": 31080
+        "maxRpm": 31080,
+        "hoverCalibration": {
+          "provenance": "derived",
+          "targetMin": 12.5,
+          "basis": "published hover",
+          "source": "https://www.iflight.com/en-Evoque-F5-V3.html",
+          "note": "iFlight lab hover 12–13 min; midpoint 12.5 min.",
+          "previousKQ": 1.6792e-8,
+          "kQ": 2.5188e-8,
+          "electricalEfficiency": 0.8,
+          "hoverOmegaRadS": 1150.7,
+          "hoverElectricalPowerW": 194.89,
+          "maintainedHoverMin": 9.235,
+          "fixedThrottleTestMin": 12.149,
+          "calibrationMethod": "P-BAT-03 fixed-throttle reference"
+        }
       },
       "sources": [
         "https://www.iflight.com/en-Evoque-F5-V3.html",
@@ -12853,20 +13084,20 @@
         "thrust_to_weight": 8,
         "thrustMethod": "Maximum total thrust = assumed thrust-to-weight × mass × g = 8 × 0.6974 kg × g.",
         "drag": {
-          "effectiveCd": 1.6152,
-          "effectiveCdA_m2": 0.031485,
+          "effectiveCd": 1.4552,
+          "effectiveCdA_m2": 0.028367,
           "quadratic": {
-            "x": 0.12975,
-            "y": 0.14921,
-            "z": 0.01944
+            "x": 0.10551,
+            "y": 0.12134,
+            "z": 0.017547
           },
           "linear": {
-            "x": 0.15267,
-            "y": 0.15267,
+            "x": 0.13755,
+            "y": 0.13755,
             "z": 0
           },
           "referenceTopSpeedMps": 52.778,
-          "referenceTiltDeg": 82.74187794549513
+          "referenceTiltDeg": 81.95395855963015
         },
         "max_speed_ms": 52.778,
         "maxSpeedEstimated": false,
@@ -12917,8 +13148,8 @@
       "motorKv": 1750,
       "cellCount": 6,
       "maxThrustN": 54.73228487461199,
-      "dragLinear": 0.15267,
-      "dragQuadratic": 0.12975,
+      "dragLinear": 0.13755,
+      "dragQuadratic": 0.10551,
       "rates": {
         "type": "actual",
         "rcRate": [
@@ -12991,7 +13222,7 @@
         "propulsion": {
           "motorKv": 1750,
           "kT": 0.0000012917,
-          "kQ": 1.6792e-8,
+          "kQ": 2.5188e-8,
           "maxOmegaRadS": 3254.7,
           "referenceVoltageV": 22.2,
           "motorTimeConstantUpS": 0.025,
@@ -13002,13 +13233,13 @@
         },
         "aero": {
           "quadDrag": {
-            "x": 0.12975,
-            "y": 0.14921,
-            "z": 0.01944
+            "x": 0.10551,
+            "y": 0.12134,
+            "z": 0.017547
           },
           "linRotorDrag": {
-            "x": 0.15267,
-            "y": 0.15267,
+            "x": 0.13755,
+            "y": 0.13755,
             "z": 0
           },
           "rotorDragScalesWithRpm": false
@@ -13158,9 +13389,9 @@
             "note": "Not a measured aircraft value."
           },
           "propulsion.kQ": {
-            "provenance": "estimate",
-            "source": "Derived simulation value; see top-level assumptions.motors.",
-            "note": "Not a measured aircraft value."
+            "provenance": "derived",
+            "source": "https://www.iflight.com/en-Evoque-F5-V3.html",
+            "note": "Derived from published hover target of 12.5 min. FPV Physics supplied value; matches physics/params reference copy. Its reported endurance is the fixed-throttle P-BAT-03 procedure. See catalog.derived.hoverCalibration and assumptions.hoverCalibration."
           },
           "propulsion.motorTimeConstantUpS": {
             "provenance": "estimate",
@@ -13180,6 +13411,11 @@
             "provenance": "derived",
             "source": "Full-throttle calibration including full-battery voltage sag; see top-level assumptions.fullThrottleDrag and correctedDrag.",
             "note": "Derived from estimated calibration conditions; not a measured drag value."
+          },
+          "propulsion.electricalEfficiency": {
+            "provenance": "estimate",
+            "source": "Retained electrical efficiency estimate of 0.8; no independent per-aircraft efficiency measurement was found.",
+            "note": "Endurance determines the ratio kQ/electricalEfficiency; calibration changes kQ only."
           }
         }
       },
@@ -13558,28 +13794,43 @@
         },
         "drag": {
           "referenceTopSpeedMps": 45,
-          "referenceTiltDeg": 83.38415193933912,
-          "requiredThrustN": 48.228,
-          "horizontalDragForceN": 47.906,
-          "effectiveDragAreaM2": 0.038624,
+          "referenceTiltDeg": 81.24742776803505,
+          "requiredThrustN": 36.515,
+          "horizontalDragForceN": 36.09,
+          "effectiveDragAreaM2": 0.029097,
           "assumedReferenceAreaM2": 0.017719,
-          "dimensionlessCd": 2.1799,
+          "dimensionlessCd": 1.6422,
           "quadDrag": {
-            "x": 0.17454,
-            "y": 0.20072,
-            "z": 0.023816
+            "x": 0.099553,
+            "y": 0.11449,
+            "z": 0.018032
           },
           "linRotorDrag": {
-            "x": 0.15969,
-            "y": 0.15969,
+            "x": 0.1203,
+            "y": 0.1203,
             "z": 0
           },
           "calibration": "full-throttle",
-          "fullThrottleVoltageV": 21.801
+          "fullThrottleVoltageV": 18.97
         },
         "motorTimeConstantUpS": 0.025,
         "motorTimeConstantDownS": 0.03125,
-        "maxRpm": 34810
+        "maxRpm": 34810,
+        "hoverCalibration": {
+          "provenance": "derived",
+          "targetMin": 6,
+          "basis": "published flight",
+          "source": "https://fpvzoom.com/product/geprc-mark5-fpv-drone-analog-freestyle-4s-6s-5inch-speedx2-2107-5-f722-hd-bt-for-rc-fpv-quadcopter-longrange-freestyle-drone/",
+          "note": "Retailer flight time 4–8 min; midpoint used as hover proxy.",
+          "previousKQ": 1.1949e-8,
+          "kQ": 2.8939e-8,
+          "electricalEfficiency": 0.8,
+          "hoverOmegaRadS": 1215.1,
+          "hoverElectricalPowerW": 262.58,
+          "maintainedHoverMin": 5.992,
+          "fixedThrottleTestMin": 7.96,
+          "calibrationMethod": "altitude-maintaining hover"
+        }
       },
       "sources": [
         "https://fpvzoom.com/product/geprc-mark5-fpv-drone-analog-freestyle-4s-6s-5inch-speedx2-2107-5-f722-hd-bt-for-rc-fpv-quadcopter-longrange-freestyle-drone/",
@@ -13846,20 +14097,20 @@
         "thrust_to_weight": 9,
         "thrustMethod": "Maximum total thrust = assumed thrust-to-weight × mass × g = 9 × 0.5664 kg × g.",
         "drag": {
-          "effectiveCd": 2.1799,
-          "effectiveCdA_m2": 0.038624,
+          "effectiveCd": 1.6422,
+          "effectiveCdA_m2": 0.029097,
           "quadratic": {
-            "x": 0.17454,
-            "y": 0.20072,
-            "z": 0.023816
+            "x": 0.099553,
+            "y": 0.11449,
+            "z": 0.018032
           },
           "linear": {
-            "x": 0.15969,
-            "y": 0.15969,
+            "x": 0.1203,
+            "y": 0.1203,
             "z": 0
           },
           "referenceTopSpeedMps": 45,
-          "referenceTiltDeg": 83.38415193933912
+          "referenceTiltDeg": 81.24742776803505
         },
         "max_speed_ms": 45,
         "maxSpeedEstimated": true,
@@ -13910,8 +14161,8 @@
       "motorKv": 1960,
       "cellCount": 6,
       "maxThrustN": 50.008857379506004,
-      "dragLinear": 0.15969,
-      "dragQuadratic": 0.17454,
+      "dragLinear": 0.1203,
+      "dragQuadratic": 0.099553,
       "rates": {
         "type": "actual",
         "rcRate": [
@@ -13984,7 +14235,7 @@
         "propulsion": {
           "motorKv": 1960,
           "kT": 9.4085e-7,
-          "kQ": 1.1949e-8,
+          "kQ": 2.8939e-8,
           "maxOmegaRadS": 3645.3,
           "referenceVoltageV": 22.2,
           "motorTimeConstantUpS": 0.025,
@@ -13995,13 +14246,13 @@
         },
         "aero": {
           "quadDrag": {
-            "x": 0.17454,
-            "y": 0.20072,
-            "z": 0.023816
+            "x": 0.099553,
+            "y": 0.11449,
+            "z": 0.018032
           },
           "linRotorDrag": {
-            "x": 0.15969,
-            "y": 0.15969,
+            "x": 0.1203,
+            "y": 0.1203,
             "z": 0
           },
           "rotorDragScalesWithRpm": false
@@ -14151,9 +14402,9 @@
             "note": "Not a measured aircraft value."
           },
           "propulsion.kQ": {
-            "provenance": "estimate",
-            "source": "Derived simulation value; see top-level assumptions.motors.",
-            "note": "Not a measured aircraft value."
+            "provenance": "derived",
+            "source": "https://fpvzoom.com/product/geprc-mark5-fpv-drone-analog-freestyle-4s-6s-5inch-speedx2-2107-5-f722-hd-bt-for-rc-fpv-quadcopter-longrange-freestyle-drone/",
+            "note": "Derived from published flight target of 6 min. Solved for altitude-maintaining hover at constant omega=sqrt(m*g/4/kT), integrating battery coulomb counting with voltage sag to usable capacity. See catalog.derived.hoverCalibration and assumptions.hoverCalibration."
           },
           "propulsion.motorTimeConstantUpS": {
             "provenance": "estimate",
@@ -14173,6 +14424,11 @@
             "provenance": "derived",
             "source": "Full-throttle calibration including full-battery voltage sag; see top-level assumptions.fullThrottleDrag and correctedDrag.",
             "note": "Derived from estimated calibration conditions; not a measured drag value."
+          },
+          "propulsion.electricalEfficiency": {
+            "provenance": "estimate",
+            "source": "Retained electrical efficiency estimate of 0.8; no independent per-aircraft efficiency measurement was found.",
+            "note": "Endurance determines the ratio kQ/electricalEfficiency; calibration changes kQ only."
           }
         }
       },
@@ -14551,28 +14807,43 @@
         },
         "drag": {
           "referenceTopSpeedMps": 50,
-          "referenceTiltDeg": 85.05600193101897,
-          "requiredThrustN": 33.01,
-          "horizontalDragForceN": 32.888,
-          "effectiveDragAreaM2": 0.021478,
+          "referenceTiltDeg": 82.81142067484377,
+          "requiredThrustN": 22.735,
+          "horizontalDragForceN": 22.556,
+          "effectiveDragAreaM2": 0.01473,
           "assumedReferenceAreaM2": 0.015435,
-          "dimensionlessCd": 1.3915,
+          "dimensionlessCd": 0.95435,
           "quadDrag": {
-            "x": 0.12975,
-            "y": 0.14921,
-            "z": 0.013204
+            "x": 0.061286,
+            "y": 0.070478,
+            "z": 0.0090938
           },
           "linRotorDrag": {
-            "x": 0.098663,
-            "y": 0.098663,
+            "x": 0.067668,
+            "y": 0.067668,
             "z": 0
           },
           "calibration": "full-throttle",
-          "fullThrottleVoltageV": 21.83
+          "fullThrottleVoltageV": 18.117
         },
         "motorTimeConstantUpS": 0.02,
         "motorTimeConstantDownS": 0.025,
-        "maxRpm": 28416
+        "maxRpm": 28416,
+        "hoverCalibration": {
+          "provenance": "derived",
+          "targetMin": 5.5,
+          "basis": "published flight",
+          "source": "https://oscarliang.com/emax-hawk-apex/",
+          "note": "Reviewer flight time 5–6 min during fast flying on 6S 550 mAh; midpoint used as hover proxy.",
+          "previousKQ": 1.2241e-8,
+          "kQ": 3.7392e-8,
+          "electricalEfficiency": 0.8,
+          "hoverOmegaRadS": 859.02,
+          "hoverElectricalPowerW": 121.51,
+          "maintainedHoverMin": 5.492,
+          "fixedThrottleTestMin": 7.26,
+          "calibrationMethod": "altitude-maintaining hover"
+        }
       },
       "sources": [
         "https://oscarliang.com/emax-hawk-apex/"
@@ -14836,20 +15107,20 @@
         "thrust_to_weight": 12,
         "thrustMethod": "Maximum total thrust = assumed thrust-to-weight × mass × g = 12 × 0.29 kg × g.",
         "drag": {
-          "effectiveCd": 1.3915,
-          "effectiveCdA_m2": 0.021478,
+          "effectiveCd": 0.95435,
+          "effectiveCdA_m2": 0.01473,
           "quadratic": {
-            "x": 0.12975,
-            "y": 0.14921,
-            "z": 0.013204
+            "x": 0.061286,
+            "y": 0.070478,
+            "z": 0.0090938
           },
           "linear": {
-            "x": 0.098663,
-            "y": 0.098663,
+            "x": 0.067668,
+            "y": 0.067668,
             "z": 0
           },
           "referenceTopSpeedMps": 50,
-          "referenceTiltDeg": 85.05600193101897
+          "referenceTiltDeg": 82.81142067484377
         },
         "max_speed_ms": 50,
         "maxSpeedEstimated": true,
@@ -14900,8 +15171,8 @@
       "motorKv": 1600,
       "cellCount": 6,
       "maxThrustN": 34.13840506352639,
-      "dragLinear": 0.098663,
-      "dragQuadratic": 0.12975,
+      "dragLinear": 0.067668,
+      "dragQuadratic": 0.061286,
       "rates": {
         "type": "actual",
         "rcRate": [
@@ -14974,7 +15245,7 @@
         "propulsion": {
           "motorKv": 1600,
           "kT": 9.6384e-7,
-          "kQ": 1.2241e-8,
+          "kQ": 3.7392e-8,
           "maxOmegaRadS": 2975.7,
           "referenceVoltageV": 22.2,
           "motorTimeConstantUpS": 0.02,
@@ -14985,13 +15256,13 @@
         },
         "aero": {
           "quadDrag": {
-            "x": 0.12975,
-            "y": 0.14921,
-            "z": 0.013204
+            "x": 0.061286,
+            "y": 0.070478,
+            "z": 0.0090938
           },
           "linRotorDrag": {
-            "x": 0.098663,
-            "y": 0.098663,
+            "x": 0.067668,
+            "y": 0.067668,
             "z": 0
           },
           "rotorDragScalesWithRpm": false
@@ -15142,9 +15413,9 @@
             "note": "Not a measured aircraft value."
           },
           "propulsion.kQ": {
-            "provenance": "estimate",
-            "source": "Derived simulation value; see top-level assumptions.motors.",
-            "note": "Not a measured aircraft value."
+            "provenance": "derived",
+            "source": "https://oscarliang.com/emax-hawk-apex/",
+            "note": "Derived from published flight target of 5.5 min. Solved for altitude-maintaining hover at constant omega=sqrt(m*g/4/kT), integrating battery coulomb counting with voltage sag to usable capacity. See catalog.derived.hoverCalibration and assumptions.hoverCalibration."
           },
           "propulsion.motorTimeConstantUpS": {
             "provenance": "estimate",
@@ -15164,6 +15435,11 @@
             "provenance": "derived",
             "source": "Full-throttle calibration including full-battery voltage sag; see top-level assumptions.fullThrottleDrag and correctedDrag.",
             "note": "Derived from estimated calibration conditions; not a measured drag value."
+          },
+          "propulsion.electricalEfficiency": {
+            "provenance": "estimate",
+            "source": "Retained electrical efficiency estimate of 0.8; no independent per-aircraft efficiency measurement was found.",
+            "note": "Endurance determines the ratio kQ/electricalEfficiency; calibration changes kQ only."
           }
         }
       },
@@ -15562,7 +15838,22 @@
         },
         "motorTimeConstantUpS": 0.03,
         "motorTimeConstantDownS": 0.0375,
-        "maxRpm": 47064
+        "maxRpm": 47064,
+        "hoverCalibration": {
+          "provenance": "derived",
+          "targetMin": 6.75,
+          "basis": "published flight",
+          "source": "https://chinadrone.com/products/geprc-cinelog35-v2-analog/",
+          "note": "Retailer flight time 5–8.5 min; midpoint used as hover proxy.",
+          "previousKQ": 1.7027e-9,
+          "kQ": 3.0363e-9,
+          "electricalEfficiency": 0.8,
+          "hoverOmegaRadS": 2323.3,
+          "hoverElectricalPowerW": 193.39,
+          "maintainedHoverMin": 6.748,
+          "fixedThrottleTestMin": 9.022,
+          "calibrationMethod": "altitude-maintaining hover"
+        }
       },
       "sources": [
         "https://chinadrone.com/products/geprc-cinelog35-v2-analog/",
@@ -15966,7 +16257,7 @@
         "propulsion": {
           "motorKv": 2650,
           "kT": 1.8919e-7,
-          "kQ": 1.7027e-9,
+          "kQ": 3.0363e-9,
           "maxOmegaRadS": 4928.5,
           "referenceVoltageV": 22.2,
           "motorTimeConstantUpS": 0.03,
@@ -16133,9 +16424,9 @@
             "note": "Not a measured aircraft value."
           },
           "propulsion.kQ": {
-            "provenance": "estimate",
-            "source": "Derived simulation value; see top-level assumptions.motors.",
-            "note": "Not a measured aircraft value."
+            "provenance": "derived",
+            "source": "https://chinadrone.com/products/geprc-cinelog35-v2-analog/",
+            "note": "Derived from published flight target of 6.75 min. Solved for altitude-maintaining hover at constant omega=sqrt(m*g/4/kT), integrating battery coulomb counting with voltage sag to usable capacity. See catalog.derived.hoverCalibration and assumptions.hoverCalibration."
           },
           "propulsion.motorTimeConstantUpS": {
             "provenance": "estimate",
@@ -16155,6 +16446,11 @@
             "provenance": "derived",
             "source": "Steady level flight at the existing reference speed and tilt; see top-level assumptions.correctedDrag.",
             "note": "Derived from estimated calibration conditions; not a measured drag value."
+          },
+          "propulsion.electricalEfficiency": {
+            "provenance": "estimate",
+            "source": "Retained electrical efficiency estimate of 0.8; no independent per-aircraft efficiency measurement was found.",
+            "note": "Endurance determines the ratio kQ/electricalEfficiency; calibration changes kQ only."
           }
         }
       },
@@ -16495,7 +16791,7 @@
         "topSpeedMps": 25,
         "topSpeedEstimate": true,
         "flightTime": "10–12 min claimed; about 4 min in reviewer aggressive flight",
-        "simulationFlightTimeMin": 8,
+        "simulationFlightTimeMin": 11,
         "camera": {
           "lenses": [
             {
@@ -16553,7 +16849,22 @@
         },
         "motorTimeConstantUpS": 0.032,
         "motorTimeConstantDownS": 0.04,
-        "maxRpm": 42624
+        "maxRpm": 42624,
+        "hoverCalibration": {
+          "provenance": "derived",
+          "targetMin": 11,
+          "basis": "published flight",
+          "source": "https://oscarliang.com/betafpv-pavo35/",
+          "note": "Claimed 10–12 min for 6S, matching the catalog 6S 1100 mAh battery; midpoint used as hover proxy. Aggressive flight is shorter.",
+          "previousKQ": 1.8905e-9,
+          "kQ": 2.1028e-9,
+          "electricalEfficiency": 0.8,
+          "hoverOmegaRadS": 2231.8,
+          "hoverElectricalPowerW": 119.88,
+          "maintainedHoverMin": 10.997,
+          "fixedThrottleTestMin": 14.478,
+          "calibrationMethod": "altitude-maintaining hover"
+        }
       },
       "sources": [
         "https://oscarliang.com/betafpv-pavo35/"
@@ -16956,7 +17267,7 @@
         "propulsion": {
           "motorKv": 2400,
           "kT": 2.1005e-7,
-          "kQ": 1.8905e-9,
+          "kQ": 2.1028e-9,
           "maxOmegaRadS": 4463.6,
           "referenceVoltageV": 22.2,
           "motorTimeConstantUpS": 0.032,
@@ -17123,9 +17434,9 @@
             "note": "Not a measured aircraft value."
           },
           "propulsion.kQ": {
-            "provenance": "estimate",
-            "source": "Derived simulation value; see top-level assumptions.motors.",
-            "note": "Not a measured aircraft value."
+            "provenance": "derived",
+            "source": "https://oscarliang.com/betafpv-pavo35/",
+            "note": "Derived from published flight target of 11 min. Solved for altitude-maintaining hover at constant omega=sqrt(m*g/4/kT), integrating battery coulomb counting with voltage sag to usable capacity. See catalog.derived.hoverCalibration and assumptions.hoverCalibration."
           },
           "propulsion.motorTimeConstantUpS": {
             "provenance": "estimate",
@@ -17145,6 +17456,11 @@
             "provenance": "derived",
             "source": "Steady level flight at the existing reference speed and tilt; see top-level assumptions.correctedDrag.",
             "note": "Derived from estimated calibration conditions; not a measured drag value."
+          },
+          "propulsion.electricalEfficiency": {
+            "provenance": "estimate",
+            "source": "Retained electrical efficiency estimate of 0.8; no independent per-aircraft efficiency measurement was found.",
+            "note": "Endurance determines the ratio kQ/electricalEfficiency; calibration changes kQ only."
           }
         }
       },
@@ -17543,7 +17859,22 @@
         },
         "motorTimeConstantUpS": 0.015,
         "motorTimeConstantDownS": 0.01875,
-        "maxRpm": 69920
+        "maxRpm": 69920,
+        "hoverCalibration": {
+          "provenance": "derived",
+          "targetMin": 3.5,
+          "basis": "published flight",
+          "source": "https://oscarliang.com/betafpv-air65/",
+          "note": "Listed flight time 2.5–4 min for the LAVA version; retained existing 3.5 min estimate within that range as hover proxy.",
+          "previousKQ": 1.3188e-11,
+          "kQ": 6.4551e-11,
+          "electricalEfficiency": 0.8,
+          "hoverOmegaRadS": 3661,
+          "hoverElectricalPowerW": 16.337,
+          "maintainedHoverMin": 3.495,
+          "fixedThrottleTestMin": 4.883,
+          "calibrationMethod": "altitude-maintaining hover"
+        }
       },
       "sources": [
         "https://oscarliang.com/betafpv-air65/",
@@ -17947,7 +18278,7 @@
         "propulsion": {
           "motorKv": 23000,
           "kT": 4.2543e-9,
-          "kQ": 1.3188e-11,
+          "kQ": 6.4551e-11,
           "maxOmegaRadS": 7322,
           "referenceVoltageV": 3.8,
           "motorTimeConstantUpS": 0.015,
@@ -18114,9 +18445,9 @@
             "note": "Not a measured aircraft value."
           },
           "propulsion.kQ": {
-            "provenance": "estimate",
-            "source": "Derived simulation value; see top-level assumptions.motors.",
-            "note": "Not a measured aircraft value."
+            "provenance": "derived",
+            "source": "https://oscarliang.com/betafpv-air65/",
+            "note": "Derived from published flight target of 3.5 min. Solved for altitude-maintaining hover at constant omega=sqrt(m*g/4/kT), integrating battery coulomb counting with voltage sag to usable capacity. See catalog.derived.hoverCalibration and assumptions.hoverCalibration."
           },
           "propulsion.motorTimeConstantUpS": {
             "provenance": "estimate",
@@ -18141,6 +18472,11 @@
             "provenance": "derived",
             "source": "Steady level flight at the existing reference speed and tilt; see top-level assumptions.correctedDrag.",
             "note": "Derived from estimated calibration conditions; not a measured drag value."
+          },
+          "propulsion.electricalEfficiency": {
+            "provenance": "estimate",
+            "source": "Retained electrical efficiency estimate of 0.8; no independent per-aircraft efficiency measurement was found.",
+            "note": "Endurance determines the ratio kQ/electricalEfficiency; calibration changes kQ only."
           }
         }
       },
@@ -18539,7 +18875,22 @@
         },
         "motorTimeConstantUpS": 0.018,
         "motorTimeConstantDownS": 0.0225,
-        "maxRpm": 65120
+        "maxRpm": 65120,
+        "hoverCalibration": {
+          "provenance": "derived",
+          "targetMin": 6.5,
+          "basis": "published flight",
+          "source": "https://betafpv.com/products/meteor75-pro-brushless-whoop-quadcopter",
+          "note": "6 min 30 s flight time used as hover proxy. Current BETAFPV listing uses a 580 mAh battery; catalog retains the earlier 550 mAh variant.",
+          "previousKQ": 3.9049e-11,
+          "kQ": 7.4056e-11,
+          "electricalEfficiency": 0.8,
+          "hoverOmegaRadS": 3498.3,
+          "hoverElectricalPowerW": 16.352,
+          "maintainedHoverMin": 6.498,
+          "fixedThrottleTestMin": 8.738,
+          "calibrationMethod": "altitude-maintaining hover"
+        }
       },
       "sources": [
         "https://betafpv.com/products/meteor75-pro-brushless-whoop-quadcopter",
@@ -18942,7 +19293,7 @@
         "propulsion": {
           "motorKv": 22000,
           "kT": 8.6775e-9,
-          "kQ": 3.9049e-11,
+          "kQ": 7.4056e-11,
           "maxOmegaRadS": 6819.4,
           "referenceVoltageV": 3.7,
           "motorTimeConstantUpS": 0.018,
@@ -19110,9 +19461,9 @@
             "note": "Not a measured aircraft value."
           },
           "propulsion.kQ": {
-            "provenance": "estimate",
-            "source": "Derived simulation value; see top-level assumptions.motors.",
-            "note": "Not a measured aircraft value."
+            "provenance": "derived",
+            "source": "https://betafpv.com/products/meteor75-pro-brushless-whoop-quadcopter",
+            "note": "Derived from published flight target of 6.5 min. Solved for altitude-maintaining hover at constant omega=sqrt(m*g/4/kT), integrating battery coulomb counting with voltage sag to usable capacity. See catalog.derived.hoverCalibration and assumptions.hoverCalibration."
           },
           "propulsion.motorTimeConstantUpS": {
             "provenance": "estimate",
@@ -19132,6 +19483,11 @@
             "provenance": "derived",
             "source": "Steady level flight at the existing reference speed and tilt; see top-level assumptions.correctedDrag.",
             "note": "Derived from estimated calibration conditions; not a measured drag value."
+          },
+          "propulsion.electricalEfficiency": {
+            "provenance": "estimate",
+            "source": "Retained electrical efficiency estimate of 0.8; no independent per-aircraft efficiency measurement was found.",
+            "note": "Endurance determines the ratio kQ/electricalEfficiency; calibration changes kQ only."
           }
         }
       },
@@ -19472,7 +19828,7 @@
         "topSpeedMps": 40,
         "topSpeedEstimate": true,
         "flightTime": "Approx. 25 min claimed; reviewer just under 16 min with 6S 6000 mAh Li-ion",
-        "simulationFlightTimeMin": 20,
+        "simulationFlightTimeMin": 25,
         "camera": {
           "lenses": [
             {
@@ -19530,7 +19886,22 @@
         },
         "motorTimeConstantUpS": 0.045,
         "motorTimeConstantDownS": 0.05625,
-        "maxRpm": 25752
+        "maxRpm": 25752,
+        "hoverCalibration": {
+          "provenance": "derived",
+          "targetMin": 25,
+          "basis": "published flight",
+          "source": "https://oscarliang.com/geprc-moz7-v2/",
+          "note": "Approximately 25 min claimed flight time; review lists 6S 3300 mAh LiPo as recommended, matching the catalog battery. Used as hover proxy.",
+          "previousKQ": 3.492e-8,
+          "kQ": 1.5295e-8,
+          "electricalEfficiency": 0.8,
+          "hoverOmegaRadS": 1271.3,
+          "hoverElectricalPowerW": 160.12,
+          "maintainedHoverMin": 25,
+          "fixedThrottleTestMin": 32.656,
+          "calibrationMethod": "altitude-maintaining hover"
+        }
       },
       "sources": [
         "https://oscarliang.com/geprc-moz7-v2/",
@@ -19934,7 +20305,7 @@
         "propulsion": {
           "motorKv": 1450,
           "kT": 0.000001833,
-          "kQ": 3.492e-8,
+          "kQ": 1.5295e-8,
           "maxOmegaRadS": 2696.7,
           "referenceVoltageV": 22.2,
           "motorTimeConstantUpS": 0.045,
@@ -20101,9 +20472,9 @@
             "note": "Not a measured aircraft value."
           },
           "propulsion.kQ": {
-            "provenance": "estimate",
-            "source": "Derived simulation value; see top-level assumptions.motors.",
-            "note": "Not a measured aircraft value."
+            "provenance": "derived",
+            "source": "https://oscarliang.com/geprc-moz7-v2/",
+            "note": "Derived from published flight target of 25 min. Solved for altitude-maintaining hover at constant omega=sqrt(m*g/4/kT), integrating battery coulomb counting with voltage sag to usable capacity. See catalog.derived.hoverCalibration and assumptions.hoverCalibration."
           },
           "propulsion.motorTimeConstantUpS": {
             "provenance": "estimate",
@@ -20123,6 +20494,11 @@
             "provenance": "derived",
             "source": "Steady level flight at the existing reference speed and tilt; see top-level assumptions.correctedDrag.",
             "note": "Derived from estimated calibration conditions; not a measured drag value."
+          },
+          "propulsion.electricalEfficiency": {
+            "provenance": "estimate",
+            "source": "Retained electrical efficiency estimate of 0.8; no independent per-aircraft efficiency measurement was found.",
+            "note": "Endurance determines the ratio kQ/electricalEfficiency; calibration changes kQ only."
           }
         }
       },
@@ -20499,28 +20875,43 @@
         },
         "drag": {
           "referenceTopSpeedMps": 41.67,
-          "referenceTiltDeg": 81.05160122690292,
-          "requiredThrustN": 44.148,
-          "horizontalDragForceN": 43.611,
-          "effectiveDragAreaM2": 0.041005,
+          "referenceTiltDeg": 81.6780564297663,
+          "requiredThrustN": 47.445,
+          "horizontalDragForceN": 46.946,
+          "effectiveDragAreaM2": 0.044141,
           "assumedReferenceAreaM2": 0.017719,
-          "dimensionlessCd": 2.3142,
+          "dimensionlessCd": 2.4912,
           "quadDrag": {
-            "x": 0.13725,
-            "y": 0.15784,
-            "z": 0.025425
+            "x": 0.15878,
+            "y": 0.1826,
+            "z": 0.027324
           },
           "linRotorDrag": {
-            "x": 0.15699,
-            "y": 0.15699,
+            "x": 0.16899,
+            "y": 0.16899,
             "z": 0
           },
           "calibration": "full-throttle",
-          "fullThrottleVoltageV": 19.197
+          "fullThrottleVoltageV": 19.901
         },
         "motorTimeConstantUpS": 0.025,
         "motorTimeConstantDownS": 0.0325,
-        "maxRpm": 34635
+        "maxRpm": 34635,
+        "hoverCalibration": {
+          "provenance": "derived",
+          "targetMin": 6,
+          "basis": "class-typical",
+          "source": "https://fpvzoom.com/product/geprc-mark5-fpv-drone-analog-freestyle-4s-6s-5inch-speedx2-2107-5-f722-hd-bt-for-rc-fpv-quadcopter-longrange-freestyle-drone/",
+          "note": "Class-typical estimate: no published time for this generic class; midpoint of 5-inch freestyle GEPRC MARK5 example, 4–8 min.",
+          "previousKQ": 2.9849e-8,
+          "kQ": 2.4515e-8,
+          "electricalEfficiency": 0.8,
+          "hoverOmegaRadS": 1237,
+          "hoverElectricalPowerW": 236.99,
+          "maintainedHoverMin": 5.998,
+          "fixedThrottleTestMin": 7.614,
+          "calibrationMethod": "altitude-maintaining hover"
+        }
       },
       "sources": [
         "https://oscarliang.com/table-prop-motor-lipo-weight/",
@@ -20531,6 +20922,7 @@
         "https://oscarliang.com/geprc-mark5/",
         "https://oscarliang.com/faster-fpv-drone/",
         "https://oscarliang.com/camera-angle/",
+        "https://fpvzoom.com/product/geprc-mark5-fpv-drone-analog-freestyle-4s-6s-5inch-speedx2-2107-5-f722-hd-bt-for-rc-fpv-quadcopter-longrange-freestyle-drone/",
         "https://github.com/betaflight/betaflight/blob/f2dcc029b93038e3bb7db1f6add578cea8463cbb/src/main/flight/pid.c"
       ],
       "notes": "Typical class values, not specifications of one aircraft.",
@@ -20797,20 +21189,20 @@
         "thrust_to_weight": 8.6,
         "thrustMethod": "Maximum total thrust = assumed thrust-to-weight × mass × g = 8.6 × 0.7 kg × g.",
         "drag": {
-          "effectiveCd": 2.3142,
-          "effectiveCdA_m2": 0.041005,
+          "effectiveCd": 2.4912,
+          "effectiveCdA_m2": 0.044141,
           "quadratic": {
-            "x": 0.13725,
-            "y": 0.15784,
-            "z": 0.025425
+            "x": 0.15878,
+            "y": 0.1826,
+            "z": 0.027324
           },
           "linear": {
-            "x": 0.15699,
-            "y": 0.15699,
+            "x": 0.16899,
+            "y": 0.16899,
             "z": 0
           },
           "referenceTopSpeedMps": 41.67,
-          "referenceTiltDeg": 81.05160122690292
+          "referenceTiltDeg": 81.6780564297663
         },
         "max_speed_ms": 41.67,
         "maxSpeedEstimated": false,
@@ -21071,8 +21463,8 @@
       "motorKv": 1950,
       "cellCount": 6,
       "maxThrustN": 59.040218952000004,
-      "dragLinear": 0.15699,
-      "dragQuadratic": 0.13725,
+      "dragLinear": 0.16899,
+      "dragQuadratic": 0.15878,
       "rates": {
         "type": "actual",
         "rcRate": [
@@ -21145,7 +21537,7 @@
         "propulsion": {
           "motorKv": 1950,
           "kT": 0.000001122,
-          "kQ": 2.9849e-8,
+          "kQ": 2.4515e-8,
           "maxOmegaRadS": 3627,
           "referenceVoltageV": 22.2,
           "motorTimeConstantUpS": 0.025,
@@ -21157,13 +21549,13 @@
         },
         "aero": {
           "quadDrag": {
-            "x": 0.13725,
-            "y": 0.15784,
-            "z": 0.025425
+            "x": 0.15878,
+            "y": 0.1826,
+            "z": 0.027324
           },
           "linRotorDrag": {
-            "x": 0.15699,
-            "y": 0.15699,
+            "x": 0.16899,
+            "y": 0.16899,
             "z": 0
           },
           "rotorDragScalesWithRpm": false
@@ -21290,8 +21682,9 @@
             "source": "Tmax = 8.6 × 0.7 kg × 9.80665; kT = (Tmax/4) / maxOmega². Thrust-to-weight is itself a representative class value."
           },
           "propulsion.kQ": {
-            "provenance": "estimate",
-            "source": "Hover-power calibration. Assumed six-minute calibration target because no typical flight time was found. Electrical power = usable battery energy / target time; kQ chosen so hovering consumes this power."
+            "provenance": "derived",
+            "source": "https://fpvzoom.com/product/geprc-mark5-fpv-drone-analog-freestyle-4s-6s-5inch-speedx2-2107-5-f722-hd-bt-for-rc-fpv-quadcopter-longrange-freestyle-drone/",
+            "note": "Derived from class-typical target of 6 min. Solved for altitude-maintaining hover at constant omega=sqrt(m*g/4/kT), integrating battery coulomb counting with voltage sag to usable capacity. See catalog.derived.hoverCalibration and assumptions.hoverCalibration."
           },
           "propulsion.referenceVoltageV": {
             "provenance": "derived",
@@ -21339,7 +21732,8 @@
           },
           "propulsion.electricalEfficiency": {
             "provenance": "estimate",
-            "source": "Default value suggested by the physics contract."
+            "source": "Retained electrical efficiency estimate of 0.8; no independent per-aircraft efficiency measurement was found.",
+            "note": "Endurance determines the ratio kQ/electricalEfficiency; calibration changes kQ only."
           },
           "propulsion.axialInflowLossPerMps": {
             "provenance": "estimate",
@@ -21784,28 +22178,43 @@
         },
         "drag": {
           "referenceTopSpeedMps": 50,
-          "referenceTiltDeg": 82.25050876812793,
-          "requiredThrustN": 34.921,
-          "horizontalDragForceN": 34.602,
-          "effectiveDragAreaM2": 0.022597,
+          "referenceTiltDeg": 82.79172187487768,
+          "requiredThrustN": 37.527,
+          "horizontalDragForceN": 37.231,
+          "effectiveDragAreaM2": 0.024314,
           "assumedReferenceAreaM2": 0.015435,
-          "dimensionlessCd": 1.464,
+          "dimensionlessCd": 1.5752,
           "quadDrag": {
-            "x": 0.087248,
-            "y": 0.10033,
-            "z": 0.013968
+            "x": 0.10088,
+            "y": 0.11602,
+            "z": 0.015011
           },
           "linRotorDrag": {
-            "x": 0.10381,
-            "y": 0.10381,
+            "x": 0.11169,
+            "y": 0.11169,
             "z": 0
           },
           "calibration": "full-throttle",
-          "fullThrottleVoltageV": 19.119
+          "fullThrottleVoltageV": 19.82
         },
         "motorTimeConstantUpS": 0.02,
         "motorTimeConstantDownS": 0.026,
-        "maxRpm": 38188
+        "maxRpm": 38188,
+        "hoverCalibration": {
+          "provenance": "derived",
+          "targetMin": 5.5,
+          "basis": "class-typical",
+          "source": "https://oscarliang.com/emax-hawk-apex/",
+          "note": "Class-typical estimate: midpoint of 5–6 min example for EMAX Hawk Apex.",
+          "previousKQ": 2.5851e-8,
+          "kQ": 2.1282e-8,
+          "electricalEfficiency": 0.8,
+          "hoverOmegaRadS": 1264.7,
+          "hoverElectricalPowerW": 219.25,
+          "maintainedHoverMin": 5.498,
+          "fixedThrottleTestMin": 6.985,
+          "calibrationMethod": "altitude-maintaining hover"
+        }
       },
       "sources": [
         "https://oscarliang.com/table-prop-motor-lipo-weight/",
@@ -22082,20 +22491,20 @@
         "thrust_to_weight": 10,
         "thrustMethod": "Maximum total thrust = assumed thrust-to-weight × mass × g = 10 × 0.48 kg × g.",
         "drag": {
-          "effectiveCd": 1.464,
-          "effectiveCdA_m2": 0.022597,
+          "effectiveCd": 1.5752,
+          "effectiveCdA_m2": 0.024314,
           "quadratic": {
-            "x": 0.087248,
-            "y": 0.10033,
-            "z": 0.013968
+            "x": 0.10088,
+            "y": 0.11602,
+            "z": 0.015011
           },
           "linear": {
-            "x": 0.10381,
-            "y": 0.10381,
+            "x": 0.11169,
+            "y": 0.11169,
             "z": 0
           },
           "referenceTopSpeedMps": 50,
-          "referenceTiltDeg": 82.25050876812793
+          "referenceTiltDeg": 82.79172187487768
         },
         "max_speed_ms": 50,
         "maxSpeedEstimated": true,
@@ -22355,8 +22764,8 @@
       "motorKv": 2150,
       "cellCount": 6,
       "maxThrustN": 47.080450944,
-      "dragLinear": 0.10381,
-      "dragQuadratic": 0.087248,
+      "dragLinear": 0.11169,
+      "dragQuadratic": 0.10088,
       "rates": {
         "type": "actual",
         "rcRate": [
@@ -22429,7 +22838,7 @@
         "propulsion": {
           "motorKv": 2150,
           "kT": 7.36e-7,
-          "kQ": 2.5851e-8,
+          "kQ": 2.1282e-8,
           "maxOmegaRadS": 3999,
           "referenceVoltageV": 22.2,
           "motorTimeConstantUpS": 0.02,
@@ -22441,13 +22850,13 @@
         },
         "aero": {
           "quadDrag": {
-            "x": 0.087248,
-            "y": 0.10033,
-            "z": 0.013968
+            "x": 0.10088,
+            "y": 0.11602,
+            "z": 0.015011
           },
           "linRotorDrag": {
-            "x": 0.10381,
-            "y": 0.10381,
+            "x": 0.11169,
+            "y": 0.11169,
             "z": 0
           },
           "rotorDragScalesWithRpm": false
@@ -22573,8 +22982,9 @@
             "source": "Tmax = 10 × 0.48 kg × 9.80665; kT = (Tmax/4) / maxOmega². Thrust-to-weight is itself a representative class value."
           },
           "propulsion.kQ": {
-            "provenance": "estimate",
-            "source": "Hover-power calibration. Calibration target of 5.5 min taken from the cited class or example flight times. Electrical power = usable battery energy / target time; kQ chosen so hovering consumes this power."
+            "provenance": "derived",
+            "source": "https://oscarliang.com/emax-hawk-apex/",
+            "note": "Derived from class-typical target of 5.5 min. Solved for altitude-maintaining hover at constant omega=sqrt(m*g/4/kT), integrating battery coulomb counting with voltage sag to usable capacity. See catalog.derived.hoverCalibration and assumptions.hoverCalibration."
           },
           "propulsion.referenceVoltageV": {
             "provenance": "derived",
@@ -22622,7 +23032,8 @@
           },
           "propulsion.electricalEfficiency": {
             "provenance": "estimate",
-            "source": "Default value suggested by the physics contract."
+            "source": "Retained electrical efficiency estimate of 0.8; no independent per-aircraft efficiency measurement was found.",
+            "note": "Endurance determines the ratio kQ/electricalEfficiency; calibration changes kQ only."
           },
           "propulsion.axialInflowLossPerMps": {
             "provenance": "estimate",
@@ -23086,7 +23497,22 @@
         },
         "motorTimeConstantUpS": 0.025,
         "motorTimeConstantDownS": 0.0325,
-        "maxRpm": 45588
+        "maxRpm": 45588,
+        "hoverCalibration": {
+          "provenance": "derived",
+          "targetMin": 7.25,
+          "basis": "class-typical",
+          "source": "https://oscarliang.com/geprc-cinelog30-v3/",
+          "note": "Class-typical estimate: previous catalog target 7.25 min within 4–11 min; CineLog30 V3 achieves 7–7.5 min with 850 mAh.",
+          "previousKQ": 1.7172e-9,
+          "kQ": 1.3969e-9,
+          "electricalEfficiency": 0.8,
+          "hoverOmegaRadS": 2250.4,
+          "hoverElectricalPowerW": 84.602,
+          "maintainedHoverMin": 7.243,
+          "fixedThrottleTestMin": 9.116,
+          "calibrationMethod": "altitude-maintaining hover"
+        }
       },
       "sources": [
         "https://oscarliang.com/table-prop-motor-lipo-weight/",
@@ -23709,7 +24135,7 @@
         "propulsion": {
           "motorKv": 3850,
           "kT": 1.385e-7,
-          "kQ": 1.7172e-9,
+          "kQ": 1.3969e-9,
           "maxOmegaRadS": 4774,
           "referenceVoltageV": 14.8,
           "motorTimeConstantUpS": 0.025,
@@ -23854,8 +24280,9 @@
             "source": "Tmax = 4.5 × 0.286 kg × 9.80665; kT = (Tmax/4) / maxOmega². Thrust-to-weight is itself an estimate."
           },
           "propulsion.kQ": {
-            "provenance": "estimate",
-            "source": "Hover-power calibration. Calibration target of 7.25 min taken from the cited class or example flight times. Electrical power = usable battery energy / target time; kQ chosen so hovering consumes this power."
+            "provenance": "derived",
+            "source": "https://oscarliang.com/geprc-cinelog30-v3/",
+            "note": "Derived from class-typical target of 7.25 min. Solved for altitude-maintaining hover at constant omega=sqrt(m*g/4/kT), integrating battery coulomb counting with voltage sag to usable capacity. See catalog.derived.hoverCalibration and assumptions.hoverCalibration."
           },
           "propulsion.referenceVoltageV": {
             "provenance": "derived",
@@ -23903,7 +24330,8 @@
           },
           "propulsion.electricalEfficiency": {
             "provenance": "estimate",
-            "source": "Default value suggested by the physics contract."
+            "source": "Retained electrical efficiency estimate of 0.8; no independent per-aircraft efficiency measurement was found.",
+            "note": "Endurance determines the ratio kQ/electricalEfficiency; calibration changes kQ only."
           },
           "propulsion.axialInflowLossPerMps": {
             "provenance": "estimate",
@@ -24366,7 +24794,22 @@
         },
         "motorTimeConstantUpS": 0.015,
         "motorTimeConstantDownS": 0.0195,
-        "maxRpm": 68077
+        "maxRpm": 68077,
+        "hoverCalibration": {
+          "provenance": "derived",
+          "targetMin": 5.75,
+          "basis": "class-typical",
+          "source": "https://oscarliang.com/betafpv-air75/",
+          "note": "Class-typical estimate: retained previous catalog target of 5.75 min within 2.5–7 min typical range.",
+          "previousKQ": 1.4411e-10,
+          "kQ": 8.8732e-11,
+          "electricalEfficiency": 0.8,
+          "hoverOmegaRadS": 2818.8,
+          "hoverElectricalPowerW": 10.937,
+          "maintainedHoverMin": 5.747,
+          "fixedThrottleTestMin": 8.47,
+          "calibrationMethod": "altitude-maintaining hover"
+        }
       },
       "sources": [
         "https://oscarliang.com/table-prop-motor-lipo-weight/",
@@ -25051,7 +25494,7 @@
         "propulsion": {
           "motorKv": 23000,
           "kT": 1.034e-8,
-          "kQ": 1.4411e-10,
+          "kQ": 8.8732e-11,
           "maxOmegaRadS": 7129,
           "referenceVoltageV": 3.7,
           "motorTimeConstantUpS": 0.015,
@@ -25196,8 +25639,9 @@
             "source": "Tmax = 6.4 × 0.0335 kg × 9.80665; kT = (Tmax/4) / maxOmega². Thrust-to-weight is itself a representative class value."
           },
           "propulsion.kQ": {
-            "provenance": "estimate",
-            "source": "Hover-power calibration. Calibration target of 5.75 min taken from the cited class or example flight times. Electrical power = usable battery energy / target time; kQ chosen so hovering consumes this power."
+            "provenance": "derived",
+            "source": "https://oscarliang.com/betafpv-air75/",
+            "note": "Derived from class-typical target of 5.75 min. Solved for altitude-maintaining hover at constant omega=sqrt(m*g/4/kT), integrating battery coulomb counting with voltage sag to usable capacity. See catalog.derived.hoverCalibration and assumptions.hoverCalibration."
           },
           "propulsion.referenceVoltageV": {
             "provenance": "derived",
@@ -25245,7 +25689,8 @@
           },
           "propulsion.electricalEfficiency": {
             "provenance": "estimate",
-            "source": "Default value suggested by the physics contract."
+            "source": "Retained electrical efficiency estimate of 0.8; no independent per-aircraft efficiency measurement was found.",
+            "note": "Endurance determines the ratio kQ/electricalEfficiency; calibration changes kQ only."
           },
           "propulsion.axialInflowLossPerMps": {
             "provenance": "estimate",
@@ -25706,7 +26151,22 @@
         },
         "motorTimeConstantUpS": 0.04,
         "motorTimeConstantDownS": 0.052,
-        "maxRpm": 22460
+        "maxRpm": 22460,
+        "hoverCalibration": {
+          "provenance": "derived",
+          "targetMin": 17.5,
+          "basis": "class-typical",
+          "source": "https://oscarliang.com/geprc-moz7-v2/",
+          "note": "Class-typical estimate: midpoint of 15–20 min ideal flight time reported for GEPRC MOZ7 V2.",
+          "previousKQ": 6.551e-8,
+          "kQ": 5.4314e-8,
+          "electricalEfficiency": 0.8,
+          "hoverOmegaRadS": 960.48,
+          "hoverElectricalPowerW": 245.63,
+          "maintainedHoverMin": 17.492,
+          "fixedThrottleTestMin": 22.106,
+          "calibrationMethod": "altitude-maintaining hover"
+        }
       },
       "sources": [
         "https://oscarliang.com/table-prop-motor-lipo-weight/",
@@ -26314,7 +26774,7 @@
         "propulsion": {
           "motorKv": 1300,
           "kT": 0.000003363,
-          "kQ": 6.551e-8,
+          "kQ": 5.4314e-8,
           "maxOmegaRadS": 2352,
           "referenceVoltageV": 21.6,
           "motorTimeConstantUpS": 0.04,
@@ -26459,8 +26919,9 @@
             "source": "Tmax = 6 × 1.265 kg × 9.80665; kT = (Tmax/4) / maxOmega². Thrust-to-weight is itself a representative class value."
           },
           "propulsion.kQ": {
-            "provenance": "estimate",
-            "source": "Hover-power calibration. Calibration target of 17.5 min taken from the cited class or example flight times. Electrical power = usable battery energy / target time; kQ chosen so hovering consumes this power."
+            "provenance": "derived",
+            "source": "https://oscarliang.com/geprc-moz7-v2/",
+            "note": "Derived from class-typical target of 17.5 min. Solved for altitude-maintaining hover at constant omega=sqrt(m*g/4/kT), integrating battery coulomb counting with voltage sag to usable capacity. See catalog.derived.hoverCalibration and assumptions.hoverCalibration."
           },
           "propulsion.referenceVoltageV": {
             "provenance": "derived",
@@ -26508,7 +26969,8 @@
           },
           "propulsion.electricalEfficiency": {
             "provenance": "estimate",
-            "source": "Default value suggested by the physics contract."
+            "source": "Retained electrical efficiency estimate of 0.8; no independent per-aircraft efficiency measurement was found.",
+            "note": "Endurance determines the ratio kQ/electricalEfficiency; calibration changes kQ only."
           },
           "propulsion.axialInflowLossPerMps": {
             "provenance": "estimate",
@@ -27040,7 +27502,7 @@
     }
   },
   "gaps": [
-    "Diagonal wheelbase was found only for DJI FPV among the DJI aircraft; the other five are estimated for simulation.",
+    "Most DJI motor diagonals are estimated for simulation. Published diagonals are used for DJI FPV, DJI Mavic 3 and DJI Mini 3.",
     "DJI motor Kv, maximum thrust, inertia, drag, and most angular-rate limits were not found.",
     "Several DJI Cine-mode horizontal speeds and per-mode tilt limits are unpublished.",
     "DJI Avata 2 propeller diameter is 76.2 mm in DJI Support and 75.66 mm in DJI Store.",
@@ -27151,6 +27613,14 @@
     {
       "scope": "Drag calibration",
       "change": "Recalibrated drag and required trim thrust for 16 aircraft that failed the trim check, including the archived Mini 4 Pro, and also the two previously balanced generic 5-inch aircraft. All five hobby 5-inch aircraft now use full-throttle thrust and a derived full-throttle reference tilt. Published mass, top speed and flight-mode tilt limits are unchanged."
+    },
+    {
+      "scope": "All aircraft",
+      "change": "Recalibrated derived propulsion.kQ to cited hover or flight times, or labeled class-typical times. Retained electrical efficiency at 0.8. Updated full-throttle drag for hobby 5-inch aircraft affected by the change."
+    },
+    {
+      "scope": "dji-mini-3",
+      "change": "QA F20: verified 6 in 6030F propeller and -90° to 60° camera tilt; corrected motor diagonal from estimated 231.63 mm to official 247 mm and updated dependent inertia, drag reference area and rendering positions. Retained estimated 2335 KV."
     }
   ],
   "djiEquivalent": {
