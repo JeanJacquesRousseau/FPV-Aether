@@ -64,19 +64,62 @@ export function isDualShock4Product(id: string): boolean {
  * Choose a default profile from mapping and id. Standard mapping always wins.
  * Non-standard DS4 ids with 6+ axes use the common Bluetooth trigger layout.
  */
+const REST_NEAR_ZERO = 0.35;
+const TRIGGER_REST = -0.65;
+
+function near(value: number | undefined, target: number, tolerance: number): boolean {
+  return typeof value === "number" && Math.abs(value - target) <= tolerance;
+}
+
+/**
+ * Fingerprint a resting non-standard DS4 Bluetooth pad.
+ * RX_THEN_L2: LX LY RX L2 RY R2
+ * L2_THEN_RX: LX LY L2 RX RY R2
+ * Triggers rest near -1; sticks rest near 0.
+ */
+export function fingerprintDs4BtProfile(
+  pad: Pick<RawGamepadSnapshot, "id" | "mapping" | "axes">,
+): GamepadBindings | null {
+  if (pad.mapping === "standard") return null;
+  if (!(isDualShock4Product(pad.id) || (isDualShock4Id(pad.id) && pad.mapping === ""))) return null;
+  if (pad.axes.length < 6) return null;
+
+  const axes = pad.axes;
+  const sticksCentered = (indices: number[]) => indices.every((index) => near(axes[index], 0, REST_NEAR_ZERO));
+  const triggersRest = (indices: number[]) => indices.every((index) => near(axes[index], -1, 1 + TRIGGER_REST));
+
+  const rxThenL2 = sticksCentered([0, 1, 2, 4]) && triggersRest([3, 5]);
+  const l2ThenRx = sticksCentered([0, 1, 3, 4]) && triggersRest([2, 5]);
+  if (rxThenL2 === l2ThenRx) return null;
+  return cloneBindings(rxThenL2 ? DS4_BT_RX_THEN_L2 : DS4_BT_L2_THEN_RX);
+}
+
+const fingerprintedProfiles = new Map<string, GamepadBindings>();
+
 export function padHasKnownProfile(pad: Pick<RawGamepadSnapshot, "id" | "mapping" | "axes">): boolean {
   if (pad.mapping === "standard") return true;
-  return (isDualShock4Product(pad.id) || (isDualShock4Id(pad.id) && pad.mapping === "")) && pad.axes.length >= 6;
+  return resolveFingerprintedProfile(pad) !== null;
 }
 
 export function defaultBindingsForPad(pad: Pick<RawGamepadSnapshot, "id" | "mapping" | "axes">): GamepadBindings {
   if (pad.mapping === "standard") {
     return cloneBindings(STANDARD_BINDINGS);
   }
-  if (padHasKnownProfile(pad)) {
-    return cloneBindings(DS4_BT_RX_THEN_L2);
-  }
+  const fingerprinted = resolveFingerprintedProfile(pad);
+  if (fingerprinted) return fingerprinted;
   return cloneBindings(STANDARD_BINDINGS);
+}
+
+function resolveFingerprintedProfile(pad: Pick<RawGamepadSnapshot, "id" | "mapping" | "axes">): GamepadBindings | null {
+  const fingerprinted = fingerprintDs4BtProfile(pad);
+  if (fingerprinted && pad.id) {
+    fingerprintedProfiles.set(pad.id, fingerprinted);
+    return fingerprinted;
+  }
+  if (pad.id && fingerprintedProfiles.has(pad.id) && pad.mapping !== "standard") {
+    return cloneBindings(fingerprintedProfiles.get(pad.id)!);
+  }
+  return null;
 }
 
 export function cloneBindings(bindings: GamepadBindings): GamepadBindings {

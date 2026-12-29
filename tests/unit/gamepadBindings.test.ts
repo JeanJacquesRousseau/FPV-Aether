@@ -49,10 +49,13 @@ describe("gamepad bindings", () => {
   });
 
   it("does not hardcode axes 0-3 for a non-standard DualShock 4 id", () => {
-    const pad = swappedPad({
-      axes: [0.1, -0.2, 0.3, -0.9, 0.7, 0.4],
+    const rest = swappedPad({
+      axes: [0, 0, 0, -1, 0, -1],
     });
-    const bindings = defaultBindingsForPad(pad);
+    const bindings = defaultBindingsForPad(rest);
+    const pad = swappedPad({
+      axes: [0, 0, 0, -1, 0.7, -1],
+    });
     expect(pad.mapping).toBe("");
     expect(bindings.axes.pitch).toBe(4);
     expect(readBoundAxis(pad, bindings, "pitch")).toBe(0.7);
