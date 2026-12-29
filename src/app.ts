@@ -551,7 +551,7 @@ export async function startApp(): Promise<void> {
     envModel.setConfig(configForPreset(presetId, hints.location, weather.localHour), { transitionS: restart ? 0 : 3 });
     previewConfig = null;
     environmentRenderer.setQuality(quality);
-    environmentRenderer.setClock(weather.localDate, weather.localHour);
+    environmentRenderer.setClock(weather.localDate, weather.localHour, restart ? undefined : { transitionS: 3 });
     if (restart) respawn();
     closeWeather(true);
   }
@@ -610,6 +610,7 @@ export async function startApp(): Promise<void> {
       weatherPresetId: currentPresetId(),
       failsafe: input.isFailsafe(),
       armed: input.isArmed(),
+      position: loop ? { ...loop.getInterpolatedState().position } : null,
     };
   }
 
