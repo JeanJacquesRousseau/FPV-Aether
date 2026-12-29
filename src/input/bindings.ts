@@ -221,6 +221,18 @@ export function resetRestProof(): void {
   lastAxesByKey.clear();
 }
 
+/** Drop a confirmed layout even while the mapping is locked, so the next arm needs a fresh confirmation. */
+export function dropConfirmedLayout(padId: string): void {
+  if (!padId) return;
+  for (const key of [...fingerprintedProfiles.keys()]) {
+    if (key === padId || key.startsWith(`${padId}|`)) fingerprintedProfiles.delete(key);
+  }
+  if (restProof && (restProof.key === padId || restProof.key.startsWith(`${padId}|`))) restProof = null;
+  for (const key of [...lastAxesByKey.keys()]) {
+    if (key === padId || key.startsWith(`${padId}|`)) lastAxesByKey.delete(key);
+  }
+}
+
 /** Clear fingerprint cache, rest proof, and the armed mapping lock. Tests call this between cases. */
 export function resetInputState(): void {
   fingerprintedProfiles.clear();
