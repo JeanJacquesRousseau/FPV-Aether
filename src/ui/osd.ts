@@ -131,7 +131,8 @@ export class Osd {
     this.currentAge += input.dt;
     this.applyLook(settings.look);
     this.updateAttitude(state, input.mode, input.horizon);
-    this.textAge += input.dt;
+    // A paused flight still has to refresh prompts. The flight timer itself uses input.dt.
+    this.textAge += input.dt > 0 ? input.dt : 1 / TEXT_HZ;
     if (this.textAge < 1 / TEXT_HZ) return;
     this.textAge = 0;
     this.updateText(input);
@@ -163,9 +164,10 @@ export class Osd {
     const drawA = this.currentFilter.sample(telemetry?.batteryCurrent ?? 0, sampleDt, hoverCurrentA, state.armed);
     this.currentAge = 0;
     const rawRemaining = remainingFlightSeconds(soc, drawA, settings.capacityMah, settings.usableFraction);
+    const hoverCeiling = remainingFlightSeconds(soc, hoverCurrentA, settings.capacityMah, settings.usableFraction);
     const timerSeconds =
       settings.flightTime === "remaining"
-        ? this.currentFilter.readout(rawRemaining, soc, sampleDt)
+        ? this.currentFilter.readout(rawRemaining, hoverCeiling, sampleDt, state.armed)
         : this.flightTime;
     const link = simulateLink(state.time, homeDist, input.signalLost);
     const prompt = resolvePrompt({

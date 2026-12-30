@@ -115,13 +115,14 @@ async function setMode(page: Page, mode: "normal" | "sport" | "acro"): Promise<v
   await page.waitForTimeout(200);
 }
 
-async function osdCall(page: Page, fn: string, arg?: unknown): Promise<void> {
+async function osdCall(page: Page, fn: string, arg?: unknown, arg2?: unknown): Promise<void> {
   await page.evaluate(
-    ({ fn, arg }) => {
-      const hook = (window as unknown as { __AETHER_TEST__?: Record<string, (value?: unknown) => void> }).__AETHER_TEST__;
-      hook?.[fn]?.(arg);
+    ({ fn, arg, arg2 }) => {
+      const hook = (window as unknown as { __AETHER_TEST__?: Record<string, (...values: unknown[]) => void> }).__AETHER_TEST__;
+      if (arg2 === undefined) hook?.[fn]?.(arg);
+      else hook?.[fn]?.(arg, arg2);
     },
-    { fn, arg },
+    { fn, arg, arg2 },
   );
   await page.waitForTimeout(250);
 }
@@ -494,6 +495,8 @@ test("analog alignment grid stays off outside dev and the test flag", async ({ p
 test("warning panels stay hidden while their text is empty", async ({ page }) => {
   await openFlight(page, 1280, 720);
   await osdCall(page, "setOsdLook", "dji");
+  await osdCall(page, "setPaused", true);
+  await osdCall(page, "setBodyAttitude", 0, 0);
   await osdCall(page, "setArmed", true);
   await osdCall(page, "setFailsafe", true);
   await expect(page.getByTestId("osd-prompt")).toHaveText("RC signal lost");

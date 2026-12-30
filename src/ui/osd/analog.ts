@@ -3,7 +3,7 @@
  * charset: white glyphs and a black outline. Not a DJI or Betaflight font file.
  * The alignment grid is a debug guide and stays off unless the caller asks for it.
  */
-import { analogCanvasSize, planAnalogLayout } from "./analogLayout";
+import { chooseAnalogGrid, planAnalogLayout } from "./analogLayout";
 import { ANALOG_CHAR_H, ANALOG_CHAR_W, analogGlyphMask } from "./analogCharset";
 
 export interface AnalogFrame {
@@ -61,9 +61,10 @@ export class AnalogOsd {
   }
 
   draw(frame: AnalogFrame, cssWidth: number, cssHeight: number): void {
-    const grid = analogCanvasSize(cssWidth);
+    const grid = chooseAnalogGrid(cssWidth, cssHeight, frame.topInsetPx ?? 0);
     const rows = grid.rows;
     const cols = grid.cols;
+    const scale = grid.scale;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const pixelW = Math.max(1, Math.round(cssWidth * dpr));
     const pixelH = Math.max(1, Math.round(cssHeight * dpr));
@@ -79,28 +80,31 @@ export class AnalogOsd {
     const insetTop = Math.max(cssHeight * 0.05, frame.topInsetPx ?? 0);
     const safeW = Math.max(1, cssWidth - insetX * 2);
     const safeH = Math.max(1, cssHeight - insetTop - insetBottom);
-    const cellW = safeW / cols;
-    const cellH = safeH / rows;
-    // Keep each glyph inside its cell so neighbouring columns cannot touch.
-    const glyphW = Math.max(1, cellW * 0.86);
-    const glyphH = Math.max(1, Math.min(cellH * 0.86, glyphW * (CHAR_H / CHAR_W)));
+    const glyphW = CHAR_W * scale;
+    const glyphH = CHAR_H * scale;
+    const cellW = glyphW + 1;
+    const cellH = glyphH + 1;
+    const gridW = cols * cellW;
+    const gridH = rows * cellH;
+    const originX = insetX + Math.max(0, (safeW - gridW) / 2);
+    const originY = insetTop + Math.max(0, (safeH - gridH) / 2);
     this.glyphW = glyphW;
     this.boxes = [];
     if (frame.showGrid) {
       ctx.strokeStyle = "rgba(255,255,255,0.12)";
       ctx.lineWidth = 1;
       for (let c = 0; c <= cols; c++) {
-        const x = Math.round(insetX + c * cellW) + 0.5;
+        const x = Math.round(originX + c * cellW) + 0.5;
         ctx.beginPath();
-        ctx.moveTo(x, insetTop);
-        ctx.lineTo(x, insetTop + rows * cellH);
+        ctx.moveTo(x, originY);
+        ctx.lineTo(x, originY + rows * cellH);
         ctx.stroke();
       }
       for (let r = 0; r <= rows; r++) {
-        const y = Math.round(insetTop + r * cellH) + 0.5;
+        const y = Math.round(originY + r * cellH) + 0.5;
         ctx.beginPath();
-        ctx.moveTo(insetX, y);
-        ctx.lineTo(insetX + cols * cellW, y);
+        ctx.moveTo(originX, y);
+        ctx.lineTo(originX + cols * cellW, y);
         ctx.stroke();
       }
     }
@@ -124,34 +128,75 @@ export class AnalogOsd {
       cols,
       rows,
       showLinkStats: cols >= 50,
+      compact: grid.compact,
     });
 
     for (const slot of slots) {
       for (let i = 0; i < slot.text.length; i++) {
-        const cellX = insetX + (slot.col + i) * cellW;
-        const cellY = insetTop + slot.row * cellH;
-        this.blit(slot.text[i] ?? " ", cellX + (cellW - glyphW) / 2, cellY + (cellH - glyphH) / 2, glyphW, glyphH);
+        const cellX = originX + (slot.col + i) * cellW;
+        const cellY = originY + slot.row * cellH;
+        this.blit(slot.text[i] ?? " ", cellX, cellY, scale);
       }
       this.boxes.push({
         id: slot.id,
-        x: insetX + slot.col * cellW + (cellW - glyphW) / 2,
-        y: insetTop + slot.row * cellH + (cellH - glyphH) / 2,
-        w: (slot.text.length - 1) * cellW + glyphW,
-        h: glyphH,
+        x: originX + slot.col * cellW,
+        y: originY + slot.row * cellH,
+        w: slot.text.length * cellW,
+        h: cellH,
       });
     }
   }
 
-  private blit(ch: string, x: number, y: number, w: number, h: number): void {
+  private blit(ch: string, x: number, y: number, scale: number): void {
     const glyph = this.glyph(ch);
+    const outW = CHAR_W * scale;
+    const outH = CHAR_H * scale;
     const off = document.createElement("canvas");
-    off.width = CHAR_W;
-    off.height = CHAR_H;
+    off.width = outW;
+    off.height = outH;
     const octx = off.getContext("2d");
     if (!octx) return;
-    octx.putImageData(glyph, 0, 0);
+    const image = octx.createImageData(outW, outH);
+    const lit = (sx: number, sy: number) => {
+      if (sx < 0 || sy < 0 || sx >= CHAR_W || sy >= CHAR_H) return false;
+      return (glyph.data[(sy * CHAR_W + sx) * 4 + 3] ?? 0) > 0 && (glyph.data[(sy * CHAR_W + sx) * 4] ?? 0) > 200;
+    };
+    for (let oy = 0; oy < outH; oy++) {
+      for (let ox = 0; ox < outW; ox++) {
+        const sx = Math.floor(ox / scale);
+        const sy = Math.floor(oy / scale);
+        const i = (oy * outW + ox) * 4;
+        if (lit(sx, sy)) {
+          image.data[i] = 255;
+          image.data[i + 1] = 255;
+          image.data[i + 2] = 255;
+          image.data[i + 3] = 255;
+        }
+      }
+    }
+    for (let oy = 0; oy < outH; oy++) {
+      for (let ox = 0; ox < outW; ox++) {
+        const i = (oy * outW + ox) * 4;
+        if ((image.data[i + 3] ?? 0) > 0) continue;
+        let edge = false;
+        for (let dy = -1; dy <= 1 && !edge; dy++) {
+          for (let dx = -1; dx <= 1; dx++) {
+            const nx = ox + dx;
+            const ny = oy + dy;
+            if (nx < 0 || ny < 0 || nx >= outW || ny >= outH) continue;
+            if ((image.data[(ny * outW + nx) * 4 + 3] ?? 0) > 0) edge = true;
+          }
+        }
+        if (!edge) continue;
+        image.data[i] = 0;
+        image.data[i + 1] = 0;
+        image.data[i + 2] = 0;
+        image.data[i + 3] = 255;
+      }
+    }
+    octx.putImageData(image, 0, 0);
     this.ctx.imageSmoothingEnabled = false;
-    this.ctx.drawImage(off, x, y, w, h);
+    this.ctx.drawImage(off, Math.round(x), Math.round(y));
   }
 
   private glyph(ch: string): ImageData {
@@ -191,7 +236,10 @@ function rasterGlyph(ch: string): ImageData {
         image.data[i + 1] = 255;
         image.data[i + 2] = 255;
         image.data[i + 3] = 255;
-      } else if (lit(x - 1, y) || lit(x + 1, y) || lit(x, y - 1) || lit(x, y + 1)) {
+      } else if (
+        lit(x - 1, y) || lit(x + 1, y) || lit(x, y - 1) || lit(x, y + 1) ||
+        lit(x - 1, y - 1) || lit(x + 1, y - 1) || lit(x - 1, y + 1) || lit(x + 1, y + 1)
+      ) {
         image.data[i] = 0;
         image.data[i + 1] = 0;
         image.data[i + 2] = 0;

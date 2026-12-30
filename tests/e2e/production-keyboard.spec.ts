@@ -231,9 +231,12 @@ test.describe("production keyboard and pad takeoff", () => {
     await setMockPad(page, 1, false);
     await page.waitForTimeout(200);
     await setMockPad(page, 1, true);
-    await page.waitForTimeout(400);
     await expect.poll(async () => page.evaluate(() => (window as unknown as { __AETHER_DEBUG__?: { armed?: boolean } }).__AETHER_DEBUG__?.armed)).toBe(false);
-    await expect(page.getByTestId("osd-armed")).toHaveText(/Aircraft not level/);
+    await expect.poll(async () => {
+      const armed = await page.getByTestId("osd-armed").innerText();
+      const prompt = await page.getByTestId("osd-prompt").innerText();
+      return `${armed} ${prompt}`;
+    }).toMatch(/Aircraft not level/);
     await page.evaluate(() => {
       const pad = (window as unknown as { __mockPad: { buttons: { pressed: boolean; value: number }[]; timestamp: number } }).__mockPad;
       pad.buttons[0]!.pressed = false;

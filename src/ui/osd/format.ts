@@ -98,18 +98,17 @@ export function hoverEnduranceSeconds(capacityMah: number, usableFraction: numbe
 
 /**
  * Continuous 8 s EMA of pack current. The average never resets in flight.
- * The remaining-time readout slews by at most 15 s per second and never rises
- * unless state of charge actually increases, or the estimator is reset.
+ * The readout tracks that estimate with a slew limit of 15 s per second in
+ * either direction, never exceeds the hover endurance left in the pack, and
+ * while armed counts down at least in real time.
  */
 export class HoverCurrentFilter {
   private emaA: number | null = null;
   private displayedS: number | null = null;
-  private lastSoc: number | null = null;
 
   reset(): void {
     this.emaA = null;
     this.displayedS = null;
-    this.lastSoc = null;
   }
 
   sample(currentA: number, dtS: number, hoverCurrentA: number, armed: boolean): number {
@@ -122,18 +121,21 @@ export class HoverCurrentFilter {
     return Math.max(this.emaA, hover);
   }
 
-  readout(rawS: number, soc: number, dtS: number): number {
-    if (this.displayedS == null || this.lastSoc == null) {
-      this.displayedS = rawS;
-      this.lastSoc = soc;
-      return rawS;
+  readout(rawS: number, ceilingS: number, dtS: number, armed: boolean): number {
+    const ceiling = Math.max(0, ceilingS);
+    const target = Math.min(Math.max(0, rawS), ceiling);
+    if (this.displayedS == null) {
+      this.displayedS = target;
+      return target;
     }
-    const socRose = soc > this.lastSoc + 1e-4;
-    this.lastSoc = soc;
-    const target = socRose ? rawS : Math.min(rawS, this.displayedS);
-    const maxStep = 15 * Math.max(dtS, 0);
-    const delta = Math.max(-maxStep, Math.min(maxStep, target - this.displayedS));
-    this.displayedS += delta;
+    const dt = Math.max(dtS, 0);
+    const maxStep = 15 * dt;
+    let next = this.displayedS + Math.max(-maxStep, Math.min(maxStep, target - this.displayedS));
+    next = Math.min(next, ceiling);
+    // A recovered estimate may rise, but armed flight still has to keep counting down
+    // when the estimate itself is not above the current readout.
+    if (armed && target <= this.displayedS) next = Math.min(next, this.displayedS - dt);
+    this.displayedS = Math.max(0, next);
     return this.displayedS;
   }
 }

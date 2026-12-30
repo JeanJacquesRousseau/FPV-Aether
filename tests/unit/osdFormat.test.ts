@@ -72,21 +72,38 @@ describe("OSD formatters", () => {
     expect(seconds).toBeLessThanOrEqual(16 * 60 + 20);
 
     const slew = new HoverCurrentFilter();
-    let shown = slew.readout(remainingFlightSeconds(1, slew.sample(hoverA, 0.1, hoverA, true), 2000, 0.9), 1, 0.1);
-    const afterFull = slew.readout(remainingFlightSeconds(0.999, slew.sample(40, 0.2, hoverA, true), 2000, 0.9), 0.999, 0.2);
-    expect(shown - afterFull).toBeLessThanOrEqual(15 * 0.2 + 1e-6);
-    const backToHover = slew.readout(remainingFlightSeconds(0.998, slew.sample(hoverA, 0.5, hoverA, true), 2000, 0.9), 0.998, 0.5);
-    expect(backToHover).toBeLessThanOrEqual(afterFull + 1e-6);
-    const idle = slew.readout(remainingFlightSeconds(0.998, slew.sample(0.1, 0.5, hoverA, true), 2000, 0.9), 0.998, 0.5);
-    expect(idle).toBeLessThanOrEqual(backToHover + 1e-6);
-    shown = idle;
+    const ceiling = (soc: number) => remainingFlightSeconds(soc, hoverA, 2000, 0.9);
+    let shown = slew.readout(remainingFlightSeconds(1, slew.sample(hoverA, 0.1, hoverA, true), 2000, 0.9), ceiling(1), 0.1, true);
+    let soc = 1;
+    for (let step = 0; step < 16; step++) {
+      soc -= 0.001;
+      const raw = remainingFlightSeconds(soc, slew.sample(40, 0.5, hoverA, true), 2000, 0.9);
+      const next = slew.readout(raw, ceiling(soc), 0.5, true);
+      expect(shown - next).toBeLessThanOrEqual(15 * 0.5 + 1e-6);
+      shown = next;
+    }
+    const afterFull = shown;
+    let recovered = afterFull;
+    let rose = false;
+    for (let step = 0; step < 80; step++) {
+      soc -= 0.0002;
+      const raw = remainingFlightSeconds(soc, slew.sample(hoverA, 0.5, hoverA, true), 2000, 0.9);
+      const next = slew.readout(raw, ceiling(soc), 0.5, true);
+      expect(Math.abs(next - recovered)).toBeLessThanOrEqual(15 * 0.5 + 1e-6);
+      expect(next).toBeLessThanOrEqual(ceiling(soc) + 1e-6);
+      if (next > recovered) rose = true;
+      recovered = next;
+    }
+    expect(rose).toBe(true);
+    expect(recovered).toBeGreaterThan(afterFull);
+    shown = recovered;
 
     let previous = seconds;
-    let soc = 1;
+    let packSoc = 1;
     for (let step = 0; step < 30; step++) {
-      soc -= 0.01;
+      packSoc -= 0.01;
       const draw = filter.sample(hoverA, 1, hoverA, true);
-      const next = remainingFlightSeconds(soc, draw, craft!.physics.battery.capacityMah, craft!.physics.battery.usableFraction);
+      const next = remainingFlightSeconds(packSoc, draw, craft!.physics.battery.capacityMah, craft!.physics.battery.usableFraction);
       expect(next).toBeLessThan(previous);
       expect(next).toBeLessThanOrEqual(enduranceS + 1e-6);
       previous = next;
