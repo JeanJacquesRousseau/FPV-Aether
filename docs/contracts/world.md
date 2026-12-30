@@ -81,6 +81,8 @@ Never hardcode a key. Read Settings, then `VITE_GOOGLE_MAPS_API_KEY`. `VITE_CESI
 
 A missing Google key never blocks a real-world location. Google Photorealistic 3D Tiles are an optional visual layer, off by default, and only for Montréal and Olympic Stadium. Every root request goes through `src/world/googleGuard.ts` (30/day, 1,000/month, 5/minute, Pacific time). `autoRefreshToken` is false.
 
+Hard rule: no charges to the owner's credit card, ever. The Google Cloud project is on a free trial with credits, and any spend beyond those credits is forbidden. Keep the Cloud quota of 30 `3D Tiles root requests` per day and the in-app guard (30/day, 1,000/month, 5/min). Never upgrade to a paid billing account or suggest doing so. If the credits or trial end, the Google layer stays off, and the app is fully usable on open data.
+
 If open-data chunks fail to load, the test field is the fallback.
 
 ## Attribution
