@@ -20,6 +20,9 @@ const vec3 BETA_O = vec3(0.650e-6, 1.881e-6, 0.085e-6);
 uniform float uAerosolScale; // AOD550 / 0.08
 uniform vec3 uSunDir;
 uniform vec3 uSunIlluminance; // direct normal illuminance, linear RGB lux, top of atmosphere
+uniform float uMsTwilight; // 1 in daylight; fades the isotropic multiple-scattering floor after sunset
+uniform float uSkyRadianceScale; // 1 in daylight; F28-1 low-sun scale so the opened exposure does not clip the sky
+uniform float uSunDiscVisibility; // 1 while the sun's upper limb is above the horizon; 0 once it has set
 
 vec2 raySphere(vec3 o, vec3 d, float r) {
   float b = dot(o, d);
@@ -83,11 +86,24 @@ vec3 scatter(vec3 o, vec3 d, float maxDist, out vec3 viewT) {
     sumR += integ * Ts * BETA_R * dR;
     sumM += integ * Ts * BETA_M_S * uAerosolScale * dM;
     float sunUp = max(0.0, dot(normalize(p), uSunDir));
-    ms += integ * (BETA_R * dR + BETA_M_S * uAerosolScale * dM) * (0.08 + 0.25 * sunUp);
+    ms += integ * (BETA_R * dR + BETA_M_S * uAerosolScale * dM) * (0.08 * uMsTwilight + 0.25 * sunUp);
     T *= stepT;
   }
   viewT = T;
-  return uSunIlluminance * (sumR * pr + sumM * pm + ms / (4.0 * 3.14159265));
+  vec3 raw = uSunIlluminance * (sumR * pr + sumM * pm + ms / (4.0 * 3.14159265)) * uSkyRadianceScale;
+  if (uSkyRadianceScale < 1.0) {
+    // Low sun: keep the upper sky blue and the horizon warm, with less pale haze between them.
+    float low = 1.0 - smoothstep(0.25, 1.0, uSkyRadianceScale);
+    float upper = smoothstep(0.02, 0.32, d.y);
+    float lum = dot(raw, vec3(0.2126, 0.7152, 0.0722));
+    vec3 blue = lum * vec3(0.45, 0.96, 2.02);
+    raw = mix(raw, blue, 0.72 * low * upper);
+    float toward = max(0.0, dot(normalize(vec2(d.x, d.z) + vec2(1e-6)), normalize(vec2(uSunDir.x, uSunDir.z) + vec2(1e-6))));
+    raw *= 1.0 - low * (0.42 - 0.17 * toward * toward);
+    float l2 = dot(raw, vec3(0.2126, 0.7152, 0.0722));
+    raw = max(vec3(0.0), mix(vec3(l2), raw, 1.0 + 0.35 * low));
+  }
+  return raw;
 }
 `;
 
@@ -106,6 +122,9 @@ export function createReleaseSkyMaterial(): THREE.ShaderMaterial {
       uSunDir: { value: new THREE.Vector3(0, 1, 0) },
       uSunIlluminance: { value: new THREE.Vector3(128000, 128000, 128000) },
       uCameraAltM: { value: 12 },
+      uMsTwilight: { value: 1 },
+      uSkyRadianceScale: { value: 1 },
+      uSunDiscVisibility: { value: 1 },
     },
     vertexShader: /* glsl */ `
       varying vec3 vDir;
@@ -139,7 +158,7 @@ export function createReleaseSkyMaterial(): THREE.ShaderMaterial {
           float limb = 1.0 - 0.6 * (1.0 - mu);
           // Disc radiance so the integrated disc equals the direct normal illuminance.
           float omega = 2.0 * 3.14159265 * (1.0 - cosR);
-          L += uSunIlluminance * viewT * limb / (omega * 0.7) * disc;
+          L += uSunIlluminance * viewT * limb / (omega * 0.7) * disc * uSunDiscVisibility;
         }
         // Guard the tone mapper: a non-finite or negative scattering result becomes a white or black speck.
         L = vec3(

@@ -86,7 +86,7 @@ export const PUERTO_PLATA_CALM_SUNNY: ReleasePreset = Object.freeze({
     localTime: "09:00",
     utcOffsetHours: -4,
     timeScale: 0,
-    sliderLocalHours: [6, 18.5] as readonly [number, number],
+    sliderLocalHours: [0, 24] as readonly [number, number],
     sliderStepMinutes: 1,
     elevationGeometricDeg: 20.051,
     elevationApparentDeg: 20.095,
