@@ -1,5 +1,6 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { expect, test } from "@playwright/test";
+import { expectSimReady } from "./simReady";
 
 const previewPort = 4179;
 const previewUrl = `http://127.0.0.1:${previewPort}`;
@@ -45,7 +46,7 @@ test("production release build starts, flies, and keeps the terrain lit", async 
     await page.goto(`${previewUrl}/`);
     await expect(page.getByTestId("main-menu")).toBeVisible();
     await expect(page.getByTestId("release-summary")).toHaveText("DJI FPV · Puerto Plata Malecón · Calm & sunny");
-    await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
+    await expectSimReady(page);
     expect(errors, errors.join("\n")).toEqual([]);
 
     await page.getByTestId("fly-button").click();

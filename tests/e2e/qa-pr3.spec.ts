@@ -1,7 +1,10 @@
 import { expect, test } from "@playwright/test";
+import { expectSimReady } from "./simReady";
 const EVID = "/workspace/fpv-sim/qa-reports/PR-3-evidence";
 for (const loc of ["cabarete", "puerto-plata", "montreal", "mtl-olympic-stadium"]) {
   test("QA-PR3 visual+spawn " + loc, async ({ page }) => {
+    // Puerto Plata screenshots alone take about 20 s on this runner, past the default 30 s test budget.
+    test.setTimeout(90_000);
     const googleReqs: string[] = [];
     const errors: string[] = [];
     page.on("request", (r) => { if (/googleapis|google\.com|gstatic|cesium/i.test(r.url())) googleReqs.push(r.url()); });
@@ -9,7 +12,7 @@ for (const loc of ["cabarete", "puerto-plata", "montreal", "mtl-olympic-stadium"
     page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto("/?dev=1");
-    await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
+    await expectSimReady(page);
     await page.getByTestId("location-selector").selectOption(loc);
     await page.waitForTimeout(4000);
     const banner = await page.getByTestId("map-banner").isVisible() ? await page.getByTestId("map-banner").innerText() : null;

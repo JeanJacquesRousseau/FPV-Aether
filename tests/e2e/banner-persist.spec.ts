@@ -1,11 +1,12 @@
 import { expect, test } from "@playwright/test";
+import { expectSimReady } from "./simReady";
 
 test("a Google error banner stays visible across later frames", async ({ page }) => {
   await page.route(/googleapis\.com|google\.com\/maps/, async (route) => {
     await route.fulfill({ status: 403, body: "mocked google failure" });
   });
   await page.goto("/?dev=1");
-  await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
+  await expectSimReady(page);
   await page.getByTestId("location-selector").selectOption("mtl-olympic-stadium");
   await page.getByTestId("settings-toggle").click();
   await page.locator("#google-key").fill("test-google-key");

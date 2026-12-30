@@ -79,6 +79,10 @@ export class GeodataWorld implements World {
   private surfaceWays: SurfaceWay[] = [];
   private buildingCells = new Map<string, BuildingFootprint[]>();
   private hero: MaleconHeroData | null = null;
+  private heroBackdrop: TerrainGrid | null = null;
+  private heroVisual: THREE.Object3D | null = null;
+  private artGeneration = 0;
+  private artPromise: Promise<void> | null = null;
   private depthHeader: RasterHeader | null = null;
   private depthValues: Float32Array | null = null;
   private materialHeader: RasterHeader | null = null;
@@ -104,17 +108,48 @@ export class GeodataWorld implements World {
     this.gate = new ChunkCollisionGate((id) => this.isChunkCollisionLoaded(id));
   }
 
-  async load(context: WorldLoadContext): Promise<WorldLoadResult> {
+  async load(context: WorldLoadContext, options: { deferArt?: boolean } = {}): Promise<WorldLoadResult> {
     installBvh();
     this.unload();
     if (this.location.kind !== "geodata" || this.location.origin.lat === null || this.location.origin.lon === null) {
       return { ok: false, fallbackReason: `${this.location.name} is missing a geodata origin.`, attributions: [] };
     }
     const manifestUrl = this.location.manifestUrl ?? `/maps/${this.location.id}/manifest.json`;
+    let backdropBuf: ArrayBuffer | null = null;
     try {
       const manifest = (await fetchJson(manifestUrl)) as MapManifest;
-      const terrainBuf = await fetchBuffer(manifest.terrain.url);
-      const buildingsJson = (await fetchJson(manifest.buildingsUrl)) as { buildings: BuildingFootprint[] };
+      const [
+        terrainBuf,
+        buildingsJson,
+        waterJson,
+        heroJson,
+        depthHeader,
+        depthBuf,
+        materialHeader,
+        materialBuf,
+        surfaces,
+        loadedBackdrop,
+      ] = await Promise.all([
+        fetchBuffer(manifest.terrain.url),
+        fetchJson(manifest.buildingsUrl) as Promise<{ buildings: BuildingFootprint[] }>,
+        manifest.waterUrl ? (fetchJson(manifest.waterUrl) as Promise<{ polygons?: WaterPolygon[] }>) : Promise.resolve(null),
+        manifest.heroUrl ? (fetchJson(manifest.heroUrl) as Promise<MaleconHeroData>) : Promise.resolve(null),
+        manifest.waterDepthUrl && manifest.waterDepthHeaderUrl
+          ? (fetchJson(manifest.waterDepthHeaderUrl) as Promise<RasterHeader>)
+          : Promise.resolve(null),
+        manifest.waterDepthUrl && manifest.waterDepthHeaderUrl ? fetchBuffer(manifest.waterDepthUrl) : Promise.resolve(null),
+        manifest.surfaceMaterialUrl && manifest.surfaceMaterialHeaderUrl
+          ? (fetchJson(manifest.surfaceMaterialHeaderUrl) as Promise<RasterHeader>)
+          : Promise.resolve(null),
+        manifest.surfaceMaterialUrl && manifest.surfaceMaterialHeaderUrl
+          ? fetchBuffer(manifest.surfaceMaterialUrl)
+          : Promise.resolve(null),
+        manifest.surfacesUrl
+          ? (fetchJson(manifest.surfacesUrl) as Promise<{ polygons?: SurfacePolygon[]; ways?: SurfaceWay[] }>)
+          : Promise.resolve(null),
+        manifest.terrain.backdropUrl ? fetchBuffer(manifest.terrain.backdropUrl) : Promise.resolve(null),
+      ]);
+      backdropBuf = loadedBackdrop;
       this.manifest = manifest;
       this.grid = decodeTerrainBin(terrainBuf);
       this.buildings = buildingsJson.buildings ?? [];
@@ -123,8 +158,7 @@ export class GeodataWorld implements World {
       this.waterIndex = new WaterPolygonIndex([]);
       this.surfacePolygons = [];
       this.surfaceWays = [];
-      if (manifest.waterUrl) {
-        const waterJson = (await fetchJson(manifest.waterUrl)) as { polygons?: WaterPolygon[] };
+      if (waterJson) {
         this.waterPolygons = (waterJson.polygons ?? []).map((poly) => ({
           outer: waterOuterRing(poly),
           inners: poly.inners ?? [],
@@ -133,27 +167,21 @@ export class GeodataWorld implements World {
       }
       this.waterIndex = new WaterPolygonIndex(this.waterPolygons);
       this.carveWater();
-      if (manifest.heroUrl) {
-        this.hero = (await fetchJson(manifest.heroUrl)) as MaleconHeroData;
+      if (heroJson) {
+        this.hero = heroJson;
         this.hero.props = this.hero.props.filter(
           (prop) => !this.buildings.some((building) => pointInRingNed(prop.north, prop.east, building.ring)),
         );
       }
-      if (manifest.waterDepthUrl && manifest.waterDepthHeaderUrl) {
-        this.depthHeader = (await fetchJson(manifest.waterDepthHeaderUrl)) as RasterHeader;
-        const depthBuf = await fetchBuffer(manifest.waterDepthUrl);
+      if (depthHeader && depthBuf) {
+        this.depthHeader = depthHeader;
         this.depthValues = new Float32Array(depthBuf.slice(0));
       }
-      if (manifest.surfaceMaterialUrl && manifest.surfaceMaterialHeaderUrl) {
-        this.materialHeader = (await fetchJson(manifest.surfaceMaterialHeaderUrl)) as RasterHeader;
-        const materialBuf = await fetchBuffer(manifest.surfaceMaterialUrl);
+      if (materialHeader && materialBuf) {
+        this.materialHeader = materialHeader;
         this.materialValues = new Uint8Array(materialBuf.slice(0));
       }
-      if (manifest.surfacesUrl) {
-        const surfaces = (await fetchJson(manifest.surfacesUrl)) as {
-          polygons?: SurfacePolygon[];
-          ways?: SurfaceWay[];
-        };
+      if (surfaces) {
         this.surfacePolygons = surfaces.polygons ?? [];
         this.surfaceWays = surfaces.ways ?? [];
       }
@@ -185,30 +213,12 @@ export class GeodataWorld implements World {
     this.focus = spawn;
     this.ensureChunksAround(spawn, 0.2, true);
     if (this.hero && this.grid) {
-      let backdrop = null;
-      if (this.manifest?.terrain.backdropUrl) {
-        backdrop = decodeBackdrop(await fetchBuffer(this.manifest.terrain.backdropUrl));
-      }
+      const backdrop = backdropBuf ? decodeBackdrop(backdropBuf) : null;
       const bounds = this.manifest?.bounds?.playable?.ned;
       const built = buildMaleconHero(this.hero, this.grid, backdrop, bounds, (north, east) => this.waterIndex.contains(north, east));
       this.visualRoot.add(built.visual);
-      const { dressMalecon } = await import("./maleconArt");
-      const art = await dressMalecon(
-        this.hero,
-        this.grid,
-        backdrop,
-        (north, east) => this.waterIndex.contains(north, east),
-        this.buildings,
-      );
-      this.grassMap = (art.userData.grass as THREE.Texture | null) ?? null;
-      const hidden = (art.userData.hide as string[] | undefined) ?? [];
-      built.visual.traverse((obj) => {
-        if (hidden.includes(obj.name)) obj.visible = false;
-      });
-      this.visualRoot.add(art);
-      this.visualRoot.traverse((obj) => {
-        if (obj.name.startsWith("terrain-")) this.paintGrass(obj as THREE.Mesh);
-      });
+      this.heroBackdrop = backdrop;
+      this.heroVisual = built.visual;
       for (const child of [...built.collision.children]) {
         this.collisionRoot.add(child);
         this.addNedCollider(child);
@@ -217,6 +227,8 @@ export class GeodataWorld implements World {
       buildBvh(this.collisionRoot);
       buildBvh(this.collisionNed);
       buildBvh(this.collisionStructures);
+      // Collision and the hero proxies are enough to fly. The app starts art after simReady.
+      if (!options.deferArt) await this.dressHeroArt();
     }
 
     const items = openDataAttributions(this.location.id);
@@ -228,7 +240,46 @@ export class GeodataWorld implements World {
     };
   }
 
+  /** Attach Malecón art after the sim is ready. Safe to call more than once. */
+  finishMaleconArt(): Promise<void> {
+    if (!this.artPromise) this.artPromise = this.dressHeroArt();
+    return this.artPromise;
+  }
+
+  private async dressHeroArt(): Promise<void> {
+    if (!this.hero || !this.grid || !this.heroVisual) return;
+    const generation = this.artGeneration;
+    const hero = this.hero;
+    const grid = this.grid;
+    const visual = this.heroVisual;
+    const { dressMalecon } = await import("./maleconArt");
+    const art = await dressMalecon(
+      hero,
+      grid,
+      this.heroBackdrop,
+      (north, east) => this.waterIndex.contains(north, east),
+      this.buildings,
+    );
+    if (generation !== this.artGeneration || this.heroVisual !== visual) {
+      disposeGroup(art);
+      return;
+    }
+    this.grassMap = (art.userData.grass as THREE.Texture | null) ?? null;
+    const hidden = (art.userData.hide as string[] | undefined) ?? [];
+    visual.traverse((obj) => {
+      if (hidden.includes(obj.name)) obj.visible = false;
+    });
+    this.visualRoot.add(art);
+    this.visualRoot.traverse((obj) => {
+      if (obj.name.startsWith("terrain-")) this.paintGrass(obj as THREE.Mesh);
+    });
+  }
+
   unload(): void {
+    this.artGeneration += 1;
+    this.artPromise = null;
+    this.heroBackdrop = null;
+    this.heroVisual = null;
     if (this.nedRoot.parent) this.nedRoot.parent.remove(this.nedRoot);
     disposeGroup(this.visualRoot);
     disposeGroup(this.collisionRoot);

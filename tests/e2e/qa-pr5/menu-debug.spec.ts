@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { writeFileSync } from "node:fs";
+import { expectSimReady } from "../simReady";
 async function mockPad(page: Page) {
   await page.addInitScript(() => {
     const buttons = Array.from({ length: 18 }, () => ({ pressed: false, touched: false, value: 0 }));
@@ -12,7 +13,7 @@ const vis = (page: Page) => page.getByTestId("weather-panel").isVisible();
 test("debug menu buttons", async ({ page }) => {
   const o: any = {};
   await mockPad(page); await page.goto("/?dev=1");
-  await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
+  await expectSimReady(page);
   await page.getByTestId("fly-button").click(); await page.waitForTimeout(800);
   const open = async () => { if (!(await vis(page))) { await press(page, 9, true); await page.waitForTimeout(200); await press(page, 9, false); await page.waitForTimeout(300); } return vis(page); };
   o.open1 = await open();

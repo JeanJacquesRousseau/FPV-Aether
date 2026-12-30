@@ -1,5 +1,6 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { expect, test, type Page } from "@playwright/test";
+import { expectSimReady } from "./simReady";
 
 const previewPort = 4181;
 const previewUrl = `http://127.0.0.1:${previewPort}`;
@@ -81,7 +82,7 @@ test.describe("production keyboard and pad takeoff", () => {
     await expect(page.getByTestId("wip-preview-menu")).toContainText("WIP preview");
     await expect(page.getByTestId("wip-preview-menu")).not.toContainText("dev");
     await expect(page.getByTestId("weather-toggle")).toBeHidden();
-    await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
+    await expectSimReady(page);
     const favicon = await page.request.get(`${previewUrl}/favicon.ico`);
     expect(favicon.ok()).toBe(true);
 
@@ -101,7 +102,7 @@ test.describe("production keyboard and pad takeoff", () => {
   test("keyboard still arms and climbs after a 1.5 s main-thread stall", async ({ page }) => {
     test.setTimeout(90_000);
     await page.goto(`${previewUrl}/`);
-    await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
+    await expectSimReady(page);
     await page.getByTestId("fly-button").click();
     await expect(page.getByTestId("osd")).toBeVisible();
     await page.evaluate(() => {
@@ -138,7 +139,7 @@ test.describe("production keyboard and pad takeoff", () => {
       navigator.getGamepads = () => [pad as unknown as Gamepad];
     });
     await page.goto(`${previewUrl}/`);
-    await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
+    await expectSimReady(page);
     await page.getByTestId("fly-button").click();
     await expect(page.getByTestId("osd")).toBeVisible();
 
@@ -168,7 +169,7 @@ test.describe("production keyboard and pad takeoff", () => {
       navigator.getGamepads = () => [pad as unknown as Gamepad];
     });
     await page.goto(`${previewUrl}/`);
-    await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
+    await expectSimReady(page);
     await page.getByTestId("fly-button").click();
     await expect(page.getByTestId("osd")).toBeVisible();
     await page.evaluate(() => {
@@ -204,7 +205,7 @@ test.describe("production keyboard and pad takeoff", () => {
       navigator.getGamepads = () => [pad as unknown as Gamepad];
     });
     await page.goto(`${previewUrl}/`);
-    await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
+    await expectSimReady(page);
     await page.getByTestId("flight-mode-selector").selectOption("acro");
     await page.getByTestId("fly-button").click();
     await expect(page.getByTestId("osd")).toBeVisible();
@@ -282,7 +283,7 @@ test.describe("production keyboard and pad takeoff", () => {
   test("disarmed aircraft does not slide on the spawn pad", async ({ page }) => {
     test.setTimeout(60_000);
     await page.goto(`${previewUrl}/`);
-    await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
+    await expectSimReady(page);
     await page.getByTestId("fly-button").click();
     await expect(page.getByTestId("osd")).toBeVisible();
     const start = await page.evaluate(() => (window as unknown as { __AETHER_DEBUG__?: { position?: { x: number; y: number } } }).__AETHER_DEBUG__?.position);
@@ -311,7 +312,7 @@ test.describe("production keyboard and pad takeoff", () => {
       navigator.getGamepads = () => [pad as unknown as Gamepad];
     });
     await page.goto(`${previewUrl}/`);
-    await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
+    await expectSimReady(page);
     await page.getByTestId("flight-mode-selector").selectOption("acro");
     await page.getByTestId("fly-button").click();
     await armMockPad(page);

@@ -23,6 +23,7 @@ export async function loadLocationWorld(
   context: WorldLoadContext,
   previous: World | null,
   spawnId?: string,
+  options: { deferArt?: boolean } = {},
 ): Promise<LoadedWorld> {
   previous?.unload();
 
@@ -40,7 +41,7 @@ export async function loadLocationWorld(
   }
 
   const geodata = new GeodataWorld(location, spawnId);
-  const result = await geodata.load(context);
+  const result = await geodata.load(context, options);
   if (result.ok) {
     return {
       world: geodata,

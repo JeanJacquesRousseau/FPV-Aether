@@ -2,6 +2,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { createServer } from "node:net";
 import { expect, test, type Page } from "@playwright/test";
 import { OSD_LAYOUT } from "../../src/ui/osd/layout";
+import { expectSimReady } from "./simReady";
 
 let previewPort = 0;
 let previewUrl = "";
@@ -76,7 +77,7 @@ test.afterAll(() => {
 async function openFlight(page: Page, width: number, height: number): Promise<void> {
   await page.setViewportSize({ width, height });
   await page.goto(`${previewUrl}/`);
-  await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
+  await expectSimReady(page);
   await page.getByTestId("fly-button").click();
   await expect(page.getByTestId("osd")).toBeVisible();
   await page.evaluate(() => document.body.classList.add("osd-capture"));

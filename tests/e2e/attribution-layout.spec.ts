@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { expectSimReady } from "./simReady";
 
 const VIEWPORTS = [
   { width: 1920, height: 1080 },
@@ -88,7 +89,7 @@ for (const viewport of VIEWPORTS) {
         if (storageBlocked) await blockStorage(page);
         await page.setViewportSize(viewport);
         await page.goto("/?dev=1");
-        await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
+        await expectSimReady(page);
         await page.getByTestId("location-selector").selectOption("mtl-olympic-stadium");
         await expect(page.getByTestId("location-selector")).toHaveValue("mtl-olympic-stadium");
         await page.waitForTimeout(1500);
