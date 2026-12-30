@@ -75,6 +75,29 @@ test.describe("production keyboard and pad takeoff", () => {
     expect(debug?.failsafe).toBe(false);
   });
 
+  test("keyboard still arms and climbs after a 1.5 s main-thread stall", async ({ page }) => {
+    test.setTimeout(90_000);
+    await page.goto(`${previewUrl}/`);
+    await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
+    await page.getByTestId("fly-button").click();
+    await expect(page.getByTestId("osd")).toBeVisible();
+    await page.evaluate(() => {
+      const start = performance.now();
+      while (performance.now() - start < 1500) {
+        // Block the main thread the way a slow headless ReadPixels frame does.
+      }
+    });
+    await page.keyboard.press("Space");
+    await expect(page.getByTestId("osd-rec")).toHaveText("REC");
+    const startZ = await nedDownM(page);
+    await page.keyboard.down("KeyR");
+    await expect.poll(async () => climbM(page, startZ), { timeout: 8000 }).toBeGreaterThan(1.5);
+    await page.keyboard.up("KeyR");
+    await expect(page.getByTestId("osd-prompt")).not.toHaveText(/signal lost/i);
+    const debug = await page.evaluate(() => (window as unknown as { __AETHER_DEBUG__?: { failsafe?: boolean } }).__AETHER_DEBUG__);
+    expect(debug?.failsafe).toBe(false);
+  });
+
   test("mocked pad arms with the stick down, then climbs from centre", async ({ page }) => {
     test.setTimeout(90_000);
     await page.addInitScript(() => {
@@ -118,6 +141,58 @@ test.describe("production keyboard and pad takeoff", () => {
     const startZ = await nedDownM(page);
     await setPad(0, false);
     await page.waitForTimeout(200);
+    await setPad(-1, false);
+    await expect.poll(async () => climbM(page, startZ), { timeout: 8000 }).toBeGreaterThan(1.5);
+    await expect(page.getByTestId("osd-prompt")).not.toHaveText(/signal lost/i);
+  });
+
+  test("mocked pad still arms and climbs after a 1.5 s main-thread stall", async ({ page }) => {
+    test.setTimeout(90_000);
+    await page.addInitScript(() => {
+      const buttons = Array.from({ length: 18 }, () => ({ pressed: false, touched: false, value: 0 }));
+      const pad = {
+        id: "Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 09cc)",
+        index: 0,
+        connected: true,
+        mapping: "standard",
+        timestamp: 1,
+        axes: [0, 1, 0, 0],
+        buttons,
+      };
+      (window as unknown as { __mockPad: typeof pad }).__mockPad = pad;
+      navigator.getGamepads = () => [pad as unknown as Gamepad];
+    });
+    await page.goto(`${previewUrl}/`);
+    await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
+    await page.getByTestId("fly-button").click();
+    await expect(page.getByTestId("osd")).toBeVisible();
+    await page.evaluate(() => {
+      const start = performance.now();
+      while (performance.now() - start < 1500) {
+        // Block the main thread the way a slow headless ReadPixels frame does.
+      }
+    });
+
+    const setPad = async (throttleAxis: number, arm: boolean) => {
+      await page.evaluate(
+        ([axis, pressed]) => {
+          const pad = (window as unknown as { __mockPad: { axes: number[]; buttons: { pressed: boolean; value: number }[]; timestamp: number } }).__mockPad;
+          pad.axes[1] = axis;
+          pad.buttons[0]!.pressed = pressed;
+          pad.buttons[0]!.value = pressed ? 1 : 0;
+          pad.timestamp += 1;
+        },
+        [throttleAxis, arm] as const,
+      );
+    };
+
+    await setPad(1, false);
+    await page.waitForTimeout(100);
+    await setPad(1, true);
+    await page.waitForTimeout(80);
+    await setPad(1, false);
+    await expect(page.getByTestId("osd-rec")).toHaveText("REC");
+    const startZ = await nedDownM(page);
     await setPad(-1, false);
     await expect.poll(async () => climbM(page, startZ), { timeout: 8000 }).toBeGreaterThan(1.5);
     await expect(page.getByTestId("osd-prompt")).not.toHaveText(/signal lost/i);

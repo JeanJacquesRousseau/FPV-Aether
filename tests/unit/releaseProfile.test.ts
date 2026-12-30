@@ -109,7 +109,8 @@ describe("release profile", () => {
     expect(aircraft.aircraft.some((item) => item.id === "dji-avata-2")).toBe(true);
     expect(locations.locations.some((item) => item.id === "cabarete")).toBe(true);
     const puerto = locations.locations.find((item) => item.id === "puerto-plata")!;
-    expect(applyReleaseSpawns(puerto).spawns).toHaveLength(4);
+    expect(visibleLocations(locations, false)[0]!.spawns).toHaveLength(3);
+    expect(applyReleaseSpawns(puerto).spawns.map((spawn) => spawn.id)).toContain("pp-fortaleza-san-felipe");
     expect(puerto.spawns.length).toBeGreaterThan(2);
   });
 

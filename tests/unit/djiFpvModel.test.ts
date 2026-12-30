@@ -114,6 +114,7 @@ describe("frozen DJI FPV model", () => {
     expect(sweepIntersections(model, 1)).toBe(0);
     expect(sweepIntersections(model, 2)).toBe(0);
     const mount = model.cameraMount;
+    expect(model.root.name).toBe("aircraft-dji-fpv");
     expect(mount.name).toBe("camera_mount");
     expect(mount.position.x).toBeCloseTo(0, 6);
     expect(mount.position.y).toBeCloseTo(0.008, 6);

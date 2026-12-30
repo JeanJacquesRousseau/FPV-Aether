@@ -327,7 +327,8 @@ export async function startApp(): Promise<void> {
       requestAnimationFrame(tick);
       return;
     }
-    const frameDt = Math.min(0.05, (now - last) / 1000);
+    // A stall or hidden tab must not dump seconds of physics into one frame.
+    const frameDt = Math.min(0.25, (now - last) / 1000);
     last = now;
     const size = resizeRenderer(renderer, canvas);
     rig.setAspect(size.aspect);
@@ -609,6 +610,9 @@ export async function startApp(): Promise<void> {
     environmentRenderer.setClock(weather.localDate, weather.localHour);
     input.resetFlightState();
     loop = new SimulationLoop(model, world, {
+      // Match the 0.25 s frame clamp so a slow headless frame still advances real time,
+      // while a multi-second stall still drops the excess instead of exploding.
+      maxStepsPerFrame: 250,
       afterStep: (state, previous) => {
         if (!world) return state;
         const radius = 0.12;
