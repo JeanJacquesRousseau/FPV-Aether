@@ -77,7 +77,7 @@ export class AnalogOsd {
     const insetX = cssWidth * 0.05;
     const insetBottom = cssHeight * 0.05;
     const insetTop = Math.max(cssHeight * 0.05, frame.topInsetPx ?? 0);
-    const cornerReserve = 36;
+    const cornerReserve = cssWidth >= 900 ? 120 : 36;
     const safeW = Math.max(1, cssWidth - insetX * 2 - cornerReserve);
     const safeH = Math.max(1, cssHeight - insetTop - insetBottom);
     const glyphW = CHAR_W * scale;

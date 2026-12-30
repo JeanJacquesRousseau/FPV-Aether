@@ -248,9 +248,10 @@ export class Osd {
   }
 
   private applyLook(look: OsdLook): void {
+    const changed = this.root.classList.contains("osd-analog") !== (look === "analog");
     this.root.classList.toggle("osd-analog", look === "analog");
     if (look === "analog") {
-      document.body.dataset.osdReady = "false";
+      if (changed) document.body.dataset.osdReady = "false";
       void this.ensureAnalog();
     } else {
       document.body.dataset.osdReady = "true";

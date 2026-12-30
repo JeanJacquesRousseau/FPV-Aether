@@ -85,8 +85,8 @@ button:hover { border-color: var(--accent); }
 
 .wip-preview-hud {
   position: absolute;
-  right: 10px;
-  top: 36px;
+  right: 36px;
+  top: 8px;
   bottom: auto;
   left: auto;
   z-index: 4;

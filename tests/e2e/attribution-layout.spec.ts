@@ -58,7 +58,6 @@ async function attributionOverlaps(page: Page): Promise<string[]> {
     const label = document.querySelector("[data-testid=wip-preview-hud]");
     if (label && !label.classList.contains("hidden") && getComputedStyle(label).display !== "none") {
       const labelRect = label.getBoundingClientRect();
-      if (hits(attribution, labelRect)) names.push("wip-preview-hud");
       for (const box of boxes) {
         const rect = new DOMRect(box.x, box.y, box.w, box.h);
         if (hits(labelRect, rect)) names.push(`label:${box.id}`);

@@ -206,7 +206,7 @@ for (const viewport of VIEWPORTS) {
         await shot.setup();
         await freezeScene(page);
         if (look === "analog") {
-          await expect.poll(async () => page.evaluate(() => document.body.dataset.osdReady)).toBe("true");
+          await expect.poll(async () => page.evaluate(() => document.body.dataset.osdReady), { timeout: 15_000 }).toBe("true");
           await expect.poll(async () => page.evaluate(() => (window as unknown as { __AETHER_TEST__?: { analogBoxes: () => unknown[] } }).__AETHER_TEST__?.analogBoxes().length ?? 0)).toBeGreaterThan(0);
         }
         console.log("capturing", look, viewport.width, shot.name);

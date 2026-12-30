@@ -48,7 +48,7 @@ export function chooseAnalogGrid(cssWidth: number, cssHeight: number, topInsetPx
   const insetBottom = cssHeight * 0.05;
   const insetTop = Math.max(cssHeight * 0.05, topInsetPx);
   // Keep the top-right corner free for the attribution control and preview label.
-  const cornerReserve = 36;
+  const cornerReserve = cssWidth >= 900 ? 120 : 36;
   const safeW = Math.max(1, cssWidth - insetX * 2 - cornerReserve);
   const safeH = Math.max(1, cssHeight - insetTop - insetBottom);
   const fit = (cols: number, rows: number) => {
@@ -57,7 +57,7 @@ export function chooseAnalogGrid(cssWidth: number, cssHeight: number, topInsetPx
       const cellH = 18 * scale + 1;
       if (cols * cellW <= safeW && rows * cellH <= safeH) return scale;
     }
-    return 1;
+    return 0;
   };
   const wide = analogCanvasSize(cssWidth);
   const compactRows = Math.max(7, Math.min(9, Math.floor(safeH / 37)));
@@ -73,7 +73,11 @@ export function chooseAnalogGrid(cssWidth: number, cssHeight: number, topInsetPx
   const narrowRows = Math.max(6, Math.min(9, Math.floor(safeH / 37)));
   const narrowScale = fit(narrowCols, narrowRows);
   if (narrowScale >= 2) return { cols: narrowCols, rows: narrowRows, scale: narrowScale, compact: true };
-  return options.reduce((winner, option) => (option.scale > winner.scale ? option : winner));
+  const fitting = options.filter((option) => option.scale >= 1);
+  if (fitting.length) return fitting.reduce((winner, option) => (option.scale > winner.scale ? option : winner));
+  const rows = Math.max(6, Math.min(16, Math.floor(safeH / 19)));
+  const cols = Math.max(16, Math.min(30, Math.floor(safeW / 13)));
+  return { cols, rows, scale: 1, compact: true };
 }
 
 export function planAnalogLayout(input: AnalogLayoutInput): AnalogSlot[] {
