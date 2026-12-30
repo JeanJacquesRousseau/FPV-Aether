@@ -19,6 +19,8 @@ if (build.status !== 0) {
   process.exit(build.status ?? 1);
 }
 
+// _headers is parsed by Workers static assets and is not a downloadable file.
+// The Worker still owns the /fpv redirect, so _redirects stays out of the upload.
 writeFileSync(
   join(outRoot, "_headers"),
   `/*
@@ -41,6 +43,5 @@ writeFileSync(
   Cache-Control: public, max-age=31536000, immutable
 `,
 );
-
-writeFileSync(join(outRoot, "_redirects"), `/fpv /fpv/ 301\n`);
+writeFileSync(join(outRoot, ".assetsignore"), "_redirects\n");
 console.log(`build:cf wrote ${outDir}`);
