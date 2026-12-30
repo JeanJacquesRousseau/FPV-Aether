@@ -146,6 +146,13 @@ export interface AircraftParams {
       maxHorizontalAccelMps2: number;
       maxVerticalAccelMps2: number;
     };
+    /** Optional vertical setpoint shaper (v1.3.3). Engineering estimates. Enabled by default on DJI FPV; supplying this object enables it on other aircraft. */
+    gps?: {
+      /** Engineering estimate. Vertical acceleration/deceleration limit, m/s². A number applies to all GPS modes. Defaults: cine 7.5, normal 7.5, sport 8.0. */
+      verticalDecelMaxMps2?: number | { cine?: number; normal?: number; sport?: number };
+      /** Engineering estimate. Vertical jerk limit, m/s³. Default 35. */
+      verticalJerkMaxMps3?: number;
+    };
   };
 
   sources?: Record<string, ParamSource>;

@@ -441,19 +441,53 @@ export class EnvironmentModel implements EnvironmentProvider {
    * Reset the environment whenever physics resets.
    */
   sample(t: number, p: Vec3): EnvironmentSample {
-    if (!Number.isFinite(t) || t < 0) throw new RangeError("Invalid simulation time.");
+    try {
+      return this.sampleClock(t, p);
+    } catch (error) {
+      // A clock gap must not escape into the render loop. Resync and keep flying.
+      console.error("Environment sample failed; resyncing the environment clock.", error);
+      if (Number.isFinite(t) && t >= 0) this.state.timeS = t;
+      try {
+        return this.sampleInto(p, this.reusable);
+      } catch (recoveryError) {
+        console.error("Environment sample recovery failed.", recoveryError);
+        return this.reusable;
+      }
+    }
+  }
+
+  private sampleClock(t: number, p: Vec3): EnvironmentSample {
+    if (!Number.isFinite(t) || t < 0) {
+      console.error("Environment sample ignored an invalid simulation time.", t);
+      return this.sampleInto(p, this.reusable);
+    }
+    if (t < this.state.timeS - 1e-6) {
+      // Reset and respawn can move physics time backwards. Follow the new clock
+      // instead of throwing into the caller.
+      console.error("Environment clock resynced after simulation time moved backwards.");
+      this.state.timeS = t;
+      this.hasPrevious = false;
+    }
     const delta = t - this.state.timeS;
-    if (delta < -1e-6) throw new RangeError("Simulation time moved backwards; reset the environment.");
     this.applyTransition();
     if (delta > 1e-9) {
-      if (this.hasPrevious) {
-        this.velocity.x = (p.x - this.previous.x) / delta;
-        this.velocity.y = (p.y - this.previous.y) / delta;
-        this.velocity.z = (p.z - this.previous.z) / delta;
-      } else {
-        this.velocity.x = this.velocity.y = this.velocity.z = 0;
+      // step() rejects dt outside [0, 1]. A crash hold, pause, or hidden-tab gap
+      // larger than that is advanced in 1 ms slices, the physics step.
+      const slice = delta > 1 ? 0.001 : delta;
+      let cursor = this.state.timeS;
+      while (t - cursor > 1e-9) {
+        const dt = Math.min(slice, t - cursor);
+        if (this.hasPrevious) {
+          this.velocity.x = (p.x - this.previous.x) / dt;
+          this.velocity.y = (p.y - this.previous.y) / dt;
+          this.velocity.z = (p.z - this.previous.z) / dt;
+        } else {
+          this.velocity.x = this.velocity.y = this.velocity.z = 0;
+        }
+        this.step(p, this.velocity, dt);
+        cursor = this.state.timeS;
+        this.savePosition(p);
       }
-      this.step(p, this.velocity, delta);
       this.state.timeS = t;
     }
     if (!this.hasPrevious) {

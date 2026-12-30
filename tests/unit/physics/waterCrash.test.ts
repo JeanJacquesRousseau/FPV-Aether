@@ -91,7 +91,9 @@ describe("QA F3-10 water crash", () => {
     model.init(nazgul(), { position: { x: 0, y: 0, z: -0.05 }, yawRad: 0 });
     const world = new WaterHitWorld();
     model.getSimulator().body.s.v = { x: 0, y: 0, z: 4 };
-    model.step(inputs(false), PHYSICS_DT, world);
+    for (let i = 0; i < 40 && model.getCrashHint() !== "CRASH: WATER"; i++) {
+      model.step(inputs(false), PHYSICS_DT, world);
+    }
     expect(model.getCrashHint()).toBe("CRASH: WATER");
     expect(model.getState().armed).toBe(false);
   });

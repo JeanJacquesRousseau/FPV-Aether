@@ -158,7 +158,7 @@ export async function startApp(): Promise<void> {
   fillFlightModeSelectors(aircraft, aircraft.physics.control.defaultMode);
   rig.setFlightMode(aircraft.physics.control.defaultMode);
   input.setFlightMode(aircraft.physics.control.defaultMode);
-  input.setCentredHover(!devCatalog);
+  input.setCentredHover(!devCatalog, 0.5822);
   syncCameraTiltLimits(aircraft, settings);
   showAircraftNote(aircraft);
 
@@ -315,6 +315,7 @@ export async function startApp(): Promise<void> {
 
   let last = performance.now();
   const tick = (now: number) => {
+    try {
     // A stall or hidden tab must not dump seconds of physics into one frame.
     const frameDt = Math.min(0.25, (now - last) / 1000);
     last = now;
@@ -390,7 +391,7 @@ export async function startApp(): Promise<void> {
         rig.setConfig(cameraConfig(aircraft, settings));
         syncCameraTiltLimits(aircraft, settings);
       }
-      if (model.getCrashHint?.()) {
+      if (model.getCrashHint?.()?.startsWith("CRASH")) {
         input.setArmed(false);
       }
 
@@ -510,7 +511,17 @@ export async function startApp(): Promise<void> {
     environmentRenderer.render(renderer, scene, rig.active(), rig.mode === "fpv" && flying);
     publishDebug();
     document.body.dataset.simReady = "true";
-    requestAnimationFrame(tick);
+    } catch (error) {
+      console.error("Flight frame failed; recovering so the page keeps running.", error);
+      try {
+        const state = model.getState();
+        envModel.sample(state.time, state.position);
+      } catch (recoveryError) {
+        console.error("Flight frame recovery failed.", recoveryError);
+      }
+    } finally {
+      requestAnimationFrame(tick);
+    }
   };
   requestAnimationFrame(tick);
 
@@ -838,8 +849,12 @@ export async function startApp(): Promise<void> {
       weatherPresetId: currentPresetId(),
       failsafe: input.isFailsafe(),
       armed: input.isArmed(),
+      armBlockReason: input.getArmBlockReason(),
+      crashHint: model.getCrashHint?.() ?? null,
       position: loop ? { ...loop.getInterpolatedState().position } : null,
       flying,
+      simTimeS: loop ? loop.getCurrentState().time : 0,
+      envTimeS: envModel.state.timeS,
     };
   }
 

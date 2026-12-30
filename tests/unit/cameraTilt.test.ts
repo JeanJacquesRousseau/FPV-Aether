@@ -134,7 +134,7 @@ describe("DJI FPV catalog camera", () => {
     const aspect = 16 / 9;
     const rig = new CameraRig(aspect, config);
     expect(rig.fpv.fov).toBeGreaterThan(1);
-    expect(config.positionM).toEqual([0, 0.008, -0.0955]);
+    expect(config.positionM).toEqual(mount.positionM);
   });
 
   it("holds the horizon in Normal and Sport and rolls with the body in Manual at ±30°", async () => {

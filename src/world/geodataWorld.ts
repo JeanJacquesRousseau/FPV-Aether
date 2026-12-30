@@ -3,12 +3,13 @@ import { geoToNed, headingDegToYawRad } from "../coords/geo";
 import { createNedRenderRoot } from "../coords/nedRender";
 import { GLTF_RENDER_BASIS } from "../physics/frames";
 import { quatFromYaw } from "../physics/math";
-import type { CollisionHit, GroundSample, Vec3 } from "../physics/types";
+import type { CollisionHit, GroundSample, NativeSweepHit, Vec3 } from "../physics/types";
 import type { LocationDefinition, LocationSpawn } from "../data/locationsCatalog";
 import { resolveSpawn } from "../data/locationsCatalog";
 import { openDataAttributions } from "./attributions";
 import { buildBvh, installBvh } from "./bvh";
 import { raycastNedLocal } from "./nedCollision";
+import { invalidateSphereSweepCache, sweepSphereRoot } from "./sphereSweep";
 import { buildBuildingsMesh, buildTerrainSurfaces, type BuildingFootprint } from "./meshBuild";
 import { isWaterSurface, WaterPolygonIndex, type WaterPolygon } from "./waterMask";
 import {
@@ -140,6 +141,7 @@ export class GeodataWorld implements World {
     disposeGroup(this.visualRoot);
     disposeGroup(this.collisionRoot);
     this.collisionNed.clear();
+    invalidateSphereSweepCache(this.collisionNed);
     this.nedRoot.clear();
     this.loadedChunks.clear();
     this.pendingChunks.clear();
@@ -337,6 +339,18 @@ export class GeodataWorld implements World {
     return hit ? this.tagWaterHit(hit) : null;
   }
 
+  sweepCollision(from: Vec3, to: Vec3, radius: number): NativeSweepHit | null {
+    const hit = sweepSphereRoot(this.collisionNed, from, to, radius);
+    if (!hit) return null;
+    const tagged = this.tagWaterHit({
+      point: hit.point,
+      normal: hit.normal,
+      distance: 0,
+      surface: hit.surface,
+    });
+    return { ...hit, surface: tagged.surface };
+  }
+
   isCollisionReady(position: Vec3, radiusM = 0.2): boolean {
     if (!this.landmarkChunksReady(position, radiusM)) return false;
     return this.gate.isCollisionReady(position, radiusM);
@@ -488,6 +502,7 @@ export class GeodataWorld implements World {
     buildBvh(this.collisionNed);
     this.nedRoot.updateMatrixWorld(true);
     this.collisionNed.updateMatrixWorld(true);
+    invalidateSphereSweepCache(this.collisionNed);
     this.loadedChunks.add(id);
     this.invalidateEnvironmentWater();
   }
@@ -586,6 +601,7 @@ export class GeodataWorld implements World {
       this.addNedCollider(mount.collisionRoot);
       buildBvh(this.collisionNed);
       this.collisionNed.updateMatrixWorld(true);
+      invalidateSphereSweepCache(this.collisionNed);
       this.nedRoot.updateMatrixWorld(true);
       this.landmarkCollisionReady = true;
       this.invalidateEnvironmentWater();

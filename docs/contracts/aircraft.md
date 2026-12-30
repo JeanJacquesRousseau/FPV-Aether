@@ -141,6 +141,8 @@ interface AircraftDefinition {
 
 `AircraftParams` follows `data/aircraft-params.schema.ts`. Catalog `rates` must match `physics.control.rates`.
 
+Optional `physics.control.gps` enables the vertical setpoint shaper. `verticalDecelMaxMps2` is a number or `{ cine, normal, sport }` in m/s² (defaults 7.5 / 7.5 / 8.0). `verticalJerkMaxMps3` defaults to 35. The shaper is on by default for the DJI FPV.
+
 Actual-rate catalog numbers are Betaflight CLI values: center sensitivity = `rcRate * 10` deg/s, max rate = `superRate * 10` deg/s, expo = `expo / 100`. Classic Betaflight rates remain supported.
 
 ### License rules

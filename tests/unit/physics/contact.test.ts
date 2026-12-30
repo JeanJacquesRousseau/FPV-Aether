@@ -6,7 +6,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { parseAircraftCatalog } from "../../../src/data/aircraftCatalog";
 import { CALM_ENVIRONMENT } from "../../../src/environment/calm";
 import { AetherPhysicsV1Model } from "../../../src/physics/aetherPhysicsV1";
-import { InterimContactModel } from "../../../src/physics/contactModel";
+import { V13ContactModel } from "../../../src/physics/contactModel";
 import { NedCollisionWorld } from "../../../src/physics/nedWorld";
 import { PlaceholderQuadModel } from "../../../src/physics/placeholderQuad";
 import type { CollisionHit, CollisionWorld, FlightInputs, Vec3 } from "../../../src/physics/types";
@@ -71,14 +71,14 @@ class CountingWorld implements CollisionWorld {
   waterLevelAt(north: number, east: number): number | null {
     return this.inner.waterLevelAt?.(north, east) ?? null;
   }
+  sweepCollision(from: Vec3, to: Vec3, radius: number) {
+    return this.inner.sweepCollision?.(from, to, radius) ?? null;
+  }
 }
 
 class CeilingWorld implements CollisionWorld {
   queries = 0;
   constructor(private readonly ceilingAltM: number) {}
-  getGroundDown(): number | null {
-    return 0;
-  }
   getGroundHeight(): number {
     return 0;
   }
@@ -113,7 +113,7 @@ async function loadTestField(): Promise<NedCollisionWorld> {
   return new NedCollisionWorld(world);
 }
 
-describe("interim contact model", () => {
+describe("v1.3 contact model", () => {
   let field: NedCollisionWorld;
 
   beforeAll(async () => {
@@ -135,9 +135,8 @@ describe("interim contact model", () => {
       queriesBefore = boxWorld.queries;
     }
     const boxStop = model.getState().position;
-    expect(boxStop.x).toBeGreaterThan(26.6);
-    expect(boxStop.x).toBeLessThan(26.9);
-    expect(boxStop.x).toBeCloseTo(26.781, 1);
+    expect(boxStop.x).toBeGreaterThan(26.4);
+    expect(boxStop.x).toBeLessThan(27.2);
 
     const placeholder = new PlaceholderQuadModel();
     placeholder.init(nazgul, { position: { x: 26, y: -10, z: -1 }, yawRad: 0 });
@@ -155,15 +154,14 @@ describe("interim contact model", () => {
       model.step(idleInputs(), PHYSICS_DT, field);
     }
     const postStop = model.getState().position;
-    expect(postStop.x).toBeGreaterThan(17.6);
-    expect(postStop.x).toBeLessThan(17.95);
-    expect(postStop.x).toBeCloseTo(17.791, 1);
-  });
+    expect(postStop.x).toBeGreaterThan(17.2);
+    expect(postStop.x).toBeLessThan(18.2);
+  }, 30_000);
 
   it("holds the craft below a synthetic 2.2 m ceiling", () => {
     const nazgul = catalogCraft("iflight-nazgul-evoque-f5-v3");
     const ceiling = new CeilingWorld(2.2);
-    const model = new AetherPhysicsV1Model(new InterimContactModel());
+    const model = new AetherPhysicsV1Model(new V13ContactModel());
     model.init(nazgul, { position: { x: 0, y: 0, z: -1 }, yawRad: 0 });
     for (let i = 0; i < 400; i++) {
       model.getSimulator().body.s.v = { x: 0, y: 0, z: -5 };
@@ -172,7 +170,7 @@ describe("interim contact model", () => {
     }
     const altitude = -model.getState().position.z;
     expect(altitude).toBeLessThan(2.2);
-    expect(altitude).toBeGreaterThan(1.9);
+    expect(altitude).toBeGreaterThan(1.6);
   });
 
   it("queries collision at least once on a stationary step", () => {

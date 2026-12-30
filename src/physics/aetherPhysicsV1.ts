@@ -1,12 +1,11 @@
 import type { AircraftDefinition } from "../data/aircraftCatalog";
 import { DETAILED_FLIGHT_MODEL_ID } from "../data/aircraftCatalog";
-import { hitIsWater, InterimContactModel, type ContactModel } from "./contactModel";
+import { hitIsWater, V13ContactModel, waterSurfaceAltitudeM, type ContactModel } from "./contactModel";
 import type { AircraftParams, FlightModeId } from "./ref/aircraft-params.schema";
 import { NEUTRAL_ENVIRONMENT } from "../environment/neutral";
-import { G, qFromEuler, qnormalize, qrotate } from "./ref/math";
+import { qFromEuler, qnormalize } from "./ref/math";
 import { Simulator, type PilotInput, type Telemetry } from "./ref/simulator";
 import {
-  type CollisionHit,
   type CollisionWorld,
   type FlightInputs,
   type FlightModel,
@@ -14,10 +13,9 @@ import {
   type RigidBodyState,
   type SpawnPose,
 } from "./types";
-import { groundDownAt } from "./types";
 
 /**
- * FlightModel adapter for the physics-team v1.2 reference.
+ * FlightModel adapter for the physics-team v1.3.2 reference.
  * State is published in world NED / body FRD. The renderer converts to glTF.
  * Stick signs are the canonical RC frame: pitch +1 = stick forward = nose down.
  */
@@ -28,14 +26,16 @@ export class AetherPhysicsV1Model implements FlightModel {
   private lastArmed = false;
   private lastThrottle = 0;
   private onGround = false;
-  private contact: ContactModel = new InterimContactModel();
+  private contact: ContactModel = new V13ContactModel();
   private crashHint: string | null = null;
+  /** Safety disarm stays latched until the arm input returns to disarmed and rises again. */
+  private crashLatched = false;
+  private rearmReleased = false;
   private frozen: { position: { x: number; y: number; z: number }; orientation: { w: number; x: number; y: number; z: number } } | null =
     null;
   private selectedMode: FlightModeId | null = null;
-  private lastHit: CollisionHit | null = null;
 
-  constructor(contact: ContactModel = new InterimContactModel()) {
+  constructor(contact: ContactModel = new V13ContactModel()) {
     this.contact = contact;
   }
 
@@ -45,7 +45,7 @@ export class AetherPhysicsV1Model implements FlightModel {
       ? this.selectedMode
       : aircraft.physics.control.defaultMode;
     this.selectedMode = mode;
-    this.sim = new Simulator(aircraft.physics as AircraftParams, {
+    this.sim = new Simulator(paramsWithCatalogSpin(aircraft), {
       dt: 0.001,
       mode,
     });
@@ -58,30 +58,61 @@ export class AetherPhysicsV1Model implements FlightModel {
     if (Math.abs(dt - sim.dt) > 1e-12) {
       throw new Error(`aether-physics-v1 expects a ${sim.dt}s step, got ${dt}`);
     }
-    if (this.crashHint) {
-      this.holdCrash();
+    if (this.crashLatched) {
+      if (!inputs.armed) this.rearmReleased = true;
+      const rearmEdge = this.rearmReleased && inputs.armed && !this.lastArmed;
+      if (!rearmEdge) {
+        this.holdCrash(inputs.environment ?? NEUTRAL_ENVIRONMENT);
+        world.queryCollision(sim.body.s.p, { x: 1, y: 0, z: 0 }, this.collisionRadius());
+        return;
+      }
+      this.crashLatched = false;
+      this.rearmReleased = false;
+      this.crashHint = null;
+      this.frozen = null;
+    } else if (this.crashHint?.startsWith("CRASH")) {
+      this.holdCrash(inputs.environment ?? NEUTRAL_ENVIRONMENT);
       world.queryCollision(sim.body.s.p, { x: 1, y: 0, z: 0 }, this.collisionRadius());
       return;
     }
-    const previous = { x: sim.body.s.p.x, y: sim.body.s.p.y, z: sim.body.s.p.z };
+    sim.world = this.contact.collisionQuery?.(world) ?? null;
     sim.environment = inputs.environment ?? NEUTRAL_ENVIRONMENT;
-    sim.armed = inputs.armed;
-    if (inputs.armed && (!this.lastArmed || inputs.throttle > 0.05)) this.onGround = false;
+    if (inputs.armed !== this.lastArmed) {
+      // Successful arming resets the vertical controller inside setArmed().
+      // A full gps.reset() here would also clear crash-unrelated hold state, and a
+      // reset outside the successful-arm branch would run while still disarmed.
+      sim.setArmed(inputs.armed, inputs.throttle);
+    } else if (!inputs.armed) {
+      sim.armed = false;
+    }
     sim.step(toPilotInput(inputs));
-    this.lastArmed = inputs.armed;
-    this.lastThrottle = inputs.armed ? inputs.throttle : 0;
-    this.applyContact(world, previous, inputs);
-    this.applyWaterCrash(world);
-    if (!this.crashHint) this.applyGround(world, inputs);
+    this.contact.resolve(
+      sim.body.s.p,
+      { position: sim.body.s.p, velocity: sim.body.s.v },
+      this.collisionRadius(),
+      world,
+      { lowThrust: !sim.armed || inputs.throttle <= 0.05 },
+    );
+    this.lastArmed = sim.armed;
+    this.lastThrottle = sim.armed ? inputs.throttle : 0;
+    this.onGround = sim.onGround;
+    this.settleRest(inputs);
+    this.applyCrashClass(world);
   }
 
-  /** Net upward force along world up. Positive means thrust can lift the craft. */
-  private netUpwardForceN(): number {
+  /** Rest the craft on the ground under the spawn point. Used by the app before Fly. */
+  placeOnGround(world: CollisionWorld, spawn: SpawnPose): void {
     const sim = this.requireSim();
-    const mass = this.aircraft?.physics.mass.auwKg ?? 1;
-    const thrustUp = qrotate(sim.body.s.q, { x: 0, y: 0, z: -1 });
-    const liftN = sim.motorThrustSum() * Math.max(0, -thrustUp.z);
-    return liftN - mass * G;
+    sim.world = this.contact.collisionQuery?.(world) ?? null;
+    sim.placeOnGround(spawn.position.x, spawn.position.y, spawn.yawRad);
+    sim.armed = false;
+    this.lastArmed = false;
+    this.lastThrottle = 0;
+    this.onGround = true;
+    this.crashHint = null;
+    this.frozen = null;
+    this.crashLatched = false;
+    this.rearmReleased = false;
   }
 
   getState(): RigidBodyState {
@@ -92,7 +123,7 @@ export class AetherPhysicsV1Model implements FlightModel {
       velocity: { x: s.v.x, y: s.v.y, z: s.v.z },
       orientation: { w: s.q.w, x: s.q.x, y: s.q.y, z: s.q.z },
       angularVelocity: { x: s.w.x, y: s.w.y, z: s.w.z },
-      armed: this.lastArmed,
+      armed: this.requireSim().armed,
       throttle: this.lastThrottle,
       time: sim.time,
       onGround: this.onGround,
@@ -130,10 +161,6 @@ export class AetherPhysicsV1Model implements FlightModel {
     return this.requireSim();
   }
 
-  getCrashHint(): string | null {
-    return this.crashHint;
-  }
-
   /** Write a clamped physics pose back into the simulator so the next step starts inside the bounds. */
   overrideState(state: RigidBodyState): void {
     const sim = this.requireSim();
@@ -141,6 +168,7 @@ export class AetherPhysicsV1Model implements FlightModel {
     sim.body.s.v = { ...state.velocity };
     sim.body.s.q = { ...state.orientation };
     sim.body.s.w = { ...state.angularVelocity };
+    sim.armed = state.armed;
     this.lastArmed = state.armed;
     this.lastThrottle = state.throttle;
     this.onGround = state.onGround;
@@ -150,6 +178,15 @@ export class AetherPhysicsV1Model implements FlightModel {
         orientation: { ...state.orientation },
       };
     }
+  }
+
+  getCrashHint(): string | null {
+    return this.crashHint;
+  }
+
+  getImpactState(): { lastImpactClass: string; disarmReason: string; onGround: boolean } {
+    const sim = this.requireSim();
+    return { lastImpactClass: sim.lastImpactClass, disarmReason: sim.disarmReason, onGround: sim.onGround };
   }
 
   getContactModel(): ContactModel {
@@ -178,45 +215,57 @@ export class AetherPhysicsV1Model implements FlightModel {
     sim.body.s.v = { x: 0, y: 0, z: 0 };
     sim.body.s.q = qnormalize(qFromEuler(0, 0, spawn.yawRad));
     sim.body.s.w = { x: 0, y: 0, z: 0 };
+    sim.contact.reset();
     sim.armed = false;
     this.lastArmed = false;
     this.lastThrottle = 0;
     this.onGround = true;
     this.crashHint = null;
     this.frozen = null;
-    this.lastHit = null;
+    this.crashLatched = false;
+    this.rearmReleased = false;
   }
 
-  private applyContact(
-    world: CollisionWorld,
-    previous: { x: number; y: number; z: number },
-    inputs: FlightInputs,
-  ): void {
+  private settleRest(inputs: FlightInputs): void {
     const sim = this.requireSim();
-    const radius = this.collisionRadius();
-    const resolved = this.contact.resolve(
-      previous,
-      { position: sim.body.s.p, velocity: sim.body.s.v },
-      radius,
-      world,
-      {
-        lowThrust: !inputs.armed || inputs.throttle <= 0.05,
-        releaseContact: inputs.armed && this.netUpwardForceN() > 0,
-      },
-    );
-    sim.body.s.p = { ...resolved.position };
-    sim.body.s.v = { ...resolved.velocity };
-    this.lastHit = resolved.hit;
-    if (resolved.resting) this.onGround = true;
-  }
-
-  private applyWaterCrash(world: CollisionWorld): void {
-    if (this.crashHint) return;
-    const sim = this.requireSim();
-    const radius = this.collisionRadius();
-    if (hitIsWater(this.lastHit, world, sim.body.s.p, radius)) {
-      this.beginWaterCrash(world);
+    if (!sim.onGround) return;
+    const speed = Math.hypot(sim.body.s.v.x, sim.body.s.v.y, sim.body.s.v.z);
+    if (speed > 0.15) return;
+    const thrust = sim.armed ? sim.motorThrustSum() : 0;
+    // Disarmed or low-thrust rest only while weight still presses into the surface.
+    if (sim.armed && inputs.throttle > 0.05 && thrust > sim.body.mass * 9.80665) return;
+    if (thrust > sim.body.mass * 9.80665) return;
+    sim.body.s.v = { x: sim.body.s.v.x, y: sim.body.s.v.y, z: 0 };
+    if (!sim.armed) {
+      sim.body.s.v = { x: 0, y: 0, z: 0 };
+      sim.body.s.w = { x: 0, y: 0, z: 0 };
     }
+    this.onGround = true;
+  }
+
+  private applyCrashClass(world: CollisionWorld): void {
+    const sim = this.requireSim();
+    const waterHit = sim.lastContact?.material === "water" || sim.disarmReason === "water";
+    if (waterHit || hitIsWater(null, world, sim.body.s.p, this.collisionRadius())) {
+      this.beginWaterCrash(world);
+      return;
+    }
+    // A bump hint must not hide a later crash or tip-over disarm. The latch holds
+    // until the pilot releases arm and performs a new arm edge.
+    if (sim.disarmReason === "tipover") this.latchCrash("CRASH: TIP-OVER");
+    else if (sim.disarmReason === "crash" || sim.disarmReason === "runaway") this.latchCrash("CRASH");
+    else if (this.crashHint) return;
+    else if (sim.lastImpactClass === "landing") this.crashHint = "LANDING";
+    else if (sim.lastImpactClass === "bump") this.crashHint = "BUMP";
+  }
+
+  private latchCrash(hint: string): void {
+    this.crashLatched = true;
+    this.rearmReleased = false;
+    this.crashHint = hint;
+    this.requireSim().armed = false;
+    this.lastArmed = false;
+    this.lastThrottle = 0;
   }
 
   private beginWaterCrash(world: CollisionWorld): void {
@@ -232,6 +281,8 @@ export class AetherPhysicsV1Model implements FlightModel {
     for (const motor of sim.motors) motor.reset();
     this.lastArmed = false;
     this.lastThrottle = 0;
+    this.crashLatched = true;
+    this.rearmReleased = false;
     this.crashHint = "CRASH: WATER";
     this.frozen = {
       position: { ...sim.body.s.p },
@@ -240,7 +291,7 @@ export class AetherPhysicsV1Model implements FlightModel {
     this.onGround = true;
   }
 
-  private holdCrash(): void {
+  private holdCrash(environment: FlightInputs["environment"]): void {
     const sim = this.requireSim();
     if (this.frozen) {
       sim.body.s.p = { ...this.frozen.position };
@@ -252,40 +303,12 @@ export class AetherPhysicsV1Model implements FlightModel {
     for (const motor of sim.motors) motor.reset();
     this.lastArmed = false;
     this.lastThrottle = 0;
+    // Sample at the step start, matching Simulator.plantStep, so the environment
+    // clock stays with sim.time while the wreck is held. sim.time still advances
+    // for the OSD timer and for deterministic replay.
+    sim.environment = environment;
+    environment.sample(sim.time, sim.body.s.p);
     sim.time += sim.dt;
-  }
-
-  private applyGround(world: CollisionWorld, inputs: FlightInputs): void {
-    const sim = this.requireSim();
-    const radius = this.collisionRadius();
-    const groundDown = groundDownAt(world, sim.body.s.p.x, sim.body.s.p.y);
-    if (groundDown === null) return;
-    const restDown = groundDown - radius;
-    const climbing = sim.body.s.v.z < -1e-4;
-    if (inputs.armed && this.netUpwardForceN() > 0) {
-      if (sim.body.s.p.z > restDown) {
-        sim.body.s.p = { ...sim.body.s.p, z: restDown };
-        if (sim.body.s.v.z > 0) sim.body.s.v = { ...sim.body.s.v, z: 0 };
-      }
-      this.onGround = sim.body.s.p.z >= restDown - 0.002 && !climbing;
-      return;
-    }
-    // Only push the craft back out when it has gone through the surface.
-    // A 2 mm settle band used to snap a climbing craft back every 1 ms step,
-    // so hover-plus throttle could not leave the ground.
-    if (sim.body.s.p.z > restDown) {
-      sim.body.s.p = { ...sim.body.s.p, z: restDown };
-      if (sim.body.s.v.z > 0) sim.body.s.v = { ...sim.body.s.v, z: 0 };
-      this.onGround = !climbing;
-      return;
-    }
-    if (!climbing && sim.body.s.p.z >= restDown - 0.002 && Math.abs(sim.body.s.v.z) < 0.05) {
-      sim.body.s.p = { ...sim.body.s.p, z: restDown };
-      sim.body.s.v = { ...sim.body.s.v, z: 0 };
-      this.onGround = true;
-      return;
-    }
-    this.onGround = false;
   }
 
   private collisionRadius(): number {
@@ -302,11 +325,25 @@ export class AetherPhysicsV1Model implements FlightModel {
 }
 
 function waterAltitudeForFreeze(world: CollisionWorld, north: number, east: number): number | null {
-  if (typeof world.waterLevelAt === "function") {
-    const level = world.waterLevelAt(north, east);
-    if (level !== null && Number.isFinite(level)) return level;
-  }
-  return null;
+  return waterSurfaceAltitudeM(world, north, east);
+}
+
+/** Attach catalog rendering spin signs so motorSpinDir can read rotationSign. */
+export function paramsWithCatalogSpin(aircraft: AircraftDefinition): AircraftParams {
+  const physics = aircraft.physics as AircraftParams & {
+    catalog?: { rendering?: { motorPositionsM?: Array<{ motorIndex: number; rotationSign: number }> } };
+  };
+  return {
+    ...physics,
+    catalog: {
+      rendering: {
+        motorPositionsM: aircraft.visual.propellers.map((prop) => ({
+          motorIndex: prop.motorIndex,
+          rotationSign: prop.rotationSign,
+        })),
+      },
+    },
+  } as AircraftParams;
 }
 
 export function toPilotInput(inputs: FlightInputs): PilotInput {
