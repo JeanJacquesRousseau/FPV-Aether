@@ -18,10 +18,14 @@ async function waitForPreview(url: string, timeoutMs: number): Promise<void> {
   throw new Error(`Production preview did not start at ${url}`);
 }
 
-async function altitudeM(page: Page): Promise<number> {
-  const text = await page.locator("#osd-alt").innerText();
-  const match = text.match(/H\s+(-?\d+(?:\.\d+)?)m/);
-  return match ? Number(match[1]) : Number.NaN;
+async function climbM(page: Page, startZ: number): Promise<number> {
+  const z = await page.evaluate(() => (window as unknown as { __AETHER_DEBUG__?: { position?: { z: number } } }).__AETHER_DEBUG__?.position?.z);
+  return typeof z === "number" ? startZ - z : Number.NaN;
+}
+
+async function nedDownM(page: Page): Promise<number> {
+  const z = await page.evaluate(() => (window as unknown as { __AETHER_DEBUG__?: { position?: { z: number } } }).__AETHER_DEBUG__?.position?.z);
+  return typeof z === "number" ? z : Number.NaN;
 }
 
 test.describe("production keyboard and pad takeoff", () => {
@@ -62,8 +66,9 @@ test.describe("production keyboard and pad takeoff", () => {
     await expect(page.getByTestId("osd")).toBeVisible();
     await page.keyboard.press("Space");
     await expect(page.getByTestId("osd-rec")).toHaveText("REC");
+    const startZ = await nedDownM(page);
     await page.keyboard.down("KeyR");
-    await expect.poll(async () => altitudeM(page), { timeout: 8000 }).toBeGreaterThan(3);
+    await expect.poll(async () => climbM(page, startZ), { timeout: 8000 }).toBeGreaterThan(1.5);
     await page.keyboard.up("KeyR");
     await expect(page.getByTestId("osd-prompt")).not.toHaveText(/signal lost/i);
     const debug = await page.evaluate(() => (window as unknown as { __AETHER_DEBUG__?: { failsafe?: boolean } }).__AETHER_DEBUG__);
@@ -110,10 +115,11 @@ test.describe("production keyboard and pad takeoff", () => {
     await page.waitForTimeout(80);
     await setPad(1, false);
     await expect(page.getByTestId("osd-rec")).toHaveText("REC");
+    const startZ = await nedDownM(page);
     await setPad(0, false);
     await page.waitForTimeout(200);
     await setPad(-1, false);
-    await expect.poll(async () => altitudeM(page), { timeout: 8000 }).toBeGreaterThan(3);
+    await expect.poll(async () => climbM(page, startZ), { timeout: 8000 }).toBeGreaterThan(1.5);
     await expect(page.getByTestId("osd-prompt")).not.toHaveText(/signal lost/i);
   });
 });

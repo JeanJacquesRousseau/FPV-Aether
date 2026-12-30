@@ -35,8 +35,8 @@ export function formatSpeed(speedMps: number, unit: SpeedUnit): string {
 }
 
 export function formatAltitudeM(heightM: number): string {
-  const height = Math.max(0, heightM);
-  if (height < 10) return `H ${height.toFixed(1)}m`;
+  const height = heightM;
+  if (Math.abs(height) < 10) return `H ${height.toFixed(1)}m`;
   return `H ${Math.round(height)}m`;
 }
 

@@ -21,6 +21,7 @@ describe("OSD formatters", () => {
 
   it("rounds altitude and home distance the way the goggle readout does", () => {
     expect(formatAltitudeM(2.44)).toBe("H 2.4m");
+    expect(formatAltitudeM(-1.24)).toBe("H -1.2m");
     expect(formatAltitudeM(12.6)).toBe("H 13m");
     expect(formatHomeDistanceM(4.26)).toBe("D 4.3m");
     expect(formatHomeDistanceM(120.4)).toBe("D 120m");
