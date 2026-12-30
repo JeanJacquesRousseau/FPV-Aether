@@ -1009,6 +1009,8 @@ export async function startApp(): Promise<void> {
       armed: input.isArmed(),
       armBlockReason: input.getArmBlockReason(),
       crashHint: model.getCrashHint?.() ?? null,
+      drawCalls: renderer.info.render.calls,
+      triangles: renderer.info.render.triangles,
       position: loop ? { ...loop.getInterpolatedState().position } : null,
       flying,
       simTimeS: loop ? loop.getCurrentState().time : 0,

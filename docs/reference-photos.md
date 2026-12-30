@@ -39,5 +39,7 @@ All shipped colour maps are CC0. Attribution is not required; the source is reco
 | `public/maps/puerto-plata/textures/beige_wall_001.webp` | [Poly Haven beige_wall_001](https://polyhaven.com/a/beige_wall_001) | CC0 | 2026-12-30, downloaded; not yet bound to a material |
 | `public/maps/puerto-plata/textures/plaster_001.webp` | [ambientCG Plaster001](https://ambientcg.com/view?id=Plaster001) | CC0 | 2026-12-30, asset page states CC0 |
 | `public/maps/puerto-plata/textures/aerial_grass_rock.webp` | [Poly Haven aerial_grass_rock](https://polyhaven.com/a/aerial_grass_rock) | CC0 | 2026-12-30, asset page lists CC0 |
+| `public/maps/puerto-plata/textures/leafy_grass.webp` | [Poly Haven leafy_grass](https://polyhaven.com/a/leafy_grass) | CC0 | 2026-12-30, Poly Haven publishes assets as CC0 |
+| `public/maps/puerto-plata/textures/promenade_tile.webp` | Original tile-and-joint map authored for the Malecón promenade | Project-owned | 2026-12-30 |
 
 Procedural meshes for palms, lamps, benches, the balustrade, the fort dressing, the lighthouse, the amphitheatre, the Luperón monument, the yolas, and the Christ statue are original geometry authored in `src/world/maleconArt.ts`.

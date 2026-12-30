@@ -93,4 +93,41 @@ describe("Malecón art placement", () => {
     expect(Math.abs(axis.z)).toBeGreaterThan(0.75);
     world.unload();
   }, 60_000);
+
+  it("keeps landmark meshes out of the water index", async () => {
+    installPublicFetch();
+    const catalog = parseLocationsCatalog(JSON.parse(readFileSync(join(root, "public/data/locations.json"), "utf8")));
+    const location = catalog.locations.find((item) => item.id === "puerto-plata")!;
+    const world = new GeodataWorld(location, "pp-malecon-promenade");
+    await world.load({
+      scene: new THREE.Scene(),
+      camera: new THREE.PerspectiveCamera(),
+      renderer: {} as THREE.WebGLRenderer,
+    });
+    const water = JSON.parse(readFileSync(join(root, "public/maps/puerto-plata/water.json"), "utf8")) as { polygons: WaterPolygon[] };
+    const index = new WaterPolygonIndex(
+      water.polygons.map((poly) => ({ outer: waterOuterRing(poly), inners: poly.inners ?? [], ring: waterOuterRing(poly) })),
+    );
+    world.getRoot().updateMatrixWorld(true);
+    const toNed = world.getRoot().matrixWorld.clone().invert();
+    const wet: unknown[] = [];
+    const names = ["art-fortaleza", "art-lighthouse", "art-amphitheatre", "art-luperon"];
+    for (const name of names) {
+      const rootObject = world.getRoot().getObjectByName(name);
+      expect(rootObject, name).toBeTruthy();
+      rootObject!.traverse((obj) => {
+        const mesh = obj as THREE.Mesh;
+        if (!mesh.isMesh) return;
+        const position = mesh.geometry.getAttribute("position");
+        if (!position) return;
+        const point = new THREE.Vector3();
+        for (let i = 0; i < position.count; i++) {
+          point.fromBufferAttribute(position, i).applyMatrix4(mesh.matrixWorld).applyMatrix4(toNed);
+          if (index.contains(point.x, point.y)) wet.push({ name, north: point.x, east: point.y });
+        }
+      });
+    }
+    expect(wet.slice(0, 8)).toEqual([]);
+    world.unload();
+  }, 60_000);
 });

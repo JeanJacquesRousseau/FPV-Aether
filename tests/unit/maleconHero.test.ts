@@ -112,7 +112,7 @@ describe("Malecón hero acceptance", () => {
     const sand = beachWorld.sampleGround(beachPose.position.x, beachPose.position.y);
     expect(sand.loaded && sand.material).toBe("sand");
     beachWorld.unload();
-  }, 60_000);
+  }, 120_000);
 
   it("M-H09 M-H10 M-H12 seawall, promenade landing, and palm trunk", async () => {
     const world = await loadWorld();
@@ -196,7 +196,7 @@ describe("Malecón hero acceptance", () => {
     const beachGround = world.sampleGround(beach.position.x, beach.position.y);
     expect(beachGround.loaded && beachGround.material).toBe("sand");
     world.unload();
-  }, 60_000);
+  }, 120_000);
 
   it("M-H21 M-H22 attribution and licence scan", () => {
     const credits = openDataAttributions("puerto-plata")

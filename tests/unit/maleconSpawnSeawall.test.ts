@@ -127,6 +127,13 @@ describe("Malecón spawn and seawall agreement", () => {
       const topHit = world.queryCollision({ x: midN, y: midE, z: 9.5 - (railTop + 3) }, { x: 0, y: 0, z: 1 }, 6);
       const top = topHit ? 9.5 - topHit.point.z : NaN;
       if (!topHit || Math.abs(top - railTop) > 0.2) misses.push({ i, top, railTop });
+      const tenthN = a[0] + (b[0] - a[0]) * 0.1;
+      const tenthE = a[1] + (b[1] - a[1]) * 0.1;
+      const tenthGround = world.getTerrainElevationM(tenthN, tenthE);
+      const tenthRail = tenthGround + SEAWALL_RAIL_TOP_M;
+      const tenthHit = world.queryCollision({ x: tenthN, y: tenthE, z: 9.5 - (tenthRail + 3) }, { x: 0, y: 0, z: 1 }, 6);
+      const tenthTop = tenthHit ? 9.5 - tenthHit.point.z : NaN;
+      if (!tenthHit || Math.abs(tenthTop - tenthRail) > 0.2) misses.push({ i, tenthTop, tenthRail });
     }
     expect(misses.slice(0, 8)).toEqual([]);
     world.unload();
@@ -189,4 +196,82 @@ describe("Malecón spawn and seawall agreement", () => {
     expect(surface?.object.userData.surface).toBe("terrain");
     world.unload();
   }, 60_000);
+
+  it("keeps zigzag seawall probe rays on the visible wall", async () => {
+    const world = await loadWorld();
+    const hero = JSON.parse(readFileSync(join(root, "public/maps/puerto-plata/hero.json"), "utf8")) as MaleconHeroData;
+    const misses: unknown[] = [];
+    for (let i = 10; i <= 13; i++) {
+      const a = hero.seawall[i]!;
+      const b = hero.seawall[i + 1]!;
+      const dn = b[0] - a[0];
+      const de = b[1] - a[1];
+      const len = Math.hypot(dn, de) || 1;
+      const nn = de / len;
+      const ne = -dn / len;
+      for (const t of [0.15, 0.35, 0.55, 0.75, 0.9]) {
+        const north = a[0] + dn * t;
+        const east = a[1] + de * t;
+        world.setStreamingFocus({ x: north, y: east, z: 0 }, { x: 0, y: 0, z: 0 });
+        world.update(new THREE.PerspectiveCamera());
+        const ground = world.getTerrainElevationM(north, east);
+        for (const sign of [-1, 1]) {
+          const origin = { x: north + nn * sign * 1.4, y: east + ne * sign * 1.4, z: 9.5 - (ground + 0.45) };
+          if (distanceToLine(origin.x, origin.y, hero.seawall) < 1.0) continue;
+          const hit = world.queryCollision(origin, { x: -nn * sign, y: -ne * sign, z: 0 }, 3);
+          if (!hit || hit.surface !== "landmark") {
+            misses.push({ i, t, sign, reason: "no wall hit" });
+            continue;
+          }
+          const miss = Math.hypot(hit.point.x - north, hit.point.y - east);
+          if (miss > 0.4) misses.push({ i, t, sign, miss, hit: [hit.point.x, hit.point.y] });
+        }
+      }
+    }
+    expect(misses.slice(0, 8)).toEqual([]);
+    world.unload();
+  }, 120_000);
+
+  it("renders the shore classification and land height within 0.1 m", async () => {
+    const world = await loadWorld();
+    const hero = JSON.parse(readFileSync(join(root, "public/maps/puerto-plata/hero.json"), "utf8")) as MaleconHeroData;
+    const misses: unknown[] = [];
+    const ray = new THREE.Raycaster();
+    const surfaces: THREE.Object3D[] = [];
+    world.getRoot().traverse((obj) => {
+      if (obj.name.startsWith("terrain-") || obj.name.startsWith("water-")) surfaces.push(obj);
+    });
+    for (let i = 0; i < hero.coast.length; i += 3) {
+      const point = hero.coast[i]!;
+      if (point[0] < -1100 || point[0] > -450 || point[1] < 550 || point[1] > 1550) continue;
+      world.setStreamingFocus({ x: point[0], y: point[1], z: 0 }, { x: 0, y: 0, z: 0 });
+      world.update(new THREE.PerspectiveCamera());
+      for (const [dn, de] of [[-6, 0], [-2, 0], [0, 0], [2, 0], [6, 0], [0, -6], [0, -2], [0, 2], [0, 6]] as Array<[number, number]>) {
+        const north = point[0] + dn;
+        const east = point[1] + de;
+        const sample = world.sampleGround(north, east);
+        if (!sample.loaded || sample.down === null || sample.surface === "building") continue;
+        const ground = world.getTerrainElevationM(north, east);
+        // A shore point is land when the heightfield stands above the coastal water cut.
+        const land = ground > 0.25;
+        world.getRoot().updateMatrixWorld(true);
+        surfaces.length = 0;
+        world.getRoot().traverse((obj) => {
+          if (obj.name.startsWith("terrain-") || obj.name.startsWith("water-")) surfaces.push(obj);
+        });
+        ray.set(new THREE.Vector3(east, 80, -north), new THREE.Vector3(0, -1, 0));
+        const hits = ray.intersectObjects(surfaces, false);
+        const surface = hits[0];
+        if (!surface) continue;
+        const renderedWater = surface.object.name.startsWith("water-");
+        if (land && renderedWater) misses.push({ north, east, ground, rendered: "water" });
+        else if (land) {
+          const renderedElev = 9.5 + surface.point.y;
+          if (Math.abs(renderedElev - ground) > 0.1) misses.push({ north, east, renderedElev, ground });
+        }
+      }
+    }
+    expect(misses).toEqual([]);
+    world.unload();
+  }, 180_000);
 });

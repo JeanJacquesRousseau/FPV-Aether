@@ -198,6 +198,7 @@ export class GeodataWorld implements World {
         backdrop,
         (north, east) => this.waterIndex.contains(north, east),
         this.buildings,
+        this.surfaceWays,
       );
       this.grassMap = (art.userData.grass as THREE.Texture | null) ?? null;
       const hidden = (art.userData.hide as string[] | undefined) ?? [];
@@ -410,7 +411,7 @@ export class GeodataWorld implements World {
     map.repeat.set(1, 1);
     map.needsUpdate = true;
     material.map = map;
-    material.color.set(0xffffff);
+    material.color.set(0x9ed36a);
     material.needsUpdate = true;
   }
 
@@ -607,8 +608,11 @@ export class GeodataWorld implements World {
     const [ns, es] = id.split("_").map(Number);
     const minN = (ns ?? 0) * size;
     const minE = (es ?? 0) * size;
-    const waterAt = (north: number, east: number, elevationM: number) => this.isWaterAt(north, east, elevationM);
-    const surfaces = buildTerrainSurfaces(this.grid, minN, minE, size, waterAt, 2);
+    // The OSM water polygon covers parts of the raised shore. Keep those cells as land
+    // when the heightfield stands above the coastal water cut.
+    const waterAt = (north: number, east: number, elevationM: number) =>
+      this.location.id === "puerto-plata" ? elevationM <= 0.25 && this.isWaterAt(north, east, elevationM) : this.isWaterAt(north, east, elevationM);
+    const surfaces = buildTerrainSurfaces(this.grid, minN, minE, size, waterAt, 4);
     const collisionSurfaces = buildTerrainSurfaces(this.grid, minN, minE, size, waterAt, 1);
     if (surfaces.land) {
       surfaces.land.name = `terrain-${id}`;

@@ -91,7 +91,7 @@ export function buildTerrainSurfaces(
   isWater: (north: number, east: number, elevationM: number) => boolean,
   cellDivisor = 1,
 ): { land: THREE.Mesh | null; water: THREE.Mesh | null } {
-  // A divisor of 2 keeps the rendered plane within 0.1 m of the bilinear heightfield.
+  // A divisor of 4 keeps the rendered plane within 0.1 m of the bilinear heightfield.
   // Land and water share one classified grid so shoreline tests run once.
   const cell = grid.cellM / cellDivisor;
   const cols = Math.ceil(size / cell) + 1;
@@ -131,8 +131,27 @@ export function buildTerrainSurfaces(
     return norths.length - 1;
   };
   const emit = (ia: number, ib: number, ic: number, depth: number) => {
-    const mixed = waterAt[ia] !== waterAt[ib] || waterAt[ib] !== waterAt[ic];
-    if (mixed && depth < 4) {
+    const north = (norths[ia]! + norths[ib]! + norths[ic]!) / 3;
+    const east = (easts[ia]! + easts[ib]! + easts[ic]!) / 3;
+    const height = sampleTerrainHeight(grid, north, east) ?? grid.originElev;
+    const centreWet = wetAt(north, east, height);
+    const midWet = (a: number, b: number) => {
+      const midNorth = (norths[a]! + norths[b]!) / 2;
+      const midEast = (easts[a]! + easts[b]!) / 2;
+      const midHeight = sampleTerrainHeight(grid, midNorth, midEast) ?? grid.originElev;
+      return wetAt(midNorth, midEast, midHeight);
+    };
+    // Corners can agree while the shore still crosses the triangle interior.
+    const mixed =
+      waterAt[ia] !== waterAt[ib] ||
+      waterAt[ib] !== waterAt[ic] ||
+      centreWet !== waterAt[ia] ||
+      midWet(ia, ib) !== waterAt[ia] ||
+      midWet(ib, ic) !== waterAt[ib] ||
+      midWet(ic, ia) !== waterAt[ic];
+    const cornerHeight = (heights[ia]! + heights[ib]! + heights[ic]!) / 3;
+    const bent = !centreWet && Math.abs(height - cornerHeight) > 0.04;
+    if ((mixed && depth < 6) || (bent && depth < 3)) {
       const mid = (a: number, b: number) => addVertex((norths[a]! + norths[b]!) / 2, (easts[a]! + easts[b]!) / 2);
       const ab = mid(ia, ib);
       const bc = mid(ib, ic);
@@ -143,10 +162,7 @@ export function buildTerrainSurfaces(
       emit(ab, bc, ca, depth + 1);
       return;
     }
-    const north = (norths[ia]! + norths[ib]! + norths[ic]!) / 3;
-    const east = (easts[ia]! + easts[ib]! + easts[ic]!) / 3;
-    const height = sampleTerrainHeight(grid, north, east) ?? grid.originElev;
-    if (wetAt(north, east, height)) waterIndex.push(ia, ib, ic);
+    if (centreWet) waterIndex.push(ia, ib, ic);
     else landIndex.push(ia, ib, ic);
   };
   for (let r = 0; r < rows - 1; r++) {
