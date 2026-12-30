@@ -395,7 +395,7 @@ test("horizon follows live pitch and roll after a Sport landing", async ({ page 
   await openFlight(page, 1280, 720);
   await page.evaluate(() => document.body.classList.remove("osd-capture"));
   await osdCall(page, "setFlightMode", "sport");
-  await expect.poll(async () => page.locator("#osd-horizon").evaluate((node) => (node as HTMLElement).style.transform), { timeout: 30_000 }).toContain("translateY");
+  await expect.poll(async () => page.evaluate(() => document.getElementById("osd-horizon")?.style.transform ?? ""), { timeout: 30_000 }).toContain("translateY");
   const level = await horizonError(page);
   expect(level.pitchPx).toBeLessThan(8);
   expect(Math.abs(level.rollDeg)).toBeLessThan(4);
