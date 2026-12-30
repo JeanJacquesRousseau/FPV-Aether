@@ -19,6 +19,29 @@ if (build.status !== 0) {
   process.exit(build.status ?? 1);
 }
 
-// _headers and _redirects would be downloadable assets. The Worker applies those rules instead.
-writeFileSync(join(outRoot, ".assetsignore"), "_headers\n_redirects\n");
+// _headers is parsed by Workers static assets and is not a downloadable file.
+// The Worker still owns the /fpv redirect, so _redirects stays out of the upload.
+writeFileSync(
+  join(outRoot, "_headers"),
+  `/*
+  Content-Security-Policy: frame-ancestors 'self'
+  X-Frame-Options: SAMEORIGIN
+
+/fpv
+  Cache-Control: no-cache
+
+/fpv/
+  Cache-Control: no-cache
+
+/fpv/index.html
+  Cache-Control: no-cache
+
+/fpv/version.json
+  Cache-Control: no-cache
+
+/fpv/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+`,
+);
+writeFileSync(join(outRoot, ".assetsignore"), "_redirects\n");
 console.log(`build:cf wrote ${outDir}`);
