@@ -993,6 +993,9 @@ export async function startApp(): Promise<void> {
       setFlightMode: (mode: string) => void;
       resetPose: () => void;
       analogBoxes: () => { id: string; x: number; y: number; w: number; h: number }[];
+      analogGlyphWidth: () => number;
+      analogGridShown: () => boolean;
+      setAnalogGrid: (visible: boolean) => void;
       attitude: () => { pitchDeg: number; rollDeg: number } | null;
     };
   }).__AETHER_TEST__ = {
@@ -1036,6 +1039,15 @@ export async function startApp(): Promise<void> {
     },
     analogBoxes() {
       return osd.analogBoxes();
+    },
+    analogGlyphWidth() {
+      return osd.analogGlyphWidth();
+    },
+    analogGridShown() {
+      return osd.analogGridShown();
+    },
+    setAnalogGrid(visible: boolean) {
+      osd.setAnalogGrid(visible);
     },
     attitude() {
       if (!loop) return null;

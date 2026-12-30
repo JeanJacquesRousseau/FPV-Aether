@@ -9,7 +9,7 @@ export interface OsdAnchor {
 
 export const OSD_LAYOUT: readonly OsdAnchor[] = [
   { id: "osd-rec", xPct: 4.5, yPct: 12.5, tolerancePct: 3.5 },
-  { id: "osd-prompt", xPct: 72, yPct: 62, tolerancePct: 6 },
+  { id: "osd-prompt", xPct: 50, yPct: 68, tolerancePct: 6 },
   { id: "osd-mode", xPct: 5.2, yPct: 93.2, tolerancePct: 3.5 },
   { id: "osd-speed", xPct: 13.5, yPct: 88.6, tolerancePct: 4 },
   { id: "osd-alt", xPct: 13.5, yPct: 93.8, tolerancePct: 4 },

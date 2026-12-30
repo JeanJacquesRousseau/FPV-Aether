@@ -83,13 +83,19 @@
 .osd-warn { color: #ffb020; }
 .osd-critical { color: #ff3b30; }
 
-.osd-prompt.osd-warn,
-.osd-prompt.osd-critical,
-.osd-armed.osd-warn,
-.osd-armed.osd-critical {
+.osd-prompt.osd-warn:not(:empty),
+.osd-prompt.osd-critical:not(:empty),
+.osd-armed.osd-warn:not(:empty),
+.osd-armed.osd-critical:not(:empty) {
   padding: 0.18em 0.55em;
   border-radius: 0.45em;
   background: rgba(8, 10, 12, 0.62);
+}
+
+.osd-prompt:empty,
+.osd-armed:empty {
+  padding: 0;
+  background: transparent;
 }
 
 .osd-home-arrow-glyph {

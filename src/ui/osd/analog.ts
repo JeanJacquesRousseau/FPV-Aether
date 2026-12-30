@@ -1,7 +1,10 @@
 /**
- * Lazy-loaded analog OSD. Draws a MAX7456-style 30-column grid with a generated
+ * Lazy-loaded analog OSD. Draws a MAX7456-style character grid with a generated
  * charset: white glyphs and a black outline. Not a DJI or Betaflight font file.
+ * The alignment grid is a debug guide and stays off unless the caller asks for it.
  */
+import { analogCanvasSize, planAnalogLayout } from "./analogLayout";
+
 export interface AnalogFrame {
   mode: string;
   speed: string;
@@ -20,6 +23,7 @@ export interface AnalogFrame {
   homeArrowDeg: number;
   pal: boolean;
   topInsetPx?: number;
+  showGrid?: boolean;
 }
 
 export interface AnalogBox {
@@ -38,9 +42,14 @@ export class AnalogOsd {
   private readonly ctx: CanvasRenderingContext2D;
   private readonly glyphs = new Map<string, ImageData>();
   private boxes: AnalogBox[] = [];
+  private glyphW = 12;
 
   elementBoxes(): AnalogBox[] {
     return this.boxes.map((box) => ({ ...box }));
+  }
+
+  glyphWidth(): number {
+    return this.glyphW;
   }
 
   constructor(canvas: HTMLCanvasElement) {
@@ -51,8 +60,9 @@ export class AnalogOsd {
   }
 
   draw(frame: AnalogFrame, cssWidth: number, cssHeight: number): void {
-    const rows = frame.pal ? 16 : 13;
-    const cols = 30;
+    const grid = analogCanvasSize(cssWidth);
+    const rows = grid.rows;
+    const cols = grid.cols;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const pixelW = Math.max(1, Math.round(cssWidth * dpr));
     const pixelH = Math.max(1, Math.round(cssHeight * dpr));
@@ -70,55 +80,65 @@ export class AnalogOsd {
     const safeH = Math.max(1, cssHeight - insetTop - insetBottom);
     const cellW = safeW / cols;
     const cellH = safeH / rows;
+    // Keep each glyph inside its cell so neighbouring columns cannot touch.
+    const glyphW = Math.max(1, cellW * 0.86);
+    const glyphH = Math.max(1, Math.min(cellH * 0.86, glyphW * (CHAR_H / CHAR_W)));
+    this.glyphW = glyphW;
     this.boxes = [];
-    ctx.strokeStyle = "rgba(255,255,255,0.12)";
-    ctx.lineWidth = 1;
-    for (let c = 0; c <= cols; c++) {
-      const x = Math.round(c * cellW) + 0.5;
-      ctx.beginPath();
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x, cssHeight);
-      ctx.stroke();
-    }
-    for (let r = 0; r <= rows; r++) {
-      const y = Math.round(r * cellH) + 0.5;
-      ctx.beginPath();
-      ctx.moveTo(0, y);
-      ctx.lineTo(cssWidth, y);
-      ctx.stroke();
+    if (frame.showGrid) {
+      ctx.strokeStyle = "rgba(255,255,255,0.12)";
+      ctx.lineWidth = 1;
+      for (let c = 0; c <= cols; c++) {
+        const x = Math.round(insetX + c * cellW) + 0.5;
+        ctx.beginPath();
+        ctx.moveTo(x, insetTop);
+        ctx.lineTo(x, insetTop + rows * cellH);
+        ctx.stroke();
+      }
+      for (let r = 0; r <= rows; r++) {
+        const y = Math.round(insetTop + r * cellH) + 0.5;
+        ctx.beginPath();
+        ctx.moveTo(insetX, y);
+        ctx.lineTo(insetX + cols * cellW, y);
+        ctx.stroke();
+      }
     }
 
-    const put = (id: string, col: number, row: number, text: string) => {
-      const clipped = text.slice(0, Math.max(0, cols - col));
-      for (let i = 0; i < clipped.length; i++) {
-        this.blit(clipped[i] ?? " ", insetX + (col + i) * cellW, insetTop + row * cellH, cellW, cellH);
-      }
-      if (clipped.length > 0) {
-        this.boxes.push({
-          id,
-          x: insetX + col * cellW,
-          y: insetTop + row * cellH,
-          w: clipped.length * cellW,
-          h: cellH,
-        });
-      }
-    };
+    const slots = planAnalogLayout({
+      mode: frame.mode,
+      speed: frame.speed,
+      alt: frame.alt,
+      homeDist: frame.homeDist,
+      battery: frame.battery,
+      voltage: frame.voltage,
+      timer: frame.timer,
+      gps: frame.gps,
+      signalBars: frame.signalBars,
+      bitrate: frame.bitrate,
+      latency: frame.latency,
+      rec: frame.rec,
+      prompt: frame.prompt,
+      armed: frame.armed,
+      arrow: arrowGlyph(frame.homeArrowDeg),
+      cols,
+      rows,
+      showLinkStats: cols >= 50,
+    });
 
-    if (frame.rec) put("analog-rec", 1, 1, "REC");
-    if (frame.prompt) put("analog-prompt", 2, 4, frame.prompt.slice(0, 26));
-    put("analog-mode", 1, rows - 2, frame.mode);
-    put("analog-speed", 3, rows - 3, frame.speed);
-    put("analog-alt", 3, rows - 2, frame.alt);
-    put("analog-home", 11, rows - 2, frame.homeDist);
-    put("analog-link", 18, rows - 3, `${frame.gps} ${"|".repeat(frame.signalBars)}`);
-    const status = `${frame.timer} ${frame.battery}`;
-    put("analog-status", 16, rows - 2, status);
-    put("analog-voltage", Math.max(0, cols - frame.voltage.length - 1), rows - 1, frame.voltage);
-    const linkTop = `${frame.bitrate} ${frame.latency}`;
-    put("analog-bitrate", Math.max(0, cols - linkTop.length - 1), 1, linkTop);
-    put("analog-arrow", 1, 8, arrowGlyph(frame.homeArrowDeg) + "H");
-    if (!frame.armed) put("analog-locked", 8, 10, "MOTORS LOCKED");
-    put("analog-center", 14, Math.floor(rows / 2), "+");
+    for (const slot of slots) {
+      for (let i = 0; i < slot.text.length; i++) {
+        const cellX = insetX + (slot.col + i) * cellW;
+        const cellY = insetTop + slot.row * cellH;
+        this.blit(slot.text[i] ?? " ", cellX + (cellW - glyphW) / 2, cellY + (cellH - glyphH) / 2, glyphW, glyphH);
+      }
+      this.boxes.push({
+        id: slot.id,
+        x: insetX + slot.col * cellW + (cellW - glyphW) / 2,
+        y: insetTop + slot.row * cellH + (cellH - glyphH) / 2,
+        w: (slot.text.length - 1) * cellW + glyphW,
+        h: glyphH,
+      });
+    }
   }
 
   private blit(ch: string, x: number, y: number, w: number, h: number): void {

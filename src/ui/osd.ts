@@ -51,6 +51,12 @@ export interface OsdUpdate {
 }
 
 const TEXT_HZ = 15;
+let analogGridForced = false;
+
+function analogGridVisible(): boolean {
+  if (analogGridForced) return true;
+  return new URLSearchParams(window.location.search).get("dev") === "1";
+}
 
 export class Osd {
   private readonly root = requireElement("osd");
@@ -93,6 +99,19 @@ export class Osd {
       w: box.w,
       h: box.h,
     }));
+  }
+
+  analogGlyphWidth(): number {
+    return this.analog?.glyphWidth() ?? 0;
+  }
+
+  analogGridShown(): boolean {
+    return analogGridVisible();
+  }
+
+  setAnalogGrid(visible: boolean): void {
+    analogGridForced = visible;
+    this.textAge = 1;
   }
 
   setVisible(visible: boolean): void {
@@ -166,11 +185,13 @@ export class Osd {
     battery?.classList.toggle("osd-warn", band === "low");
     battery?.classList.toggle("osd-critical", band === "critical");
     const promptEl = this.els.get("osd-prompt");
-    promptEl?.classList.toggle("osd-warn", prompt?.tone === "warn");
-    promptEl?.classList.toggle("osd-critical", prompt?.tone === "critical");
+    const promptText = armingPrompt ? "" : prompt?.text ?? "";
+    promptEl?.classList.toggle("osd-warn", promptText.length > 0 && prompt?.tone === "warn");
+    promptEl?.classList.toggle("osd-critical", promptText.length > 0 && prompt?.tone === "critical");
     const armedEl = this.els.get("osd-armed");
-    armedEl?.classList.toggle("osd-warn", prompt?.tone === "warn");
-    armedEl?.classList.toggle("osd-critical", prompt?.tone === "critical");
+    const armedText = armingPrompt ? prompt?.text ?? "" : "";
+    armedEl?.classList.toggle("osd-warn", armedText.length > 0 && prompt?.tone === "warn");
+    armedEl?.classList.toggle("osd-critical", armedText.length > 0 && prompt?.tone === "critical");
 
     if (settings.look === "analog") {
       void this.ensureAnalog().then(() => {
@@ -194,6 +215,7 @@ export class Osd {
             homeArrowDeg: homeArrowDeg(attitude.yawRad, state.position, this.home),
             pal: true,
             topInsetPx: analogTopInset(this.frame),
+            showGrid: analogGridVisible(),
           },
           this.frame.clientWidth,
           this.frame.clientHeight,

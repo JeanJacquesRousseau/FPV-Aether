@@ -95,7 +95,7 @@ Frame: 16:9, letterboxed and centered. Pixel scale targets 1920×1080 and 1440×
 | Element ID | x% | y% | Anchor | Font / height | Colour | Format | Mark |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `osd-rec` | 4.5 | 12.5 | left | 2.2% | `#ff3b30` | `REC` while armed | estimated |
-| `osd-prompt` | 72 | 62 | left | 2.2% | white; warn `#ffb020`; critical `#ff3b30` | DJI-style sentence | estimated |
+| `osd-prompt` | 50 | 68 | center | 2.2% | white; warn `#ffb020`; critical `#ff3b30` on a dark panel | DJI-style sentence, fixed under the centre mark | estimated |
 | `osd-mode` | 5.2 | 93.2 | center | 3.4% | white | `N` `S` `M` | measured from S1/S4 |
 | `osd-speed` | 13.5 | 88.6 | left | 2.2% | white | `12.4 km/h` or `3.4 m/s` | format measured; km/h default is a slice choice |
 | `osd-alt` | 13.5 | 93.8 | left | 2.6% | white | `H 2.4m` | measured labels |
@@ -132,7 +132,7 @@ GPS count, signal bars, bitrate, and latency are deterministic functions of sim 
 
 ## Analog look
 
-Optional Betaflight-style MAX7456 character grid: white glyphs, black outline, PAL 30×16 (NTSC 30×13 noted). The grid is drawn inside a 5% title-safe inset, and below the flight toolbar when that bar overlaps the goggle frame. Voltage sits on the bottom safe row so it stays on screen. The charset is generated in-repo and lazy-loaded. It is not a DJI or Betaflight font file.
+Optional Betaflight-style character canvas: white glyphs, black outline, PAL 30×16 on small frames and HD 50×18 when the goggle frame is at least 1100 px wide. Fields sit in fixed column slots with a blank column between neighbours. Bitrate and latency drop on the 30-column canvas. The alignment grid is drawn only with `?dev=1` or the test flag. Voltage sits on the bottom safe row. The charset is generated in-repo and lazy-loaded. It is not a DJI or Betaflight font file.
 
 ## Font
 

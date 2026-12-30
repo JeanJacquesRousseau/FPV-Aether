@@ -310,6 +310,110 @@ async function horizonError(page: Page): Promise<{ pitchPx: number; rollDeg: num
   });
 }
 
+const SEPARATION_VIEWPORTS = [
+  { width: 1920, height: 1080 },
+  { width: 1440, height: 810 },
+  { width: 1280, height: 800 },
+  { width: 844, height: 390 },
+] as const;
+
+for (const viewport of SEPARATION_VIEWPORTS) {
+  for (const look of ["dji", "analog"] as const) {
+    test(`OSD ${look} text boxes stay a glyph apart at ${viewport.width}x${viewport.height}`, async ({ page }) => {
+      test.setTimeout(120_000);
+      await openFlight(page, viewport.width, viewport.height);
+      await osdCall(page, "setOsdLook", look);
+      await osdCall(page, "setArmed", true);
+      await expect.poll(async () => page.evaluate(() => (window as unknown as { __AETHER_DEBUG__?: { armed?: boolean } }).__AETHER_DEBUG__?.armed)).toBe(true);
+      await page.waitForTimeout(look === "analog" ? 800 : 300);
+      if (look === "analog") {
+        await expect.poll(async () => page.evaluate(() => {
+          const hook = (window as unknown as { __AETHER_TEST__?: { analogBoxes: () => unknown[] } }).__AETHER_TEST__;
+          return hook?.analogBoxes().length ?? 0;
+        }), { timeout: 15_000 }).toBeGreaterThan(4);
+      }
+      const problems = await page.evaluate((mode) => {
+        const boxes: { id: string; x: number; y: number; w: number; h: number }[] = [];
+        let glyph = 8;
+        if (mode === "analog") {
+          const hook = (window as unknown as {
+            __AETHER_TEST__?: {
+              analogBoxes: () => { id: string; x: number; y: number; w: number; h: number }[];
+              analogGlyphWidth: () => number;
+            };
+          }).__AETHER_TEST__;
+          boxes.push(...(hook?.analogBoxes() ?? []));
+          glyph = hook?.analogGlyphWidth() ?? 8;
+        } else {
+          for (const node of document.querySelectorAll<HTMLElement>("[data-osd-el]")) {
+            if (node.dataset.osdEl === "osd-attitude") continue;
+            if (!node.textContent?.trim()) continue;
+            const rect = node.getBoundingClientRect();
+            if (rect.width < 1 || rect.height < 1) continue;
+            boxes.push({ id: node.dataset.osdEl ?? node.id, x: rect.x, y: rect.y, w: rect.width, h: rect.height });
+          }
+          const sample = document.querySelector<HTMLElement>("[data-osd-el='osd-mode']");
+          glyph = sample ? Number.parseFloat(getComputedStyle(sample).fontSize) * 0.6 : 8;
+        }
+        const found: string[] = [];
+        for (let i = 0; i < boxes.length; i++) {
+          for (let j = i + 1; j < boxes.length; j++) {
+            const a = boxes[i]!;
+            const b = boxes[j]!;
+            const gapX = a.x + a.w <= b.x ? b.x - (a.x + a.w) : b.x + b.w <= a.x ? a.x - (b.x + b.w) : -1;
+            const gapY = a.y + a.h <= b.y ? b.y - (a.y + a.h) : b.y + b.h <= a.y ? a.y - (b.y + b.h) : -1;
+            const separated = gapX >= glyph || gapY >= glyph;
+            if (!separated) found.push(`${a.id} and ${b.id} gapX=${gapX.toFixed(1)} gapY=${gapY.toFixed(1)} glyph=${glyph.toFixed(1)}`);
+          }
+        }
+        return found;
+      }, look);
+      expect(problems, problems.join("; ")).toEqual([]);
+    });
+  }
+}
+
+test("analog alignment grid stays off outside dev and the test flag", async ({ page }) => {
+  await openFlight(page, 844, 390);
+  await osdCall(page, "setOsdLook", "analog");
+  await page.waitForTimeout(800);
+  const hidden = await page.evaluate(() => (window as unknown as { __AETHER_TEST__?: { analogGridShown: () => boolean } }).__AETHER_TEST__?.analogGridShown());
+  expect(hidden).toBe(false);
+  await page.evaluate(() => (window as unknown as { __AETHER_TEST__?: { setAnalogGrid: (visible: boolean) => void } }).__AETHER_TEST__?.setAnalogGrid(true));
+  const shown = await page.evaluate(() => (window as unknown as { __AETHER_TEST__?: { analogGridShown: () => boolean } }).__AETHER_TEST__?.analogGridShown());
+  expect(shown).toBe(true);
+});
+
+test("warning panels stay hidden while their text is empty", async ({ page }) => {
+  await openFlight(page, 1280, 720);
+  await osdCall(page, "setOsdLook", "dji");
+  await osdCall(page, "setArmed", true);
+  await osdCall(page, "setFailsafe", true);
+  await expect(page.getByTestId("osd-prompt")).toHaveText("RC signal lost");
+  const shown = await page.getByTestId("osd-prompt").evaluate((node) => getComputedStyle(node).backgroundColor);
+  expect(shown).not.toBe("rgba(0, 0, 0, 0)");
+  const promptBox = await page.getByTestId("osd-prompt").boundingBox();
+  const frame = await page.getByTestId("goggle-frame").boundingBox();
+  expect(promptBox && frame).toBeTruthy();
+  const centerX = ((promptBox!.x + promptBox!.width / 2 - frame!.x) / frame!.width) * 100;
+  expect(Math.abs(centerX - 50)).toBeLessThan(3);
+
+  await osdCall(page, "setFailsafe", false);
+  await expect(page.getByTestId("osd-prompt")).toHaveText("");
+  const empty = await page.evaluate(() => {
+    const nodes = [document.querySelector("[data-testid=osd-prompt]"), document.querySelector("[data-testid=osd-armed]")];
+    return nodes.map((node) => {
+      const el = node as HTMLElement;
+      const style = getComputedStyle(el);
+      return { text: el.textContent ?? "", background: style.backgroundColor, width: el.getBoundingClientRect().width };
+    });
+  });
+  for (const item of empty) {
+    if (item.text.trim()) continue;
+    expect(item.background === "rgba(0, 0, 0, 0)" || item.background === "transparent").toBe(true);
+  }
+});
+
 test("digital OSD anchors sit on the reference layout at 1920x1080", async ({ page }) => {
   await openFlight(page, 1920, 1080);
   await osdCall(page, "setOsdLook", "dji");
