@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { assetUrl } from "../assetUrl";
 import type { AircraftDefinition, Vec3Tuple } from "../data/aircraftCatalog";
 import { createDuctMeshes, ductGeometryOf, rayOuterDistance } from "./ductShroud";
 
@@ -46,7 +47,7 @@ export async function loadAircraftVisual(aircraft: AircraftDefinition): Promise<
   const assetPath = lod0?.assetPath ?? aircraft.modelAsset;
   if (assetPath && aircraft.visual.license?.approved) {
     try {
-      const gltf = await new GLTFLoader().loadAsync(assetPath);
+      const gltf = await new GLTFLoader().loadAsync(assetUrl(assetPath));
       const root = new THREE.Group();
       root.name = `aircraft-${aircraft.id}`;
       applyAssetTransform(root, aircraft);
