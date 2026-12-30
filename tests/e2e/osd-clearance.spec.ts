@@ -64,6 +64,8 @@ for (const viewport of VIEWPORTS) {
           await page.goto("/?dev=1");
           await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
           await page.getByTestId("location-selector").selectOption("mtl-olympic-stadium");
+          await expect(page.getByTestId("location-selector")).toHaveValue("mtl-olympic-stadium");
+          await page.waitForTimeout(1500);
           await page.getByTestId("fly-button").click();
           await expect(page.getByTestId("attribution-toggle")).toBeVisible();
           await expect(page.getByTestId("osd")).toBeVisible();
