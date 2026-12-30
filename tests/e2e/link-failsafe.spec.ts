@@ -221,6 +221,7 @@ for (const [label, axis] of [["0%", -1], ["50%", 0], ["100%", 1]] as const) {
     );
     await setPad(page, 0);
     await hook(page, "advance", 1.2);
+    await expect.poll(async () => Math.abs((await debug(page))?.velocity?.z ?? 1), { timeout: 8000 }).toBeLessThan(0.15);
     const before = (await debug(page))?.position?.z ?? 0;
     await page.evaluate((throttle) => {
       const pad = (window as unknown as { __mockPad: { axes: number[]; timestamp: number } }).__mockPad;
