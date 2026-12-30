@@ -1,5 +1,7 @@
 import { spawn, type ChildProcess } from "node:child_process";
+import { startPreview, stopPreview } from "./previewProcess";
 import { expect, test } from "@playwright/test";
+import { expectSimReady } from "./simReady";
 
 const previewPort = 4179;
 const previewUrl = `http://127.0.0.1:${previewPort}`;
@@ -29,11 +31,7 @@ test("production release build starts, flies, and keeps the terrain lit", async 
 
   let preview: ChildProcess | null = null;
   try {
-    preview = spawn(
-      "npx",
-      ["vite", "preview", "--host", "127.0.0.1", "--port", String(previewPort), "--strictPort", "--bypass-lock"],
-      { cwd: process.cwd(), stdio: "pipe" },
-    );
+    preview = startPreview(["vite", "preview", "--host", "127.0.0.1", "--port", String(previewPort), "--strictPort", "--bypass-lock"]);
     await waitForPreview(previewUrl, 30_000);
 
     const errors: string[] = [];
@@ -45,7 +43,7 @@ test("production release build starts, flies, and keeps the terrain lit", async 
     await page.goto(`${previewUrl}/?skipMenu=1`);
     await expect(page.getByTestId("main-menu")).toBeVisible();
     await expect(page.getByTestId("release-summary")).toHaveText("DJI FPV · Puerto Plata Malecón · Calm & sunny");
-    await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
+    await expectSimReady(page);
     expect(errors, errors.join("\n")).toEqual([]);
 
     await page.getByTestId("fly-button").click();
@@ -77,6 +75,6 @@ test("production release build starts, flies, and keeps the terrain lit", async 
     });
     expect(luminance).toBeGreaterThan(0.1);
   } finally {
-    preview?.kill("SIGTERM");
+    stopPreview(preview);
   }
 });

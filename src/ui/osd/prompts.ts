@@ -28,6 +28,9 @@ export function resolvePrompt(input: PromptInput): OsdPrompt | null {
   if (input.rth) return { text: "Low battery RTH", tone: "critical" };
   if (input.batteryBand === "critical") return { text: "Aircraft battery critically low", tone: "critical" };
   if (input.batteryBand === "low") return { text: "Aircraft battery low", tone: "warn" };
+  if (input.armHint === "Leaving the Malecón area" || input.armHint === "Map boundary") {
+    return { text: input.armHint, tone: "warn" };
+  }
   if (!input.armed) {
     if (input.armHint?.startsWith("Loading")) return { text: input.armHint, tone: "warn" };
     if (input.armHint === "THROTTLE") return { text: "Lower the throttle to start motors", tone: "warn" };

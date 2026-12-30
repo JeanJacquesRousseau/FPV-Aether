@@ -7,12 +7,13 @@ import type { CollisionHit, GroundSample, SurfaceMaterial, SweepCollisionHit, Ve
 import { assetUrl } from "../assetUrl";
 import type { LocationDefinition, LocationSpawn } from "../data/locationsCatalog";
 import { resolveSpawn } from "../data/locationsCatalog";
+import { RELEASE_PROFILE } from "../release/profile";
 import { openDataAttributions } from "./attributions";
 import { buildBvh, installBvh } from "./bvh";
 import { invalidateCollisionRoot, prepareCollisionRoot, raycastNedLocal } from "./nedCollision";
 import { invalidateSphereSweepCache } from "./sphereSweep";
 import { buildBuildingsMesh, buildTerrainSurfaces, type BuildingFootprint } from "./meshBuild";
-import { WaterPolygonIndex, waterOuterRing, type WaterPolygon } from "./waterMask";
+import { WaterPolygonIndex, isWaterSurface, waterOuterRing, type WaterPolygon } from "./waterMask";
 import { materialAtPoint, materialFromOsmTags, type SurfacePolygon, type SurfaceWay } from "./surfaceMaterial";
 import { sweepNedLocal } from "./sweepCollision";
 import {
@@ -71,6 +72,7 @@ export class GeodataWorld implements World {
   private readonly collisionNed = new THREE.Group();
   private readonly collisionStructures = new THREE.Group();
   private grid: TerrainGrid | null = null;
+  private backdrop: TerrainGrid | null = null;
   private buildings: BuildingFootprint[] = [];
   private waterPolygons: WaterPolygon[] = [];
   private waterIndex = new WaterPolygonIndex([]);
@@ -142,6 +144,7 @@ export class GeodataWorld implements World {
       }
       this.waterIndex = new WaterPolygonIndex(this.waterPolygons);
       this.carveWater();
+      this.flattenSpawnPads();
       if (manifest.heroUrl) {
         this.hero = (await fetchJson(manifest.heroUrl)) as MaleconHeroData;
         this.hero.props = this.hero.props.filter(
@@ -199,6 +202,7 @@ export class GeodataWorld implements World {
       if (this.manifest?.terrain.backdropUrl) {
         backdrop = decodeBackdrop(await fetchBuffer(this.manifest.terrain.backdropUrl));
       }
+      this.backdrop = backdrop;
       const bounds = this.manifest?.bounds?.playable?.ned;
       const built = buildMaleconHero(this.hero, this.grid, backdrop, bounds, (north, east) => this.waterIndex.contains(north, east));
       this.visualRoot.add(built.visual);
@@ -231,6 +235,8 @@ export class GeodataWorld implements World {
       mark("hero-bvh");
       prepareCollisionRoot(this.collisionStructures);
       prepareCollisionRoot(this.collisionNed);
+      const sea = this.manifest?.bounds?.playable?.ned;
+      if (sea && this.grid) this.visualRoot.add(openSeaPlane(sea, this.grid.originElev));
     }
     mark("load-done");
 
@@ -255,6 +261,7 @@ export class GeodataWorld implements World {
     this.loadedChunks.clear();
     this.pendingChunks.clear();
     this.grid = null;
+    this.backdrop = null;
     this.buildings = [];
     this.waterPolygons = [];
     this.waterIndex = new WaterPolygonIndex([]);
@@ -366,7 +373,9 @@ export class GeodataWorld implements World {
   /** Bare terrain, orthometric metres MSL. NaN when the grid is missing. */
   getTerrainElevationM(north: number, east: number): number {
     if (!this.grid) return NaN;
-    return sampleTerrainHeight(this.grid, north, east) ?? NaN;
+    const dem = sampleTerrainHeight(this.grid, north, east);
+    if (dem !== null) return dem;
+    return this.backdropHeight(north, east) ?? NaN;
   }
 
   /** Metres positive down from sea level 0 m. Land and the coastline read as 0. */
@@ -458,7 +467,7 @@ export class GeodataWorld implements World {
   private classifyEnvironmentWater(north: number, east: number): number {
     const grid = this.grid;
     if (!grid) return 1;
-    const terrain = sampleTerrainHeight(grid, north, east);
+    const terrain = sampleTerrainHeight(grid, north, east) ?? this.backdropHeight(north, east);
     if (terrain === null || !this.isWaterAt(north, east, terrain)) return 1;
     // Only water cells need the original check for bridges, roofs or unloaded chunks.
     return this.getWaterSurfaceElevationM(north, east) === null ? 1 : 2;
@@ -475,6 +484,14 @@ export class GeodataWorld implements World {
 
   sampleGround(north: number, east: number): GroundSample {
     const id = chunkIdFor(north, east, this.manifest?.chunkSizeM ?? CHUNK_SIZE_M);
+    if (this.openSea(north, east)) {
+      return { loaded: true, down: this.grid!.originElev, surface: "water", water: true, material: "water" };
+    }
+    if (this.outsideDem(north, east)) {
+      const height = this.renderedBackdropHeight(north, east);
+      if (height === null || !this.grid) return { loaded: false, down: null, surface: null, water: false };
+      return { loaded: true, down: this.grid.originElev - height, surface: "terrain", water: false, material: "grass" };
+    }
     if (!this.loadedChunks.has(id) || !this.grid) {
       return { loaded: false, down: null, surface: null, water: false };
     }
@@ -701,7 +718,7 @@ export class GeodataWorld implements World {
     if (length < 1e-12) return null;
     const dir = { x: direction.x / length, y: direction.y / length, z: direction.z / length };
     if (Math.abs(dir.x) < 1e-8 && Math.abs(dir.y) < 1e-8 && dir.z > 0) {
-      const ground = terrainDown(this.grid, origin.x, origin.y);
+      const ground = this.groundDownAt(origin.x, origin.y);
       if (ground === null || origin.z > ground) return null;
       const distance = ground - origin.z;
       if (distance > maxDistance) return null;
@@ -715,7 +732,7 @@ export class GeodataWorld implements World {
     const steps = Math.max(2, Math.ceil(maxDistance / 2));
     let prevT = 0;
     let prev = origin;
-    let prevDown = terrainDown(this.grid, origin.x, origin.y);
+    let prevDown = this.groundDownAt(origin.x, origin.y);
     if (prevDown !== null && origin.z >= prevDown) {
       return {
         point: { x: origin.x, y: origin.y, z: prevDown },
@@ -731,7 +748,7 @@ export class GeodataWorld implements World {
         y: origin.y + dir.y * t,
         z: origin.z + dir.z * t,
       };
-      const ground = terrainDown(this.grid, point.x, point.y);
+      const ground = this.groundDownAt(point.x, point.y);
       if (ground !== null && prevDown !== null && prev.z < prevDown && point.z >= ground) {
         let lo = prevT;
         let hi = t;
@@ -742,7 +759,7 @@ export class GeodataWorld implements World {
             y: origin.y + dir.y * mid,
             z: origin.z + dir.z * mid,
           };
-          const midGround = terrainDown(this.grid, sample.x, sample.y);
+          const midGround = this.groundDownAt(sample.x, sample.y);
           if (midGround !== null && sample.z >= midGround) hi = mid;
           else lo = mid;
         }
@@ -751,7 +768,7 @@ export class GeodataWorld implements World {
           y: origin.y + dir.y * hi,
           z: origin.z + dir.z * hi,
         };
-        const hitGround = terrainDown(this.grid, hitPoint.x, hitPoint.y) ?? hitPoint.z;
+        const hitGround = this.groundDownAt(hitPoint.x, hitPoint.y) ?? hitPoint.z;
         return {
           point: { x: hitPoint.x, y: hitPoint.y, z: hitGround },
           normal: { x: 0, y: 0, z: -1 },
@@ -780,7 +797,7 @@ export class GeodataWorld implements World {
       y: origin.y + dir.y * distance,
       z: seaDown,
     };
-    const terrain = terrainDown(this.grid, point.x, point.y);
+    const terrain = this.groundDownAt(point.x, point.y);
     const elevationM = terrain === null ? 0 : this.grid.originElev - terrain;
     if (!this.isWaterAt(point.x, point.y, elevationM)) return null;
     return {
@@ -794,7 +811,8 @@ export class GeodataWorld implements World {
 
   private surfaceDown(north: number, east: number): number | null {
     if (!this.grid) return null;
-    const terrain = terrainDown(this.grid, north, east);
+    if (this.openSea(north, east)) return this.grid.originElev;
+    const terrain = this.groundDownAt(north, east);
     if (terrain === null) return null;
     const elevationM = this.grid.originElev - terrain;
     return this.isWaterAt(north, east, elevationM) ? this.grid.originElev : terrain;
@@ -802,7 +820,7 @@ export class GeodataWorld implements World {
 
   private waterElevation(north: number, east: number): number {
     if (!this.grid) return 0;
-    const terrain = terrainDown(this.grid, north, east);
+    const terrain = this.groundDownAt(north, east);
     return terrain === null ? 0 : this.grid.originElev - terrain;
   }
 
@@ -868,6 +886,32 @@ export class GeodataWorld implements World {
     return miss;
   }
 
+  /**
+   * Level a pad under each release spawn. The 5 m grid needs the supporting
+   * vertices held flat so a 1 m neighbourhood stays within 0.5°.
+   */
+  private flattenSpawnPads(): void {
+    if (this.location.id !== "puerto-plata" || !this.grid) return;
+    const grid = this.grid;
+    const origin = this.location.origin;
+    if (origin.lat === null || origin.lon === null) return;
+    for (const spawn of RELEASE_PROFILE.spawns) {
+      const ned = geoToNed({ lat: origin.lat, lon: origin.lon, elevationM: origin.elevationM }, { lat: spawn.lat, lon: spawn.lon });
+      const height = sampleTerrainHeight(grid, ned.x, ned.y);
+      if (height === null) continue;
+      const radius = 8;
+      for (let row = 0; row < grid.rows; row++) {
+        const north = grid.minNorth + row * grid.cellM;
+        if (Math.abs(north - ned.x) > radius + grid.cellM) continue;
+        for (let col = 0; col < grid.cols; col++) {
+          const east = grid.minEast + col * grid.cellM;
+          if (Math.hypot(north - ned.x, east - ned.y) > radius) continue;
+          grid.heights[row * grid.cols + col] = height;
+        }
+      }
+    }
+  }
+
   /** Keep the seabed below sea level so the water surface stays the contact plane. */
   private carveWater(): void {
     if (this.location.id !== "puerto-plata" && this.location.id !== "cabarete") return;
@@ -931,20 +975,83 @@ export class GeodataWorld implements World {
     }
   }
 
+  private outsideDem(north: number, east: number): boolean {
+    if (this.location.id !== "puerto-plata" || !this.grid) return false;
+    return sampleTerrainHeight(this.grid, north, east) === null;
+  }
+
+  private backdropHeight(north: number, east: number): number | null {
+    if (!this.backdrop) return null;
+    return sampleTerrainHeight(this.backdrop, north, east);
+  }
+
+  /**
+   * Height of the rendered backdrop triangle. Outside the DEM this is the ground
+   * the drone sees, so collision uses the same surface.
+   */
+  private renderedBackdropHeight(north: number, east: number): number | null {
+    const backdrop = this.backdrop;
+    if (!backdrop) return this.backdropHeight(north, east);
+    const step = 2;
+    const cell = backdrop.cellM * step;
+    const cols = Math.floor((backdrop.cols - 1) / step) + 1;
+    const rows = Math.floor((backdrop.rows - 1) / step) + 1;
+    const u = (east - backdrop.minEast) / cell;
+    const v = (north - backdrop.minNorth) / cell;
+    if (u < 0 || v < 0 || u > cols - 1 || v > rows - 1) return this.backdropHeight(north, east);
+    const c0 = Math.min(cols - 2, Math.floor(u));
+    const r0 = Math.min(rows - 2, Math.floor(v));
+    const tx = u - c0;
+    const ty = v - r0;
+    const wet = (row: number, col: number) =>
+      this.waterIndex.contains(backdrop.minNorth + row * cell, backdrop.minEast + col * cell);
+    const heightAt = (row: number, col: number) => {
+      const height = sampleTerrainHeight(backdrop, backdrop.minNorth + row * cell, backdrop.minEast + col * cell) ?? 0;
+      return wet(row, col) ? Math.min(height, -0.6) : height;
+    };
+    const h00 = heightAt(r0, c0);
+    const h10 = heightAt(r0, c0 + 1);
+    const h01 = heightAt(r0 + 1, c0);
+    const h11 = heightAt(r0 + 1, c0 + 1);
+    const first = tx + ty <= 1;
+    const corners = first ? [wet(r0, c0), wet(r0, c0 + 1), wet(r0 + 1, c0)] : [wet(r0, c0 + 1), wet(r0 + 1, c0 + 1), wet(r0 + 1, c0)];
+    const centreN = backdrop.minNorth + (r0 + (first ? 1 / 3 : 2 / 3)) * cell;
+    const centreE = backdrop.minEast + (c0 + (first ? 1 / 3 : 2 / 3)) * cell;
+    // buildMaleconHero drops every corner of a water-touching triangle to -0.6 m.
+    if (corners.some(Boolean) || this.waterIndex.contains(centreN, centreE)) return -0.6;
+    // Same split as buildMaleconHero: (i, i+1, i+cols) and (i+1, i+cols+1, i+cols).
+    if (first) return h00 * (1 - tx - ty) + h10 * tx + h01 * ty;
+    return h10 * (1 - ty) + h11 * (tx + ty - 1) + h01 * (1 - tx);
+  }
+
+  private groundDownAt(north: number, east: number): number | null {
+    if (!this.grid) return null;
+    const dem = terrainDown(this.grid, north, east);
+    if (dem !== null) return dem;
+    if (!this.outsideDem(north, east)) return null;
+    if (this.openSea(north, east)) return this.grid.originElev;
+    const height = this.renderedBackdropHeight(north, east);
+    return height === null ? null : this.grid.originElev - height;
+  }
+
+  /** Outside the DEM, sea is only backdrop at or below 0 m, or a mapped water cell. */
+  private openSea(north: number, east: number): boolean {
+    if (!this.outsideDem(north, east)) return false;
+    if (this.waterIndex.contains(north, east)) return true;
+    const height = this.backdropHeight(north, east);
+    return height === null || height <= 0;
+  }
+
   private isWaterAt(north: number, east: number, elevationM: number): boolean {
-    let column = this.waterCache.get(north);
-    let indexed = column?.get(east);
-    if (indexed === undefined) {
-      indexed = this.waterIndex.contains(north, east);
-      if (!column) {
-        column = new Map();
-        this.waterCache.set(north, column);
-      }
-      column.set(east, indexed);
-    }
-    if (indexed) return true;
-    const coastal = this.location.id === "cabarete" || this.location.id === "puerto-plata";
-    return coastal && elevationM <= 0.25;
+    if (this.openSea(north, east)) return true;
+    return isWaterSurface({
+      elevationM,
+      north,
+      east,
+      coastal: this.location.id === "cabarete" || this.location.id === "puerto-plata",
+      polygons: this.waterPolygons,
+      index: this.waterIndex,
+    });
   }
 
   private cachedHeroMaterial(north: number, east: number): SurfaceMaterial {
@@ -971,7 +1078,7 @@ export class GeodataWorld implements World {
     if (!this.grid) return { ...hit, material: hit.material ?? "grass" };
     // Use the same heightfield elevation as sampleGround so coastal sea-level
     // classification cannot disagree with a mesh hit that sits a few centimetres off.
-    const terrain = terrainDown(this.grid, hit.point.x, hit.point.y);
+    const terrain = this.groundDownAt(hit.point.x, hit.point.y);
     const elevationM = terrain === null ? this.grid.originElev - hit.point.z : this.grid.originElev - terrain;
     // Water classification uses the grid index only. The water mesh stays tagged
     // surface='water', but a mesh hit is not a second classification path.
@@ -1073,6 +1180,9 @@ export class GeodataWorld implements World {
     if (this.location.id === "mtl-olympic-stadium" && isOlympicLandmarkChunk(id) && !this.landmarkCollisionReady) {
       return false;
     }
+    // Chunks past the DEM never build. Backdrop ground and open sea are queried directly,
+    // so a missing chunk must not hold the drone.
+    if (this.location.id === "puerto-plata" && this.grid && !this.chunkIntersectsMap(id)) return true;
     return this.loadedChunks.has(id);
   }
 
@@ -1107,6 +1217,29 @@ export class GeodataWorld implements World {
       this.landmarkCollisionReady = false;
     }
   }
+}
+
+function openSeaPlane(
+  box: { minNorth: number; maxNorth: number; minEast: number; maxEast: number },
+  originElev: number,
+): THREE.Mesh {
+  const positions = [
+    box.minNorth, box.minEast, originElev,
+    box.maxNorth, box.minEast, originElev,
+    box.maxNorth, box.maxEast, originElev,
+    box.minNorth, box.maxEast, originElev,
+  ];
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setIndex([0, 1, 2, 0, 2, 3]);
+  geometry.computeVertexNormals();
+  const material = new THREE.MeshStandardMaterial({ color: 0x1a5f86, roughness: 0.18, metalness: 0.04, side: THREE.DoubleSide });
+  material.name = "water";
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.name = "malecon-open-sea";
+  mesh.userData.surface = "water";
+  mesh.userData.material = "water";
+  return mesh;
 }
 
 function footprintInChunk(building: BuildingFootprint, minN: number, minE: number, size: number): boolean {

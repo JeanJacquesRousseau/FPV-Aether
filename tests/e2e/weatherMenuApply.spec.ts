@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { expectSimReady } from "./simReady";
 
 type Debug = {
   timeS: number;
@@ -12,10 +13,12 @@ const debug = (page: Page) =>
   page.evaluate(() => (window as unknown as { __AETHER_DEBUG__?: Debug }).__AETHER_DEBUG__);
 
 test("F5-19: menu Apply is instant and F5-18 reset keeps the saved preset", async ({ page }) => {
+  // Puerto Plata reload and flight reset exceed the default 30 s on a 1-worker software GL runner.
+  test.setTimeout(60_000);
   await page.goto("/?dev=1&skipMenu=1");
-  await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
+  await expectSimReady(page);
   await page.getByTestId("location-selector").selectOption("puerto-plata");
-  await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
+  await expectSimReady(page);
   await page.getByTestId("weather-toggle").click();
   await expect(page.getByTestId("weather-panel")).toBeVisible();
   await page.getByTestId("weather-preset-calm").click();

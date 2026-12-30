@@ -134,6 +134,7 @@ describe("OSD formatters", () => {
       resolvePromptForCharset({ armed: false, crashed: true, crashHint: "CRASH", signalLost: false, batteryBand: "ok", armHint: null, rth: false }),
       resolvePromptForCharset({ armed: false, crashed: true, crashHint: "CRASH: TIP-OVER", signalLost: false, batteryBand: "ok", armHint: null, rth: false }),
       resolvePromptForCharset({ armed: false, crashed: true, crashHint: "CRASH: WATER", signalLost: false, batteryBand: "ok", armHint: null, rth: false }),
+      resolvePromptForCharset({ armed: true, crashed: false, crashHint: null, signalLost: false, batteryBand: "ok", armHint: "Leaving the Malecón area", rth: false }),
     ]) {
       samples.push((prompt?.text ?? "").toUpperCase());
     }
