@@ -41,51 +41,53 @@ async function overlaps(page: Page): Promise<string[]> {
   });
 }
 
-for (const viewport of VIEWPORTS) {
-  for (const look of ["dji", "analog"] as const) {
-    for (const expanded of [false, true]) {
-      for (const controller of [false, true]) {
-        test(`clearance ${viewport.width}x${viewport.height} ${look} expanded=${expanded} controller=${controller}`, async ({ page }) => {
-          if (controller) {
-            await page.addInitScript(() => {
-              const pad = {
-                id: "Sony DualShock 4",
-                index: 0,
-                connected: true,
-                mapping: "standard",
-                timestamp: 1,
-                axes: [0, 0, 0, 0],
-                buttons: Array.from({ length: 18 }, () => ({ pressed: false, touched: false, value: 0 })),
-              };
-              navigator.getGamepads = () => [pad as unknown as Gamepad];
-            });
-          }
-          await page.setViewportSize(viewport);
-          await page.goto("/?dev=1");
-          await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
-          await page.getByTestId("location-selector").selectOption("mtl-olympic-stadium");
-          await expect(page.getByTestId("location-selector")).toHaveValue("mtl-olympic-stadium");
-          await page.waitForTimeout(1500);
-          await expect.poll(async () => {
-            if (await page.getByTestId("osd").isVisible()) return true;
-            await page.getByTestId("fly-button").click();
-            return page.getByTestId("osd").isVisible();
-          }, { timeout: 15_000 }).toBe(true);
-          await expect(page.getByTestId("attribution-toggle")).toBeVisible();
-          await page.evaluate((next) => {
-            (window as unknown as { __AETHER_TEST__?: { setOsdLook: (look: string) => void } }).__AETHER_TEST__?.setOsdLook(next);
-          }, look);
-          if (look === "analog") await expect.poll(async () => page.evaluate(() => document.body.dataset.osdReady)).toBe("true");
-          if (expanded) await page.getByTestId("attribution-toggle").hover();
-          const small = viewport.width <= 844 || viewport.height <= 420;
-          if (small && expanded) {
-            await expect(page.getByTestId("attribution-toggle")).toBeVisible();
-            await expect(page.locator(".attribution-detail")).toBeHidden();
-          }
-          const problems = await overlaps(page);
-          expect(problems, problems.join(", ")).toEqual([]);
-        });
+for (const controller of [false, true]) {
+test(`attribution and preview label stay clear of the OSD, controller=${controller}`, async ({ page }) => {
+  test.setTimeout(180_000);
+  if (controller) {
+    await page.addInitScript(() => {
+      const pad = {
+        id: "Sony DualShock 4",
+        index: 0,
+        connected: true,
+        mapping: "standard",
+        timestamp: 1,
+        axes: [0, 0, 0, 0],
+        buttons: Array.from({ length: 18 }, () => ({ pressed: false, touched: false, value: 0 })),
+      };
+      navigator.getGamepads = () => [pad as unknown as Gamepad];
+    });
+  }
+  await page.goto("/?dev=1");
+  await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
+  await page.getByTestId("location-selector").selectOption("mtl-olympic-stadium");
+  await expect(page.getByTestId("location-selector")).toHaveValue("mtl-olympic-stadium");
+  await page.waitForTimeout(1500);
+  await page.getByTestId("fly-button").click();
+  await expect(page.getByTestId("osd")).toBeVisible();
+  await expect(page.getByTestId("attribution-toggle")).toBeVisible();
+
+  const problems: string[] = [];
+  for (const viewport of VIEWPORTS) {
+    await page.setViewportSize(viewport);
+    for (const look of ["dji", "analog"] as const) {
+      await page.evaluate((next) => {
+        (window as unknown as { __AETHER_TEST__?: { setOsdLook: (look: string) => void } }).__AETHER_TEST__?.setOsdLook(next);
+      }, look);
+      if (look === "analog") await expect.poll(async () => page.evaluate(() => document.body.dataset.osdReady)).toBe("true");
+      for (const expanded of [false, true]) {
+        await page.mouse.move(0, 0);
+        if (expanded) await page.getByTestId("attribution-toggle").hover();
+        const small = viewport.width <= 844 || viewport.height <= 420;
+        if (small) {
+          await expect(page.locator(".attribution-detail")).toBeHidden();
+          await expect(page.getByTestId("wip-preview-hud")).toBeHidden();
+        }
+        const found = await overlaps(page);
+        for (const item of found) problems.push(`${viewport.width}x${viewport.height} ${look} expanded=${expanded}: ${item}`);
       }
     }
   }
+  expect(problems, problems.join(", ")).toEqual([]);
+});
 }
