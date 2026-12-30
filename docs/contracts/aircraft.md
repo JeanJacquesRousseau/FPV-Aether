@@ -141,7 +141,9 @@ interface AircraftDefinition {
 
 `AircraftParams` follows `data/aircraft-params.schema.ts`. Catalog `rates` must match `physics.control.rates`.
 
-Optional `physics.control.gps` enables the vertical setpoint shaper. `verticalDecelMaxMps2` is a number or `{ cine, normal, sport }` in m/s² (defaults 7.5 / 7.5 / 8.0). `verticalJerkMaxMps3` defaults to 35. The shaper is on by default for the DJI FPV.
+Optional `physics.control.gps` enables the vertical setpoint shaper. `verticalDecelMaxMps2` is a number or `{ cine, normal, sport }` in m/s² (defaults 7.5 / 7.5 / 8.0). `verticalJerkMaxMps3` defaults to 35. The shaper is on by default for the DJI FPV. Optional `verticalBrakeJerkFactor` (0–20, default 4.2 on DJI FPV and 0 otherwise) sets continuous braking jerk to `max(verticalJerkMaxMps3, verticalBrakeJerkFactor × aMax² / |v0|)`; 0 disables adaptive jerk.
+
+Optional `physics.geometry.contact.feet[]` contains supporting contact spheres `{ x, y, z, radiusM? }`. Centres are body FRD metres relative to the CG; the default radius is 0.005 m. DJI FPV has four default feet matching its landing legs. An explicit array replaces those defaults, and an empty array disables them.
 
 Actual-rate catalog numbers are Betaflight CLI values: center sensitivity = `rcRate * 10` deg/s, max rate = `superRate * 10` deg/s, expo = `expo / 100`. Classic Betaflight rates remain supported.
 
