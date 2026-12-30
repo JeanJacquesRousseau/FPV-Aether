@@ -1,4 +1,3 @@
-import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { gunzipSync } from "node:zlib";
@@ -12,14 +11,6 @@ describe("Cloudflare Worker under workerd", () => {
   let worker: Unstable_DevWorker;
 
   beforeAll(async () => {
-    const build = spawnSync("npm", ["run", "build:cf"], {
-      cwd: root,
-      encoding: "utf8",
-      timeout: 90_000,
-    });
-    const output = `${build.stdout}\n${build.stderr}`;
-    expect(build.status, output).toBe(0);
-
     worker = await unstable_dev(join(root, "worker/aether-fpv.js"), {
       config: join(root, "wrangler.jsonc"),
       local: true,

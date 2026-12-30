@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { expectSimReady } from "./simReady";
 
 test("Aether FPV loads, renders, and selectors work without console errors", async ({ page }) => {
   const errors: string[] = [];
@@ -14,7 +15,7 @@ test("Aether FPV loads, renders, and selectors work without console errors", asy
 
   const canvas = page.getByTestId("sim-canvas");
   await expect(canvas).toBeVisible();
-  await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
+  await expectSimReady(page);
 
   const rendered = await canvas.evaluate((element) => {
     const canvasElement = element as HTMLCanvasElement;
@@ -113,7 +114,7 @@ test("weather menu opens from a mocked DualShock 4 and switches presets", async 
   });
 
   await page.goto("/?dev=1");
-  await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
+  await expectSimReady(page);
   await page.getByTestId("fly-button").click();
   await expect(page.getByTestId("flight-bar")).toBeVisible();
 

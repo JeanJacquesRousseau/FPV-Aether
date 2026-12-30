@@ -147,9 +147,11 @@ The Malecón raster tags the promenade, sidewalk, and seawall as `concrete`, the
 
 ## Malecón conditioned heights
 
-The promenade stays on the raw Copernicus GLO-30 surface. The written reference at `pp-malecon-promenade` is 12.5 m. The rebuilt 5 m grid samples 11.823 m at the inland release spawn, within the 2 m SL-MAP-02 tolerance. `pp-malecon-east` samples 6.439 m against the 6.10 m reference. `pp-malecon-west` samples 7.737 m. The earlier 8.489 m promenade deck came from flattening the promenade to the median GLO-30 sample along the strip; that flattening is no longer applied.
+Each release spawn sits on a level pad. The heightfield holds the vertices that support a 1 m neighbourhood at the spawn height, so the pad slope stays within 0.5°. The promenade otherwise stays on the raw Copernicus GLO-30 surface. The written reference at `pp-malecon-promenade` is 12.5 m. The rebuilt 5 m grid samples 11.823 m at the inland release spawn, within the 2 m SL-MAP-02 tolerance. `pp-malecon-east` samples 6.439 m against the 6.10 m reference. `pp-malecon-west` samples 7.737 m. The earlier 8.489 m promenade deck came from flattening the promenade to the median GLO-30 sample along the strip; that flattening is no longer applied.
 
 Sea contact is sea level 0 m orthometric. Water cells are carved to -0.5 m so the DEM does not lift the sea. The seawall mesh is the steep drop from the promenade to that sea surface.
+
+The playable box is N -2341..1900 and E -1900..3000, ceiling 300 m. It is widened on the west, east, and north, not only on the seaward side. From the promenade spawn, the north hard hold at N 1900 is about 2.6 km away, and the west hard hold at E -1900 is about 2.8 km away. The detailed heightfield covers N -2597..1123 and E -1526..2129. Outside that grid, a cell is sea only when the 20 m backdrop is at or below 0 m or the point is inside the water mask. Backdrop land above 0 m is solid ground: the rendered backdrop and the collision height use the same surface, and a descent there crashes on terrain.
 
 Comparison samples at the three release spawns, for review only:
 

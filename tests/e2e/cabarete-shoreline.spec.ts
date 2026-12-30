@@ -1,9 +1,10 @@
 import { expect, test } from "@playwright/test";
+import { expectSimReady } from "./simReady";
 
 test("Cabarete shoreline shows water instead of collision terrain", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto("/?dev=1");
-  await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
+  await expectSimReady(page);
   await page.getByTestId("location-selector").selectOption("cabarete");
   await expect(page.getByTestId("location-selector")).toHaveValue("cabarete");
   await page.waitForTimeout(2500);
