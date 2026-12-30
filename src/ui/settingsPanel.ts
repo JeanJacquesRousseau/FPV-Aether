@@ -126,6 +126,7 @@ export class SettingsPanel {
       ["btn-reset", "reset"],
       ["btn-camera", "camera"],
       ["btn-debug", "debug"],
+      ["btn-rth", "rth"],
     ] as const) {
       requireElement<HTMLInputElement>(id).addEventListener("change", (event) => {
         this.settings.buttons[key] = Number((event.target as HTMLInputElement).value);
@@ -205,6 +206,11 @@ export class SettingsPanel {
       this.settings.trainingOverlays = (event.target as HTMLInputElement).checked;
       this.persist();
     });
+    requireElement<HTMLSelectElement>("radio-region").addEventListener("change", (event) => {
+      const value = (event.target as HTMLSelectElement).value;
+      if (value === "CE" || value === "FCC") this.settings.radioRegion = value;
+      this.persist();
+    });
   }
 
   private syncFromSettings(): void {
@@ -222,6 +228,7 @@ export class SettingsPanel {
     requireElement<HTMLInputElement>("btn-reset").value = String(this.settings.buttons.reset);
     requireElement<HTMLInputElement>("btn-camera").value = String(this.settings.buttons.camera);
     requireElement<HTMLInputElement>("btn-debug").value = String(this.settings.buttons.debug);
+    requireElement<HTMLInputElement>("btn-rth").value = String(this.settings.buttons.rth);
     if (this.settings.cameraUptiltDeg !== null) {
       requireElement<HTMLInputElement>("cam-uptilt").value = String(this.settings.cameraUptiltDeg);
     }
@@ -234,6 +241,7 @@ export class SettingsPanel {
     requireElement<HTMLSelectElement>("osd-speed-unit").value = this.settings.osdSpeedUnit;
     requireElement<HTMLSelectElement>("osd-flight-time").value = this.settings.osdFlightTime;
     requireElement<HTMLInputElement>("training-overlays").checked = this.settings.trainingOverlays;
+    requireElement<HTMLSelectElement>("radio-region").value = this.settings.radioRegion;
   }
 
   private persist(): void {

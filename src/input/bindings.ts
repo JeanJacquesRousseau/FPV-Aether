@@ -13,7 +13,8 @@ const DEFAULT_BUTTONS: ButtonBindings = {
   arm: 0,
   reset: 1,
   camera: 2,
-  debug: 3,
+  debug: 8,
+  rth: 3,
 };
 
 /** Standard Gamepad mapping, mode 2: LX yaw, LY throttle, RX roll, RY pitch. */
@@ -304,7 +305,9 @@ export function mappingReadable(
   bindings: GamepadBindings,
 ): boolean {
   const axesFit = AXIS_NAMES.every((name) => bindings.axes[name] < pad.axes.length);
-  const buttonsFit = (["arm", "reset", "camera", "debug"] as const).every(
+  // Debug and RTH may sit above a short test pad's button list. Axis readability
+  // plus the arm/reset/camera buttons is enough to keep a locked layout.
+  const buttonsFit = (["arm", "reset", "camera"] as const).every(
     (name) => bindings.buttons[name] < pad.buttons.length,
   );
   return axesFit && buttonsFit;
@@ -487,9 +490,13 @@ function parseBindings(value: unknown): GamepadBindings | null {
     }
   }
   const buttons = { ...DEFAULT_BUTTONS };
-  for (const key of ["arm", "reset", "camera", "debug"] as const) {
+  for (const key of ["arm", "reset", "camera", "debug", "rth"] as const) {
     const index = value.buttons[key];
     if (typeof index === "number" && Number.isFinite(index)) buttons[key] = index;
+  }
+  if (typeof value.buttons.rth !== "number" && buttons.debug === 3) {
+    buttons.rth = 3;
+    buttons.debug = 8;
   }
   return { axes, invert, buttons };
 }

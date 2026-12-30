@@ -118,16 +118,19 @@ describe("OSD formatters", () => {
       "M",
     ];
     for (const prompt of [
-      resolvePromptForCharset({ armed: false, crashed: false, crashHint: null, signalLost: false, batteryBand: "ok", armHint: null, rth: false }),
-      resolvePromptForCharset({ armed: false, crashed: false, crashHint: null, signalLost: false, batteryBand: "ok", armHint: "THROTTLE", rth: false }),
-      resolvePromptForCharset({ armed: false, crashed: false, crashHint: null, signalLost: false, batteryBand: "ok", armHint: "BIND AXES", rth: false }),
-      resolvePromptForCharset({ armed: true, crashed: false, crashHint: null, signalLost: true, batteryBand: "ok", armHint: null, rth: false }),
-      resolvePromptForCharset({ armed: true, crashed: false, crashHint: null, signalLost: false, batteryBand: "ok", armHint: null, rth: true }),
-      resolvePromptForCharset({ armed: true, crashed: false, crashHint: null, signalLost: false, batteryBand: "low", armHint: null, rth: false }),
-      resolvePromptForCharset({ armed: true, crashed: false, crashHint: null, signalLost: false, batteryBand: "critical", armHint: null, rth: false }),
-      resolvePromptForCharset({ armed: false, crashed: true, crashHint: "CRASH", signalLost: false, batteryBand: "ok", armHint: null, rth: false }),
-      resolvePromptForCharset({ armed: false, crashed: true, crashHint: "CRASH: TIP-OVER", signalLost: false, batteryBand: "ok", armHint: null, rth: false }),
-      resolvePromptForCharset({ armed: false, crashed: true, crashHint: "CRASH: WATER", signalLost: false, batteryBand: "ok", armHint: null, rth: false }),
+      resolvePromptForCharset({ armed: false, crashed: false, crashHint: null, signalLost: false, weakSignal: false, controllerDisconnected: false, batteryBand: "ok", armHint: null, rth: false, rthCancelHint: null, failsafeHover: false }),
+      resolvePromptForCharset({ armed: false, crashed: false, crashHint: null, signalLost: false, weakSignal: false, controllerDisconnected: false, batteryBand: "ok", armHint: "THROTTLE", rth: false, rthCancelHint: null, failsafeHover: false }),
+      resolvePromptForCharset({ armed: false, crashed: false, crashHint: null, signalLost: false, weakSignal: false, controllerDisconnected: false, batteryBand: "ok", armHint: "BIND AXES", rth: false, rthCancelHint: null, failsafeHover: false }),
+      resolvePromptForCharset({ armed: true, crashed: false, crashHint: null, signalLost: true, weakSignal: false, controllerDisconnected: false, batteryBand: "ok", armHint: null, rth: false, rthCancelHint: null, failsafeHover: false }),
+      resolvePromptForCharset({ armed: true, crashed: false, crashHint: null, signalLost: false, weakSignal: false, controllerDisconnected: false, batteryBand: "ok", armHint: null, rth: true, rthCancelHint: null, failsafeHover: false }),
+      resolvePromptForCharset({ armed: true, crashed: false, crashHint: null, signalLost: false, weakSignal: false, controllerDisconnected: false, batteryBand: "low", armHint: null, rth: false, rthCancelHint: null, failsafeHover: false }),
+      resolvePromptForCharset({ armed: true, crashed: false, crashHint: null, signalLost: false, weakSignal: false, controllerDisconnected: false, batteryBand: "critical", armHint: null, rth: false, rthCancelHint: null, failsafeHover: false }),
+      resolvePromptForCharset({ armed: false, crashed: true, crashHint: "CRASH", signalLost: false, weakSignal: false, controllerDisconnected: false, batteryBand: "ok", armHint: null, rth: false, rthCancelHint: null, failsafeHover: false }),
+      resolvePromptForCharset({ armed: false, crashed: true, crashHint: "CRASH: TIP-OVER", signalLost: false, weakSignal: false, controllerDisconnected: false, batteryBand: "ok", armHint: null, rth: false, rthCancelHint: null, failsafeHover: false }),
+      resolvePromptForCharset({ armed: false, crashed: true, crashHint: "CRASH: WATER", signalLost: false, weakSignal: false, controllerDisconnected: false, batteryBand: "ok", armHint: null, rth: false, rthCancelHint: null, failsafeHover: false }),
+      resolvePromptForCharset({ armed: true, crashed: false, crashHint: null, signalLost: false, weakSignal: true, controllerDisconnected: false, batteryBand: "ok", armHint: null, rth: false, rthCancelHint: null, failsafeHover: false }),
+      resolvePromptForCharset({ armed: true, crashed: false, crashHint: null, signalLost: false, weakSignal: false, controllerDisconnected: true, batteryBand: "ok", armHint: null, rth: false, rthCancelHint: null, failsafeHover: false }),
+      resolvePromptForCharset({ armed: true, crashed: false, crashHint: null, signalLost: false, weakSignal: false, controllerDisconnected: false, batteryBand: "ok", armHint: null, rth: false, rthCancelHint: "RTH - PRESS G TO CANCEL", failsafeHover: false }),
     ]) {
       samples.push((prompt?.text ?? "").toUpperCase());
     }
@@ -174,26 +177,32 @@ describe("OSD formatters", () => {
 
   it("uses DJI-style prompts for lock, battery, crash, and signal loss", () => {
     expect(resolvePrompt({
-      armed: false, crashed: false, crashHint: null, signalLost: false, batteryBand: "ok", armHint: null, rth: false,
+      armed: false, crashed: false, crashHint: null, signalLost: false, weakSignal: false, controllerDisconnected: false, batteryBand: "ok", armHint: null, rth: false, rthCancelHint: null, failsafeHover: false,
     })?.text).toBe("Motors locked");
     expect(resolvePrompt({
-      armed: true, crashed: false, crashHint: null, signalLost: false, batteryBand: "low", armHint: null, rth: false,
+      armed: true, crashed: false, crashHint: null, signalLost: false, weakSignal: false, controllerDisconnected: false, batteryBand: "low", armHint: null, rth: false, rthCancelHint: null, failsafeHover: false,
     })?.text).toBe("Aircraft battery low");
     expect(resolvePrompt({
-      armed: true, crashed: false, crashHint: null, signalLost: false, batteryBand: "critical", armHint: null, rth: false,
+      armed: true, crashed: false, crashHint: null, signalLost: false, weakSignal: false, controllerDisconnected: false, batteryBand: "critical", armHint: null, rth: false, rthCancelHint: null, failsafeHover: false,
     })?.tone).toBe("critical");
     expect(resolvePrompt({
-      armed: false, crashed: true, crashHint: "CRASH: WATER", signalLost: false, batteryBand: "ok", armHint: null, rth: false,
+      armed: false, crashed: true, crashHint: "CRASH: WATER", signalLost: false, weakSignal: false, controllerDisconnected: false, batteryBand: "ok", armHint: null, rth: false, rthCancelHint: null, failsafeHover: false,
     })?.text).toBe("Aircraft crashed in water");
     expect(resolvePrompt({
-      armed: false, crashed: true, crashHint: "CRASH: TIP-OVER", signalLost: false, batteryBand: "ok", armHint: null, rth: false,
+      armed: false, crashed: true, crashHint: "CRASH: TIP-OVER", signalLost: false, weakSignal: false, controllerDisconnected: false, batteryBand: "ok", armHint: null, rth: false, rthCancelHint: null, failsafeHover: false,
     })?.text).toBe("Aircraft tipped over");
     expect(resolvePrompt({
-      armed: false, crashed: true, crashHint: "CRASH", signalLost: false, batteryBand: "ok", armHint: null, rth: false,
+      armed: false, crashed: true, crashHint: "CRASH", signalLost: false, weakSignal: false, controllerDisconnected: false, batteryBand: "ok", armHint: null, rth: false, rthCancelHint: null, failsafeHover: false,
     })?.text).toBe("Aircraft crashed");
     expect(resolvePrompt({
-      armed: false, crashed: false, crashHint: null, signalLost: true, batteryBand: "ok", armHint: null, rth: false,
-    })?.text).toBe("RC signal lost");
+      armed: true, crashed: false, crashHint: null, signalLost: true, weakSignal: false, controllerDisconnected: false, batteryBand: "ok", armHint: null, rth: false, rthCancelHint: null, failsafeHover: false,
+    })?.text).toBe("Signal lost. RTH");
+    expect(resolvePrompt({
+      armed: true, crashed: false, crashHint: null, signalLost: false, weakSignal: true, controllerDisconnected: false, batteryBand: "ok", armHint: null, rth: false, rthCancelHint: null, failsafeHover: false,
+    })?.text).toBe("Weak signal");
+    expect(resolvePrompt({
+      armed: true, crashed: false, crashHint: null, signalLost: false, weakSignal: false, controllerDisconnected: true, batteryBand: "ok", armHint: null, rth: false, rthCancelHint: null, failsafeHover: false,
+    })?.text).toBe("Controller disconnected");
   });
 
   it("keeps the simulated link deterministic and inside the published envelope", () => {
@@ -206,6 +215,7 @@ describe("OSD formatters", () => {
     expect(a.bitrateMbps).toBeLessThanOrEqual(50);
     expect(a.latencyMs).toBeGreaterThanOrEqual(24);
     expect(simulateLink(12, 40, true).signalBars).toBe(0);
-    expect(simulateLink(12, 1600, false).signalBars).toBeLessThan(simulateLink(12, 10, false).signalBars);
+    expect(simulateLink(12, 1600, false, { bars: 2, quality: 0.3, lost: false }).signalBars).toBe(2);
+    expect(simulateLink(12, 10, false, { bars: 5, quality: 1, lost: false }).signalBars).toBe(5);
   });
 });

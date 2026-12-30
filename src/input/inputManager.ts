@@ -33,6 +33,8 @@ export interface PilotCommand {
   debugToggle: boolean;
   modeToggle: boolean;
   hudToggle: boolean;
+  rthPressed: boolean;
+  rthHeldS: number;
 }
 
 export const ARM_THROTTLE_MAX = 0.05;
@@ -54,6 +56,9 @@ export class InputManager {
   private prevButtons: boolean[] = [];
   private lastProcessed: ProcessedInput | null = null;
   private lastCommand: PilotCommand | null = null;
+  private rthDownSinceMs: number | null = null;
+  private rthHeldS = 0;
+  private rthPressed = false;
   private latchedEvents = { reset: false, cameraToggle: false, debugToggle: false, modeToggle: false, hudToggle: false, tiltDeltaDeg: 0 };
   private readonly store: KeyValueStore | null;
   private readonly readPad: () => RawGamepadSnapshot;
@@ -160,7 +165,7 @@ export class InputManager {
   }
 
   getOsdHint(): string | null {
-    if (this.failsafe) return "RX LOSS / FAILSAFE";
+    if (this.failsafe) return "CONTROLLER DISCONNECTED";
     if (this.needsBind()) return IDENTIFY_HINT;
     if (this.armBlockReason) return this.armBlockReason;
     if (!gamepadApiAvailable() && !this.readPad().connected) return "GAMEPAD API UNAVAILABLE";
@@ -337,6 +342,8 @@ export class InputManager {
         debugToggle: false,
         modeToggle: false,
         hudToggle: false,
+        rthPressed: false,
+        rthHeldS: 0,
       };
     }
 
@@ -356,6 +363,8 @@ export class InputManager {
           debugToggle: false,
           modeToggle: false,
           hudToggle: false,
+          rthPressed: false,
+          rthHeldS: 0,
         };
       }
       this.waitRelease = false;
@@ -507,6 +516,16 @@ export class InputManager {
     const reset = this.buttonEdge(pad, resolved.buttons.reset) || keys.resetPressed;
     const cameraToggle = this.buttonEdge(pad, resolved.buttons.camera) || keys.cameraPressed;
     const debugToggle = this.buttonEdge(pad, resolved.buttons.debug) || keys.debugPressed;
+    const rthDown = (pad.connected && pad.buttons[resolved.buttons.rth] === true) || keys.rthHeld;
+    const rthPressed = this.buttonEdge(pad, resolved.buttons.rth) || keys.rthPressed;
+    if (rthDown) {
+      if (this.rthDownSinceMs === null) this.rthDownSinceMs = this.now();
+      this.rthHeldS = Math.max(0, (this.now() - this.rthDownSinceMs) / 1000);
+    } else {
+      this.rthDownSinceMs = null;
+      this.rthHeldS = 0;
+    }
+    this.rthPressed = rthPressed;
     // DualShock 4 L1 cycles flight mode. Keyboard M does the same.
     const modeToggle = this.buttonEdge(pad, 4) || keys.modePressed;
     const hudToggle = keys.hudPressed;
@@ -561,9 +580,21 @@ export class InputManager {
       debugToggle,
       modeToggle,
       hudToggle,
+      rthPressed,
+      rthHeldS: this.rthHeldS,
     };
     this.lastCommand = command;
     return command;
+  }
+
+  getRthHeldS(): number {
+    return this.rthHeldS;
+  }
+
+  consumeRthPress(): boolean {
+    const pressed = this.rthPressed;
+    this.rthPressed = false;
+    return pressed;
   }
 
   peekPad(): RawGamepadSnapshot {
@@ -624,7 +655,7 @@ export class InputManager {
       return;
     }
     if (this.requireRearm && !pad.connected && source !== "keyboard") {
-      this.armBlockReason = "RX LOSS / FAILSAFE";
+      this.armBlockReason = "CONTROLLER DISCONNECTED";
       return;
     }
     void lost;
@@ -676,7 +707,7 @@ export class InputManager {
       keyboardActive: false,
       source: "gamepad",
     };
-    return { ...held, armToggle: false, reset: false, cameraToggle: false, debugToggle: false, modeToggle: false, hudToggle: false };
+    return { ...held, armToggle: false, reset: false, cameraToggle: false, debugToggle: false, modeToggle: false, hudToggle: false, rthPressed: false, rthHeldS: 0 };
   }
 
   private syncBindings(pad: RawGamepadSnapshot): void {

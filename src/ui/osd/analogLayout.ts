@@ -51,7 +51,7 @@ export function planAnalogLayout(input: AnalogLayoutInput): AnalogSlot[] {
   }
 
   if (input.prompt) {
-    const text = input.prompt.slice(0, Math.min(26, cols - 2));
+    const text = input.prompt.slice(0, Math.min(28, cols - 2));
     put("analog-prompt", Math.max(1, Math.floor((cols - text.length) / 2)), 4, text, text.length);
   }
 
@@ -70,7 +70,7 @@ export function planAnalogLayout(input: AnalogLayoutInput): AnalogSlot[] {
     : { mode: 0, alt: 2, home: 10, timer: 19, battery: 26, speed: 2, link: 20 };
 
   put("analog-speed", main.speed, speedRow, input.speed, 10);
-  put("analog-link", main.link, speedRow, `${input.gps} ${"|".repeat(input.signalBars)}`, 7);
+  put("analog-link", main.link, speedRow, `${input.gps} ${"|".repeat(Math.max(0, Math.min(5, input.signalBars))) || "-"}`, 8);
   put("analog-mode", main.mode, mainRow, input.mode, 1);
   put("analog-alt", main.alt, mainRow, input.alt, 7);
   put("analog-home", main.home, mainRow, input.homeDist, 8);

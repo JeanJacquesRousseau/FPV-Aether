@@ -56,7 +56,9 @@ Mode 2 on a DualShock 4: left stick throttle (Y) and yaw (X), right stick pitch 
 
 Keyboard fallback: WASD or arrows for pitch/roll (`W` is pitch forward / nose down), Q/E yaw, R/F throttle, Space arm, Backspace reset, C camera, `` ` `` debug, **P** weather. Canonical stick signs are documented in `docs/contracts/input.md`. DualShock 4 Options opens the weather menu and pauses the sim.
 
-Default pad buttons: Cross arm, Circle reset, Square camera, Triangle debug. Axis indices are not hardcoded: standard mapping is the default, known non-standard DualShock 4 Bluetooth profiles are selected from the pad id, and Settings → Bind axes can detect each stick. Bindings persist per gamepad id in `localStorage`, along with deadzone, expo, invert, and calibration.
+Default pad buttons: Cross arm, Circle reset, Square camera, Triangle RTH (press to cancel Failsafe or Smart RTH, hold 1 s to start RTH), Share debug. Axis indices are not hardcoded: standard mapping is the default, known non-standard DualShock 4 Bluetooth profiles are selected from the pad id, and Settings → Bind axes can detect each stick. Bindings persist per gamepad id in `localStorage`, along with deadzone, expo, invert, and calibration.
+
+Keyboard RTH is **G**: hold 1 s to start RTH, press to cancel. A DualShock disconnect shows **Controller disconnected**. Simulated radio loss is separate: the link model holds a full CE link to about 6 km (FCC 10 km, selectable in Settings) and Failsafe RTH starts after 3.5 s of signal loss when home is recorded.
 
 ## Maps and keys
 

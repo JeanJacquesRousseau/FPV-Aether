@@ -71,7 +71,7 @@ describe("F23 failsafe grace recovery", () => {
     const command = input.sample(0.001);
     expect(input.isArmed()).toBe(true);
     expect(input.isFailsafe()).toBe(false);
-    expect(input.getOsdHint()).not.toBe("RX LOSS / FAILSAFE");
+    expect(input.getOsdHint()).not.toBe("CONTROLLER DISCONNECTED");
 
     for (let i = 0; i < 250; i++) {
       now += 1;

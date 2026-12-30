@@ -24,7 +24,7 @@ import {
 import { heightAboveHomeM, homeArrowDeg, horizontalDistanceM } from "./osd/homeArrow";
 import { OSD_LAYOUT } from "./osd/layout";
 import { simulateLink } from "./osd/linkModel";
-import { resolvePrompt } from "./osd/prompts";
+import { linkTone, resolvePrompt } from "./osd/prompts";
 import "./osd/osd.css";
 
 export type OsdLook = "dji" | "analog";
@@ -48,6 +48,12 @@ export interface OsdUpdate {
   dt: number;
   hint: string | null;
   signalLost: boolean;
+  weakSignal?: boolean;
+  controllerDisconnected?: boolean;
+  rthCancelHint?: string | null;
+  failsafeHover?: boolean;
+  linkBars?: number;
+  linkQuality?: number;
   tookOff: boolean;
   settings: OsdSettings;
   horizon?: { rollDeg: number; offsetPx: number };
@@ -167,15 +173,23 @@ export class Osd {
       settings.flightTime === "remaining"
         ? this.currentFilter.readout(rawRemaining, soc, sampleDt)
         : this.flightTime;
-    const link = simulateLink(state.time, homeDist, input.signalLost);
+    const link = simulateLink(state.time, homeDist, input.signalLost, {
+      bars: input.linkBars ?? (input.signalLost ? 0 : 5),
+      quality: input.linkQuality ?? (input.signalLost ? 0 : 1),
+      lost: input.signalLost,
+    });
     const prompt = resolvePrompt({
       armed: state.armed,
       crashed: Boolean(input.hint?.startsWith("CRASH")),
       crashHint: input.hint,
       signalLost: input.signalLost,
+      weakSignal: Boolean(input.weakSignal),
+      controllerDisconnected: Boolean(input.controllerDisconnected),
       batteryBand: band,
       armHint: input.hint,
       rth: band === "critical" && homeDist > 30,
+      rthCancelHint: input.rthCancelHint ?? null,
+      failsafeHover: Boolean(input.failsafeHover),
     });
 
     this.setText("osd-mode", djiModeLetter(input.mode));
@@ -186,7 +200,7 @@ export class Osd {
     this.setText("osd-battery", formatBatteryPercent(soc));
     this.setText("osd-voltage", formatVoltage(volts));
     this.setText("osd-gps", formatGpsSats(link.gpsSats));
-    this.setText("osd-signal", "|".repeat(link.signalBars) || "-");
+    this.setSignalBars(link.signalBars, linkTone(link.signalBars, input.signalLost || Boolean(input.controllerDisconnected)));
     this.setText("osd-bitrate", formatBitrateMbps(link.bitrateMbps));
     this.setText("osd-latency", formatLatencyMs(link.latencyMs));
     this.setText("osd-rec", state.armed ? "REC" : "");
@@ -220,6 +234,7 @@ export class Osd {
             timer: formatFlightTime(timerSeconds),
             gps: formatGpsSats(link.gpsSats),
             signalBars: link.signalBars,
+            signalTone: linkTone(link.signalBars, input.signalLost || Boolean(input.controllerDisconnected)),
             bitrate: formatBitrateMbps(link.bitrateMbps),
             latency: formatLatencyMs(link.latencyMs),
             rec: state.armed,
@@ -250,6 +265,25 @@ export class Osd {
       });
     }
     return this.analogLoad;
+  }
+
+  private setSignalBars(bars: number, tone: "good" | "weak" | "critical"): void {
+    const el = this.els.get("osd-signal");
+    if (!el) return;
+    const key = `${bars}:${tone}`;
+    if (this.lastText.get("osd-signal") === key) return;
+    this.lastText.set("osd-signal", key);
+    el.replaceChildren();
+    el.dataset.bars = String(bars);
+    el.dataset.tone = tone;
+    el.classList.toggle("osd-warn", tone === "weak");
+    el.classList.toggle("osd-critical", tone === "critical");
+    for (let i = 1; i <= 5; i++) {
+      const bar = document.createElement("span");
+      bar.className = "osd-signal-bar" + (i <= bars ? " is-on" : "");
+      bar.style.height = `${28 + i * 14}%`;
+      el.append(bar);
+    }
   }
 
   private setText(id: string, value: string): void {
@@ -300,6 +334,9 @@ export class Osd {
       el.dataset.osdEl = id;
       if (id === "osd-home-arrow") {
         el.innerHTML = `<span id="osd-home-arrow-glyph" class="osd-home-arrow-glyph">▲</span>H`;
+      }
+      if (id === "osd-signal") {
+        el.classList.add("osd-signal-bars");
       }
       digital.append(el);
       this.els.set(id, el);

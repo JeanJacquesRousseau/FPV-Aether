@@ -141,6 +141,7 @@
           <label>Reset <input id="btn-reset" type="number" min="0" max="17" /></label>
           <label>Camera toggle <input id="btn-camera" type="number" min="0" max="17" /></label>
           <label>Debug overlay <input id="btn-debug" type="number" min="0" max="17" /></label>
+          <label>RTH / cancel RTH <input id="btn-rth" type="number" min="0" max="17" /></label>
         </fieldset>
 
         <fieldset>
@@ -185,6 +186,13 @@
             </select>
           </label>
           <label><input id="training-overlays" data-testid="training-overlays" type="checkbox" /> Training overlays (stick display)</label>
+          <label>
+            Radio region
+            <select id="radio-region" data-testid="radio-region">
+              <option value="CE">CE (6 km)</option>
+              <option value="FCC">FCC (10 km)</option>
+            </select>
+          </label>
         </fieldset>
 
         <fieldset>
@@ -203,8 +211,8 @@
         </fieldset>
 
         <p class="hint">
-          Keyboard: WASD pitch/roll, Q/E yaw, R/F throttle, Space arm, Backspace reset, C camera, M flight mode, H HUD, ` debug. L1 cycles flight mode.
-          Mode 2: left stick throttle/yaw, right stick pitch/roll.
+          Keyboard: WASD pitch/roll, Q/E yaw, R/F throttle, Space arm, Backspace reset, C camera, M flight mode, H HUD, ` debug, G RTH (hold 1 s to start, press to cancel). L1 cycles flight mode.
+          Mode 2: left stick throttle/yaw, right stick pitch/roll. Triangle cancels RTH, or starts RTH when held 1 s. Share toggles debug.
         </p>
         </div>
       </aside>

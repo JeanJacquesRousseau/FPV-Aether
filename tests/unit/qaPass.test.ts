@@ -89,7 +89,7 @@ describe("F43 active pad loss after keyboard arm", () => {
     expect(h.input.isArmed()).toBe(false);
     expect(h.input.isFailsafe()).toBe(true);
     expect(after.throttle).toBe(0);
-    expect(h.input.getOsdHint()).toBe("RX LOSS / FAILSAFE");
+    expect(h.input.getOsdHint()).toBe("CONTROLLER DISCONNECTED");
   });
 
   it("fails safe when a pad connected while armed is lost before it is touched", () => {

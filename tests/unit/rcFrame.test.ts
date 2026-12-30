@@ -217,7 +217,7 @@ describe("canonical RC frame", () => {
         "Unknown Controller": {
           axes: { yaw: 0, throttle: 1, roll: 2, pitch: 3 },
           invert: { throttle: true, yaw: false, pitch: true, roll: false },
-          buttons: { arm: 0, reset: 1, camera: 2, debug: 3 },
+          buttons: { arm: 0, reset: 1, camera: 2, debug: 8, rth: 3 },
         },
       }),
     );

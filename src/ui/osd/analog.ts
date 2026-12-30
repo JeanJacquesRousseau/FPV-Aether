@@ -16,6 +16,7 @@ export interface AnalogFrame {
   timer: string;
   gps: string;
   signalBars: number;
+  signalTone?: "good" | "weak" | "critical";
   bitrate: string;
   latency: string;
   rec: boolean;
@@ -127,10 +128,13 @@ export class AnalogOsd {
     });
 
     for (const slot of slots) {
+      const tone = slot.id === "analog-link" ? frame.signalTone ?? "good" : "good";
       for (let i = 0; i < slot.text.length; i++) {
         const cellX = insetX + (slot.col + i) * cellW;
         const cellY = insetTop + slot.row * cellH;
-        this.blit(slot.text[i] ?? " ", cellX + (cellW - glyphW) / 2, cellY + (cellH - glyphH) / 2, glyphW, glyphH);
+        const ch = slot.text[i] ?? " ";
+        const barGlyph = slot.id === "analog-link" && ch === "|";
+        this.blit(ch, cellX + (cellW - glyphW) / 2, cellY + (cellH - glyphH) / 2, glyphW, glyphH, barGlyph ? tone : "good");
       }
       this.boxes.push({
         id: slot.id,
@@ -142,8 +146,8 @@ export class AnalogOsd {
     }
   }
 
-  private blit(ch: string, x: number, y: number, w: number, h: number): void {
-    const glyph = this.glyph(ch);
+  private blit(ch: string, x: number, y: number, w: number, h: number, tone: "good" | "weak" | "critical" = "good"): void {
+    const glyph = this.glyph(ch, tone);
     const off = document.createElement("canvas");
     off.width = CHAR_W;
     off.height = CHAR_H;
@@ -154,11 +158,11 @@ export class AnalogOsd {
     this.ctx.drawImage(off, x, y, w, h);
   }
 
-  private glyph(ch: string): ImageData {
-    const key = ch;
+  private glyph(ch: string, tone: "good" | "weak" | "critical" = "good"): ImageData {
+    const key = `${ch}:${tone}`;
     const cached = this.glyphs.get(key);
     if (cached) return cached;
-    const data = rasterGlyph(ch);
+    const data = rasterGlyph(ch, tone);
     this.glyphs.set(key, data);
     return data;
   }
@@ -172,7 +176,7 @@ function arrowGlyph(deg: number): string {
   return "<";
 }
 
-function rasterGlyph(ch: string): ImageData {
+function rasterGlyph(ch: string, tone: "good" | "weak" | "critical" = "good"): ImageData {
   const canvas = document.createElement("canvas");
   canvas.width = CHAR_W;
   canvas.height = CHAR_H;
@@ -187,9 +191,10 @@ function rasterGlyph(ch: string): ImageData {
     for (let x = 0; x < CHAR_W; x++) {
       const i = (y * CHAR_W + x) * 4;
       if (lit(x, y)) {
-        image.data[i] = 255;
-        image.data[i + 1] = 255;
-        image.data[i + 2] = 255;
+        const rgb = tone === "critical" ? [255, 59, 48] : tone === "weak" ? [255, 176, 32] : [255, 255, 255];
+        image.data[i] = rgb[0]!;
+        image.data[i + 1] = rgb[1]!;
+        image.data[i + 2] = rgb[2]!;
         image.data[i + 3] = 255;
       } else if (lit(x - 1, y) || lit(x + 1, y) || lit(x, y - 1) || lit(x, y + 1)) {
         image.data[i] = 0;
