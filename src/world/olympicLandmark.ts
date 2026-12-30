@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { assetUrl } from "../assetUrl";
 import { renderToNed } from "../coords/nedRender";
 import { buildBvh } from "./bvh";
 
@@ -110,12 +111,6 @@ function ensureProgressEvent(): void {
       this.total = init.total ?? 0;
     }
   } as typeof ProgressEvent;
-}
-
-function assetUrl(path: string): string {
-  if (/^https?:/.test(path)) return path;
-  const base = typeof location !== "undefined" ? location.href : "http://localhost/";
-  return new URL(path, base).toString();
 }
 
 export async function loadOlympicLandmark(heightOffsetM: number): Promise<OlympicLandmarkMount> {

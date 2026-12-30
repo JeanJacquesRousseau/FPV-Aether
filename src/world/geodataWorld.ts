@@ -4,6 +4,7 @@ import { createNedRenderRoot } from "../coords/nedRender";
 import { GLTF_RENDER_BASIS } from "../physics/frames";
 import { quatFromYaw } from "../physics/math";
 import type { CollisionHit, GroundSample, SurfaceMaterial, SweepCollisionHit, Vec3 } from "../physics/types";
+import { assetUrl } from "../assetUrl";
 import type { LocationDefinition, LocationSpawn } from "../data/locationsCatalog";
 import { resolveSpawn } from "../data/locationsCatalog";
 import { openDataAttributions } from "./attributions";
@@ -1109,12 +1110,6 @@ function pointInRingNed(north: number, east: number, ring: Array<[number, number
   return inside;
 }
 
-
-function assetUrl(path: string): string {
-  if (/^https?:/.test(path)) return path;
-  const base = typeof location !== "undefined" ? location.href : "http://localhost/";
-  return new URL(path, base).toString();
-}
 
 async function fetchJson(url: string): Promise<unknown> {
   const response = await fetch(assetUrl(url));
