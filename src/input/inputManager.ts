@@ -87,7 +87,6 @@ export class InputManager {
   private lastPadPresent = false;
   private keyboardArmReleased = false;
   private lastPresentMs: number | null = null;
-  private lastSampleMs: number | null = null;
   private eventLossStartMs: number | null = null;
   private lockedBindings: GamepadBindings | null = null;
   private lockedShape: { axes: number; buttons: number; mapping: string } | null = null;
@@ -304,18 +303,9 @@ export class InputManager {
   }
 
   sample(dt = PHYSICS_DT): PilotCommand {
-    const sampleNow = this.now();
-    if (
-      this.armed &&
-      !this.paused &&
-      !this.menuCaptured &&
-      this.lastSampleMs !== null &&
-      (sampleNow - this.lastSampleMs) / 1000 > this.failsafeGraceS
-    ) {
-      if (this.latchedPad) dropConfirmedLayout(this.latchedPad.id, this.latchedPad.index);
-      this.enterFailsafeStage2();
-    }
-    this.lastSampleMs = sampleNow;
+    // A long frame is not a lost link. Keyboard flight has no link to lose, and a
+    // pad that is still listed stays armed. Loss is handled below from a real
+    // disconnect event or the pad staying absent past the grace period.
 
     const pad = this.readPad();
     this.lastPadPresent = pad.connected;

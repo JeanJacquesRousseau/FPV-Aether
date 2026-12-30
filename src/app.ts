@@ -315,7 +315,8 @@ export async function startApp(): Promise<void> {
 
   let last = performance.now();
   const tick = (now: number) => {
-    const frameDt = Math.min(0.05, (now - last) / 1000);
+    // A stall or hidden tab must not dump seconds of physics into one frame.
+    const frameDt = Math.min(0.25, (now - last) / 1000);
     last = now;
     const size = resizeRenderer(renderer, canvas);
     rig.setAspect(size.aspect);
