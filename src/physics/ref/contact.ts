@@ -42,6 +42,7 @@ export interface ContactGeometryParams {
   frameBottomZM?: number;
   frameRadiusM?: number;
   landingGear?: { x: number; y: number; z: number; radiusM?: number }[];
+  feet?: { x: number; y: number; z: number; radiusM?: number }[];
 }
 
 /** Defaults are estimates derived from propDiameterM (see physics-spec.md, Ground contact). */
@@ -62,6 +63,17 @@ export function contactSpheres(p: AircraftParams): ContactSphere[] {
     ? signs.map(([sx, sy]) => ({ x: sx * 0.6 * L, y: sy * 0.9 * L, z: 0.35 * D, radiusM: 0.05 * D }))
     : []);
   gear.forEach((q, i) => out.push({ name: `gear${i + 1}`, c: v3(q.x, q.y, q.z), r: q.radiusM ?? 0.05 * D, kind: "ground" }));
+  // DJI FPV rests on two tall front legs and two short rear feet, matching its 3D model.
+  // Without these, the single central frame sphere lets the aircraft rock on a slope.
+  // An explicitly supplied landingGear keeps its existing meaning unless feet is also supplied.
+  // Other aircraft in class dji_fpv (Avata 2, Neo) do not have these legs.
+  const useDjiFeet = p.id === "dji-fpv" && cg.landingGear === undefined;
+  const defaultFeet = useDjiFeet
+    ? [[0.0745, -0.0925], [0.0745, 0.0925], [-0.0485, -0.0250], [-0.0485, 0.0250]]
+        .map(([x, y]) => ({ x, y, z: 0.0635 - 0.005, radiusM: 0.005 }))
+    : [];
+  const feet = cg.feet ?? defaultFeet;
+  feet.forEach((q, i) => out.push({ name: "foot" + (i + 1), c: v3(q.x, q.y, q.z), r: q.radiusM ?? 0.005, kind: "ground" }));
   signs.forEach(([sx, sy], i) => out.push({ name: `prop${i + 1}`, c: v3(sx * L, sy * L, motorZ - bell), r: D / 2, kind: "wall" }));
   return out;
 }
@@ -96,6 +108,8 @@ export interface ContactReport {
   contacts: number;
   /** Largest approach speed along the contact normal at an impact this step, m/s. */
   impactNormalSpeed: number;
+  /** Additional low-speed touch notification for aircraft with feet; separate from impact detection. */
+  softLandingSpeed?: number;
   /** Sum of normal contact force magnitudes this step (impulse / dt), N. */
   normalForceN: number;
   material: SurfaceMaterial | null;
@@ -110,6 +124,8 @@ const DEEP_INSIDE_M = 0.002;
 export class ContactSolver {
   spheres: ContactSphere[];
   private prev: Vec3[] = [];
+  /** Aircraft with explicit supporting feet use the resting solver for slow ground contacts. */
+  stableFeet = false;
   last: ContactReport = { touching: false, contacts: 0, impactNormalSpeed: 0, normalForceN: 0, material: null, maxPenetration: 0 };
 
   constructor(public body: RigidBody, spheres: ContactSphere[]) {
@@ -207,6 +223,17 @@ export class ContactSolver {
       if (s.kind === "wall" && Math.abs(h.normal.z) >= CONTACT.wallNormalZ) return;
       const v = this.pointVelocity(vsub(c1, b.p));
       if (vdot(v, h.normal) >= 0) return; // moving away
+      // Repeated low-speed impacts otherwise back a footed aircraft off the surface and sustain
+      // rocking on slopes. Let the resting spring absorb these contacts. Faster impacts are unchanged.
+      // Tipped aircraft retain the original impact solver, including tip-over contact timing.
+      if (this.stableFeet && s.kind === "ground" && -h.normal.z >= CONTACT.wallNormalZ &&
+          vdot(qrotate(b.q, v3(0, 0, -1)), h.normal) > 0.5 &&
+          h.material !== "water" && -vdot(v, h.normal) < CONTACT.restSpeed) {
+        // Preserve the landing classification for the first touch.
+        if (!this.last.touching && -vdot(v, h.normal) > 0.05)
+          rep.softLandingSpeed = Math.max(rep.softLandingSpeed ?? 0, -vdot(v, h.normal));
+        return;
+      }
       if (h.toi < earliest - 1e-9) { earliest = h.toi; hits.length = 0; }
       if (h.toi <= earliest + 1e-9) hits.push({ i, n: h.normal, mat: h.material });
     });
@@ -296,6 +323,36 @@ export class ContactSolver {
         });
       }
       for (const a of accN) rep.normalForceN += a / dt;
+
+      // Static-friction stick, footed aircraft only. Semi-implicit Euler advances the CG along
+      // the slope before this resting solve cancels the tangential velocity, so a resting
+      // aircraft otherwise drifts by about a_t*dt each step (~0.8 mm/s on a 5.1 deg slope).
+      // If every resting contact is slow along the surface and the friction it needed stayed
+      // inside mu*N, hold the tangential position of this step and clear the tangential velocity.
+      const up = qrotate(b.q, v3(0, 0, -1));
+      const upright = rest.some((r) => vdot(up, r.n) > 0.5);
+      if (this.stableFeet && upright) {
+        let nx = 0, ny = 0, nz = 0, nImp = 0, tImp = 0, maxVt = 0, muN = 0;
+        rest.forEach((r, k2) => {
+          nx += r.n.x; ny += r.n.y; nz += r.n.z;
+          nImp += accN[k2] ?? 0;
+          const t = accT[k2] ?? v3();
+          tImp += Math.hypot(t.x, t.y, t.z);
+          muN += MATERIALS[r.mat].mu * (accN[k2] ?? 0);
+          const vp = this.pointVelocity(r.rW);
+          const vt = vsub(vp, vscale(r.n, vdot(vp, r.n)));
+          maxVt = Math.max(maxVt, Math.hypot(vt.x, vt.y, vt.z));
+        });
+        const nl = Math.hypot(nx, ny, nz);
+        if (nl > 1e-9 && nImp > 0 && maxVt < 0.01 && tImp <= muN + 1e-12) {
+          const n = v3(nx / nl, ny / nl, nz / nl);
+          const disp = vsub(b.p, pBefore);
+          const dn = vdot(disp, n);
+          b.p = vsub(b.p, vsub(disp, vscale(n, dn)));
+          const vn = vdot(b.v, n);
+          b.v = vscale(n, vn);
+        }
+      }
     }
 
     this.prev = this.spheres.map((s) => this.worldCentre(s));

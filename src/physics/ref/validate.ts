@@ -50,6 +50,16 @@ export function validateAircraftParams(a: unknown, opts: { allowExtraTopLevel?: 
     num(g, "propDiameterM", "geometry", 0.025, 0.30, issues);
     en(g, "layout", "geometry", ["quadX"], issues);
     if (typeof g.propsIn !== "boolean") issues.push({ path: "geometry.propsIn", message: "missing boolean" });
+    if (isObj(g.contact) && g.contact.feet !== undefined) {
+      const feet = g.contact.feet;
+      if (!Array.isArray(feet)) issues.push({ path: "geometry.contact.feet", message: "expected array" });
+      else feet.forEach((q: unknown, i: number) => {
+        const path = "geometry.contact.feet[" + i + "]";
+        if (!isObj(q)) { issues.push({ path, message: "expected object" }); return; }
+        for (const k of ["x", "y", "z"]) num(q, k, path, -0.5, 0.5, issues);
+        num(q, "radiusM", path, 0.001, 0.05, issues, true);
+      });
+    }
   }
 
   const I = sub(a, "inertia", "", issues);
@@ -145,6 +155,7 @@ export function validateAircraftParams(a: unknown, opts: { allowExtraTopLevel?: 
       const gps = sub(ctl, "gps", "control", issues);
       if (gps) {
         num(gps, "verticalJerkMaxMps3", "control.gps", 1, 500, issues, true);
+        num(gps, "verticalBrakeJerkFactor", "control.gps", 0, 20, issues, true);
         const d = gps.verticalDecelMaxMps2;
         if (d !== undefined) {
           if (isObj(d)) {
