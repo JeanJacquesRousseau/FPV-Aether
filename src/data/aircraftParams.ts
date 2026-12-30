@@ -60,6 +60,16 @@ export const aircraftParamsSchema = z.looseObject({
         frameRadiusM: z.number().positive().optional(),
         motorBellRadiusM: z.number().positive().optional(),
         motorZM: z.number().optional(),
+        feet: z
+          .array(
+            z.looseObject({
+              x: z.number().min(-0.5).max(0.5),
+              y: z.number().min(-0.5).max(0.5),
+              z: z.number().min(-0.5).max(0.5),
+              radiusM: z.number().min(0.001).max(0.05).optional(),
+            }),
+          )
+          .optional(),
         landingGear: z
           .array(
             z.looseObject({
@@ -156,6 +166,7 @@ export const aircraftParamsSchema = z.looseObject({
           }),
         ]).optional(),
         verticalJerkMaxMps3: z.number().optional(),
+        verticalBrakeJerkFactor: z.number().min(0).max(20).optional(),
       })
       .optional(),
   }),

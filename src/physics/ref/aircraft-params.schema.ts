@@ -49,6 +49,8 @@ export interface ContactGeometry {
   frameRadiusM?: number;
   /** Landing gear contact spheres (centre body FRD, m). Default: none, except class dji_camera: 4 feet. */
   landingGear?: { x: number; y: number; z: number; radiusM?: number }[];
+  /** Supporting feet (centre body FRD, m). Overrides the DJI FPV default feet. Empty array disables them. */
+  feet?: { x: number; y: number; z: number; radiusM?: number }[];
 }
 
 export interface AircraftParams {
@@ -170,6 +172,9 @@ export interface AircraftParams {
       verticalDecelMaxMps2?: number | { cine?: number; normal?: number; sport?: number };
       /** Engineering estimate. Vertical jerk limit, m/s³. Default 35. */
       verticalJerkMaxMps3?: number;
+      /** Engineering estimate. Adaptive braking jerk: J = max(base jerk, factor × aMax² / |v0|).
+       *  0 disables it. Default 4.2 on DJI FPV, 0 on other aircraft. */
+      verticalBrakeJerkFactor?: number;
     };
   };
 

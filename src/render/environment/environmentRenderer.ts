@@ -9,15 +9,22 @@ import type { World } from "../../world/types";
 import { solarPositionForRender } from "./renderCoordinates";
 import { PUERTO_PLATA_CALM_SUNNY, RELEASE_EXPOSURE_COMP_EV } from "../../environment/releasePreset";
 import {
-  AutoExposure, clearSkyLighting, toneMappingExposureForEv100, type ClearSkyInputs,
+  AutoExposure, clearSkyLighting, directSunBelowHorizonFactor, lowSunSkyRadianceScale, toneMappingExposureForEv100,
+  twilightDiffuseLux, twilightSkyScale,
+  type ClearSkyInputs,
 } from "../../environment/clearSky";
 import {
+  localCivilToUtcMs, normalizeTimeOfDay, reflectionFadeProgress,
+  type TimeOfDay, type TimeOfDayInput, type TimeOfDayOptions,
+} from "../../environment/timeOfDay";
+import {
   applyCalmSea, createSeaHorizonSkirt, seaHorizonSkirtY,
-  setCalmSeaEnvironment, setCalmSeaEnvironmentMix, setCalmSeaSun, setCalmSeaTime, type WaterDepthSampler,
+  setCalmSeaEnvironment, setCalmSeaEnvironmentMix, setCalmSeaPreviousEnvironment, setCalmSeaSun, setCalmSeaTime, type WaterDepthSampler,
 } from "./calmSeaMaterial";
 import { SkyEnvironment } from "./skyEnvironment";
 import { applyMapMaterialAlbedos, materialTableFromWorld, meanTableAlbedo } from "./materialAlbedo";
-import { clampSceneEvToDjiFpv, type DjiColourProfile } from "../../environment/djiFpvCamera";
+import { clampSceneEvToDjiFpv, DJI_FPV_EV100_MIN, type DjiColourProfile } from "../../environment/djiFpvCamera";
+export type { TimeOfDay, TimeOfDayInput, TimeOfDayOptions } from "../../environment/timeOfDay";
 import { applyAerialPerspective, createReleaseSkyMaterial } from "./releaseSky";
 
 /** Metered EV: clear-sky model EV, offset so the default sun lands on the preset EV100. */
@@ -153,12 +160,35 @@ export class EnvironmentRenderer {
   private lastReleaseDt = 0;
   private readonly autoExposure = new AutoExposure(
     PUERTO_PLATA_CALM_SUNNY.exposure.defaultEv100,
-    PUERTO_PLATA_CALM_SUNNY.exposure.minEv100,
+    // Full-day exposure: the camera can open to the DJI minimum (f/2.8, 1/50 s, ISO 12800).
+    // The preset's 11.5 floor is a daytime value and left dawn, dusk and night black.
+    DJI_FPV_EV100_MIN,
     PUERTO_PLATA_CALM_SUNNY.exposure.maxEv100,
     PUERTO_PLATA_CALM_SUNNY.exposure.adaptToDarkerS,
     PUERTO_PLATA_CALM_SUNNY.exposure.adaptToBrighterS,
   );
   private sunApparentElevationDeg = 90;
+  /** Geometric elevation of the displayed sun direction, degrees. */
+  private sunGeometricElevationDeg = 90;
+  /** Civil time of day requested, location-local. */
+  private timeOfDay: TimeOfDay = { year: 2026, month: 6, day: 21, hour: 12, minute: 0 };
+  private readonly timeOfDayListeners = new Set<(time: TimeOfDay) => void>();
+  /** UTC offset used by setTimeOfDay, hours. */
+  private utcOffsetHours: number = PUERTO_PLATA_CALM_SUNNY.sun.utcOffsetHours;
+  /** Wall clock for the reflection debounce and fades; injectable for tests. */
+  private nowMs: () => number = () => performance.now();
+  private seaEnvPrevMap: THREE.Texture | null = null;
+  private seaEnvRecaptureMix = 1;
+  private seaEnvRecaptureStartMs: number | null = null;
+  private seaEnvRecaptureFrames = 0;
+  private seaEnvFadeFrames = 0;
+  private seaEnvDirtySinceMs: number | null = null;
+  private seaEnvDirtyKey = "";
+  private seaEnvLastChangeMs = 0;
+  /** Exposure target of the last release lighting update. */
+  private releaseEvTarget = PUERTO_PLATA_CALM_SUNNY.exposure.defaultEv100;
+  private releaseEv = PUERTO_PLATA_CALM_SUNNY.exposure.defaultEv100;
+  private releasePaused = false;
 
   constructor(options: EnvironmentRendererOptions) {
     this.scene = options.scene;
@@ -235,6 +265,72 @@ export class EnvironmentRenderer {
   }
 
   setClock(date: string, hour: number, options?: { transitionS?: number }): void {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
+    if (m && Number.isFinite(hour)) {
+      const total = Math.round(Math.min(24, Math.max(0, hour)) * 60);
+      this.timeOfDay = {
+        year: Number(m[1]), month: Number(m[2]), day: Number(m[3]),
+        hour: Math.min(23, Math.floor(total / 60)), minute: total >= 1440 ? 59 : total % 60,
+      };
+    }
+    this.clockUtcOverrideMs = null;
+    this.applyClock(date, hour, options, () => localTimeToUtc(date, hour, this.timeZone));
+  }
+
+  /**
+   * Set the time of day. `time` is civil date and time at the location (Malecón local, AST UTC−4),
+   * as { year, month, day, hour, minute } or a Date whose local getters are those wall-clock fields.
+   * Recomputes the sun with the NOAA algorithm and refraction already used by setClock, and applies
+   * sun direction, sky, lights and exposure together on the next update. The sea's sky reflection is
+   * recaptured once after the change settles (debounced, see SEA_ENV_DEBOUNCE_MS) and cross-faded.
+   * Any time in the 24 h day is valid. Does not touch physics. Emits onTimeOfDayChanged.
+   */
+  setTimeOfDay(time: TimeOfDayInput, options?: TimeOfDayOptions): void {
+    const next = normalizeTimeOfDay(time);
+    const date = `${String(next.year).padStart(4, "0")}-${String(next.month).padStart(2, "0")}-${String(next.day).padStart(2, "0")}`;
+    const hour = next.hour + next.minute / 60;
+    const changed = !(this.timeOfDay.year === next.year && this.timeOfDay.month === next.month &&
+      this.timeOfDay.day === next.day && this.timeOfDay.hour === next.hour && this.timeOfDay.minute === next.minute);
+    // F28-4: compute the instant before committing, so a rejected input leaves the state untouched.
+    const utcMs = localCivilToUtcMs(next, this.utcOffsetHours);
+    if (!Number.isFinite(utcMs)) throw new RangeError("Time of day out of range.");
+    this.timeOfDay = next;
+    this.clockUtcOverrideMs = utcMs;
+    this.applyClock(date, hour, options, () => this.clockUtcOverrideMs!);
+    if (changed) for (const listener of this.timeOfDayListeners) listener({ ...next });
+  }
+
+  /** The requested time of day (location-local civil fields). */
+  getTimeOfDay(): TimeOfDay {
+    return { ...this.timeOfDay };
+  }
+
+  /** Subscribe to time-of-day changes made through setTimeOfDay. Returns an unsubscribe function. */
+  onTimeOfDayChanged(listener: (time: TimeOfDay) => void): () => void {
+    this.timeOfDayListeners.add(listener);
+    return () => { this.timeOfDayListeners.delete(listener); };
+  }
+
+  /** Sun position and exposure currently displayed, for Options readouts, QA and tests. */
+  getSunState(): {
+    azimuthDeg: number; geometricElevationDeg: number; apparentElevationDeg: number;
+    ev100: number; targetEv100: number; directSunLux: number; skyDiffuseLux: number;
+    skyEnvironmentCaptures: number;
+  } {
+    const d = this.releaseSunDir;
+    return {
+      azimuthDeg: (Math.atan2(d.x, -d.z) * 180 / Math.PI + 360) % 360,
+      geometricElevationDeg: this.sunGeometricElevationDeg,
+      apparentElevationDeg: this.sunApparentElevationDeg,
+      ev100: this.releaseEv,
+      targetEv100: this.releaseEvTarget,
+      directSunLux: this.sun.intensity,
+      skyDiffuseLux: this.hemi.intensity,
+      skyEnvironmentCaptures: this.skyEnvironment?.captures ?? 0,
+    };
+  }
+
+  private applyClock(date: string, hour: number, options: { transitionS?: number } | undefined, toUtc: () => number): void {
     const transitionS = options?.transitionS ?? 0;
     // The release look places the light relative to its target, so the direction is position - target.
     const fromDir = this.sun.position.clone().sub(this.sun.target.position).normalize();
@@ -246,7 +342,7 @@ export class EnvironmentRenderer {
       this.updateSun();
       return;
     }
-    const target = solarPositionForRender(this.location, localTimeToUtc(date, hour, this.timeZone)).direction;
+    const target = solarPositionForRender(this.location, toUtc()).direction;
     this.sunBlendFrom.copy(fromDir.lengthSq() > 0 ? fromDir : new THREE.Vector3(target.x, target.y, target.z));
     this.sunBlendTo.set(target.x, target.y, target.z).normalize();
     const angle = Math.acos(THREE.MathUtils.clamp(this.sunBlendFrom.dot(this.sunBlendTo), -1, 1)) * 180 / Math.PI;
@@ -407,6 +503,7 @@ export class EnvironmentRenderer {
       this.lastSunUpdate = simTimeS;
     }
     this.lastReleaseDt = paused ? 0 : Math.max(0, simTimeS - this.lastReleaseSimTime);
+    this.releasePaused = paused;
     this.lastReleaseSimTime = simTimeS;
     this.applyVisual(
       preview ?? model.state.config,
@@ -536,8 +633,11 @@ export class EnvironmentRenderer {
     this.rebuildPrecip();
   }
 
+  /** UTC instant override set by setTimeOfDay (fixed location offset); null = setClock's IANA path. */
+  private clockUtcOverrideMs: number | null = null;
+
   private updateSun(): void {
-    const utc = localTimeToUtc(this.localDate, this.localHour, this.timeZone);
+    const utc = this.clockUtcOverrideMs ?? localTimeToUtc(this.localDate, this.localHour, this.timeZone);
     const { solar, direction } = solarPositionForRender(this.location, utc);
     let dir = new THREE.Vector3(direction.x, direction.y, direction.z).normalize();
     if (this.sunBlendDurationS > 0) {
@@ -572,6 +672,7 @@ export class EnvironmentRenderer {
     // Apparent elevation follows the displayed direction while it slerps (F5-20).
     const geometric = Math.asin(THREE.MathUtils.clamp(dir.y, -1, 1)) * 180 / Math.PI;
     this.sunApparentElevationDeg = geometric + (solar.apparentElevationDeg - solar.elevationDeg);
+    this.sunGeometricElevationDeg = geometric;
   }
 
   private advanceSunBlend(simTimeS: number, paused: boolean): void {
@@ -784,13 +885,20 @@ export class EnvironmentRenderer {
     if (!this.seaSkirt) {
       this.seaSkirt = createSeaHorizonSkirt(40000, this.location.origin.elevationM);
       this.scene.add(this.seaSkirt);
-      const mat = this.seaSkirt.material as THREE.MeshStandardMaterial;
-      this.seaMaterials.push(mat);
     }
+    // The skirt lives on the scene, not the world root, so applyCalmSea never sees it.
+    // attachReleaseSea replaces seaMaterials, so the skirt has to be put back on every attach.
+    // Otherwise a world switch leaves the recreated water set with the env map and the skirt without it.
+    this.includeSeaMaterial(this.seaSkirt.material as THREE.MeshStandardMaterial);
     this.seaSkirt.visible = true;
     if (this.releaseSky) applyAerialPerspective(this.seaSkirt.material as THREE.Material, this.releaseSky.uniforms);
     this.seaScanKey = this.streamKey();
     this.applySeaEnvironment();
+  }
+
+  /** Keep a calm-sea material in the set that receives the env map, mix and previous-capture uniforms. */
+  private includeSeaMaterial(material: THREE.MeshStandardMaterial): void {
+    if (!this.seaMaterials.includes(material)) this.seaMaterials.push(material);
   }
 
   /**
@@ -815,7 +923,6 @@ export class EnvironmentRenderer {
   }
 
   /** Cross-fade duration of the sky reflection after the capture, in ms. */
-  private static readonly SEA_ENV_FADE_MS = 500;
 
   /**
    * Called after each rendered frame. The first frame sets simReady, so the sky environment
@@ -857,6 +964,8 @@ export class EnvironmentRenderer {
     this.seaEnvPending = null;
     if (this.seaEnvDisposed || generation !== this.seaEnvGeneration) return;
     this.seaEnvMap = tex;
+    this.skyEnvironment?.releasePrevious();
+    this.seaEnvPrevMap = null;
     this.seaEnvBuilt = true;
     // Swap in at mix 0: the env-map program with mix 0 equals the fallback look, then fade to 1.
     this.seaEnvMix = 0;
@@ -918,18 +1027,40 @@ export class EnvironmentRenderer {
   private skyEnvironmentKey(): string {
     const d = this.releaseSunDir;
     const ill = this.releaseSky!.uniforms.uSunIlluminance!.value as THREE.Vector3;
-    return [d.x.toFixed(4), d.y.toFixed(4), d.z.toFixed(4), ill.x.toFixed(0), ill.y.toFixed(0), ill.z.toFixed(0)].join(",");
+    return [d.x.toFixed(4), d.y.toFixed(4), d.z.toFixed(4), ill.x.toFixed(0), ill.y.toFixed(0), ill.z.toFixed(0),
+      // F28-1: the low-sun sky scale changes the captured radiance; follow exposure adaptation too.
+      (this.releaseSky!.uniforms.uSkyRadianceScale!.value as number).toFixed(4)].join(",");
   }
 
   /** Advance the reflection cross-fade. Wall-clock based, independent of the physics step. */
   private updateSeaEnvironmentFade(): void {
-    if (this.seaEnvFadeStartMs === null) return;
-    const t = Math.min(1, (performance.now() - this.seaEnvFadeStartMs) / EnvironmentRenderer.SEA_ENV_FADE_MS);
-    const mix = t * t * (3 - 2 * t);
-    this.seaEnvMix = mix;
-    for (const m of this.seaMaterials) setCalmSeaEnvironmentMix(m, mix);
-    if (t >= 1) this.seaEnvFadeStartMs = null;
+    if (this.seaEnvFadeStartMs !== null) {
+      this.seaEnvFadeFrames += 1;
+      const mix = reflectionFadeProgress(this.nowMs() - this.seaEnvFadeStartMs, this.seaEnvFadeFrames);
+      this.seaEnvMix = mix;
+      for (const m of this.seaMaterials) setCalmSeaEnvironmentMix(m, mix);
+      if (mix >= 1) this.seaEnvFadeStartMs = null;
+    }
+    if (this.seaEnvRecaptureStartMs !== null) {
+      this.seaEnvRecaptureFrames += 1;
+      const p = reflectionFadeProgress(this.nowMs() - this.seaEnvRecaptureStartMs, this.seaEnvRecaptureFrames);
+      // Weight of the previous capture.
+      this.seaEnvRecaptureMix = 1 - p;
+      for (const m of this.seaMaterials) setCalmSeaPreviousEnvironment(m, this.seaEnvPrevMap, this.seaEnvRecaptureMix);
+      if (p >= 1) this.finishSeaEnvironmentCrossfade();
+    }
   }
+
+  private finishSeaEnvironmentCrossfade(): void {
+    this.seaEnvRecaptureStartMs = null;
+    this.seaEnvRecaptureMix = 0;
+    this.seaEnvPrevMap = null;
+    for (const m of this.seaMaterials) setCalmSeaPreviousEnvironment(m, null, 0);
+    this.skyEnvironment?.releasePrevious();
+  }
+
+  /** Quiet time after the last sun/sky change before the deferred recapture, ms. */
+  private static readonly SEA_ENV_SETTLE_MS = 250;
 
   private disposeSkyEnvironment(): void {
     if (this.seaEnvTimer !== null) clearTimeout(this.seaEnvTimer);
@@ -940,10 +1071,23 @@ export class EnvironmentRenderer {
         m.needsUpdate = true;
       }
     }
+    const skirtMat = this.seaSkirt?.material as THREE.MeshStandardMaterial | undefined;
+    if (skirtMat) {
+      if (skirtMat.envMap) {
+        skirtMat.envMap = null;
+        skirtMat.needsUpdate = true;
+      }
+      setCalmSeaEnvironmentMix(skirtMat, 0);
+      setCalmSeaPreviousEnvironment(skirtMat, null, 0);
+    }
     this.skyEnvironment?.dispose();
     this.skyEnvironment = null;
     this.seaEnvMap = null;
+    this.seaEnvPrevMap = null;
+    this.seaEnvRecaptureStartMs = null;
+    this.seaEnvDirtySinceMs = null;
     this.seaEnvBuilt = false;
+    for (const m of this.seaMaterials) setCalmSeaPreviousEnvironment(m, null, 0);
     this.seaEnvScheduled = false;
     this.seaEnvMix = 0;
     this.seaEnvFadeStartMs = null;
@@ -976,6 +1120,7 @@ export class EnvironmentRenderer {
       this.seaMaterials.push(...added);
       if (this.releaseSky) for (const m of added) applyAerialPerspective(m, this.releaseSky.uniforms);
     }
+    if (this.seaSkirt) this.includeSeaMaterial(this.seaSkirt.material as THREE.MeshStandardMaterial);
     const table = materialTableFromWorld(this.world);
     applyMapMaterialAlbedos(root, table, this.world);
     this.applySeaEnvironment();
@@ -995,12 +1140,38 @@ export class EnvironmentRenderer {
     if (!this.releaseSky || !this.seaEnvBuilt || !this.skyEnvironment) return;
     if (!this.canCaptureSkyEnvironment()) return;
     const key = this.skyEnvironmentKey();
-    if (key === this.seaEnvKey && this.skyEnvironment.texture) return;
+    const now = this.nowMs();
+    if (key === this.seaEnvKey && this.skyEnvironment.texture) {
+      this.seaEnvDirtySinceMs = null;
+      return;
+    }
+    // Trailing debounce: dragging the time slider or a sun blend changes the key every frame.
+    // Recapture only once the value has stayed unchanged for SEA_ENV_SETTLE_MS, never while it is
+    // still changing. Each recapture cross-fades from the previous capture.
+    if (this.seaEnvDirtySinceMs === null || key !== this.seaEnvDirtyKey) {
+      this.seaEnvDirtySinceMs = now;
+      this.seaEnvDirtyKey = key;
+      this.seaEnvLastChangeMs = now;
+    }
+    if (now - this.seaEnvLastChangeMs < EnvironmentRenderer.SEA_ENV_SETTLE_MS) return;
+    this.seaEnvDirtySinceMs = null;
     const before = this.skyEnvironment.captures;
+    const hadMap = this.seaEnvMap;
     const tex = this.skyEnvironment.update(this.releaseSky, key);
     this.seaEnvKey = key;
     if (tex !== this.seaEnvMap || this.skyEnvironment.captures !== before) {
       this.seaEnvMap = tex;
+      const prev = this.skyEnvironment.previousTexture;
+      if (hadMap && prev && prev !== tex && this.seaEnvMix >= 1) {
+        // Cross-fade from whatever is currently shown. If a fade is running, the older previous is
+        // dropped by SkyEnvironment; start from the capture that was current.
+        this.seaEnvPrevMap = prev;
+        this.seaEnvRecaptureMix = 1;
+        this.seaEnvRecaptureStartMs = now;
+        this.seaEnvRecaptureFrames = 0;
+      } else {
+        this.skyEnvironment.releasePrevious();
+      }
       this.applySeaEnvironment();
     }
   }
@@ -1012,6 +1183,8 @@ export class EnvironmentRenderer {
     for (const m of this.seaMaterials) {
       setCalmSeaEnvironment(m, env);
       setCalmSeaEnvironmentMix(m, this.seaEnvBuilt ? this.seaEnvMix : 0);
+      const prev = this.seaEnvRecaptureStartMs !== null ? this.seaEnvPrevMap : null;
+      setCalmSeaPreviousEnvironment(m, prev ?? env, prev ? this.seaEnvRecaptureMix : 0);
     }
   }
 
@@ -1033,6 +1206,47 @@ export class EnvironmentRenderer {
    * factor lightingFactors(...).direct; the hemisphere keeps the QA diffuse term, rescaled
    * from the legacy 1.45 sun units to lux.
    */
+  /**
+   * Low sun, twilight and night: the daylight model gives no diffuse below the horizon and only
+   * ~50 lx at +0.5°. Blend the diffuse horizontal illuminance toward the twilight curve between
+   * geometric +3° and −1°, and follow the twilight curve below. Daylight at +3° and above, including
+   * the 09:00 default, is unchanged.
+   */
+  private withTwilight(
+    l: ReturnType<typeof clearSkyLighting>, inputs: ClearSkyInputs,
+  ): ReturnType<typeof clearSkyLighting> & { daylightDiffuseLux: number } {
+    const g = this.sunGeometricElevationDeg;
+    if (g >= 3) return { ...l, daylightDiffuseLux: l.diffuseHorizontalLux };
+    const twilight = twilightDiffuseLux(g);
+    let diffuse: number;
+    let daylight: number;
+    if (g >= -1) {
+      // Daylight diffuse evaluated at the same elevation; below 0 the model is ~0.
+      daylight = l.diffuseHorizontalLux;
+      const w = Math.min(1, Math.max(0, (3 - g) / 4)); // 0 at +3°, 1 at −1°
+      const ws = w * w * (3 - 2 * w);
+      diffuse = daylight * (1 - ws) + Math.max(daylight, twilight) * ws;
+    } else {
+      daylight = 0;
+      diffuse = twilight;
+    }
+    // Twilight sky is blue (ozone Chappuis absorption); use the model's +3° sky chromaticity
+    // when the diffuse spectrum is empty.
+    let sky = l.skyColourLinear;
+    if (l.diffuseHorizontalLux < 1) sky = clearSkyLighting(3, inputs).skyColourLinear;
+    const directHorizontal = l.directHorizontalLux * directSunBelowHorizonFactor(g);
+    const global = directHorizontal + diffuse;
+    const ev100 = global > 0 ? Math.log2(0.18 * global / Math.PI * 100 / 12.5) : -Infinity;
+    return {
+      ...l,
+      diffuseHorizontalLux: diffuse,
+      globalHorizontalLux: global,
+      skyColourLinear: sky,
+      ev100,
+      daylightDiffuseLux: daylight,
+    };
+  }
+
   private applyReleaseLighting(direct: number, cloud: number, horizon: number): void {
     const r = PUERTO_PLATA_CALM_SUNNY;
     const inputs: ClearSkyInputs = {
@@ -1043,11 +1257,15 @@ export class EnvironmentRenderer {
       pressureHpa: r.atmosphere.pressurePa / 100,
       groundAlbedo: this.mapGroundAlbedo ?? r.sky.groundAlbedo,
     };
-    const l = clearSkyLighting(this.sunApparentElevationDeg, inputs);
+    const model = clearSkyLighting(this.sunApparentElevationDeg, inputs);
+    const l = this.withTwilight(model, inputs);
     const sun = l.sunColourLinear;
     const skyC = l.skyColourLinear;
     this.sun.color.setRGB(sun[0], sun[1], sun[2], THREE.LinearSRGBColorSpace);
-    this.sun.intensity = l.directNormalLux * direct;
+    // Direct sun ends when the upper limb sets (geometric −0.833°); the legacy horizon factor
+    // only reached 0 at −4°, which lit surfaces from below after sunset.
+    const belowHorizon = directSunBelowHorizonFactor(this.sunGeometricElevationDeg);
+    this.sun.intensity = l.directNormalLux * direct * belowHorizon;
     this.sun.visible = this.sun.intensity > 0;
     this.hemi.color.setRGB(skyC[0], skyC[1], skyC[2], THREE.LinearSRGBColorSpace);
     // Ground bounce. Three's hemisphere mixes toward groundColor as the normal turns down, and
@@ -1059,7 +1277,11 @@ export class EnvironmentRenderer {
     const horizontal = Math.max(0, Math.sin(this.sunElevationDeg * Math.PI / 180));
     const diffused = 1.45 * (1 - cloud) *
       Math.min(0.35 * horizontal + 0.15 * this.dayFactor, 0.5 * horizon * horizontal);
-    this.hemi.intensity = l.diffuseHorizontalLux * horizon + diffused * (l.directNormalLux / 1.45) * 0.1;
+    // Twilight skylight already fades with the sun; the legacy horizon factor (0 at −4°) would
+    // remove it. Apply that factor only to the daylight part.
+    const daylightDiffuse = Math.min(l.diffuseHorizontalLux, l.daylightDiffuseLux);
+    const twilightOnly = l.diffuseHorizontalLux - daylightDiffuse;
+    this.hemi.intensity = daylightDiffuse * horizon + twilightOnly + diffused * (l.directNormalLux / 1.45) * 0.1;
     this.releaseDiffuseLux = Math.max(1, l.diffuseHorizontalLux);
     // Apparent sun direction for the sky and disc.
     // Follow the direction updateSun() displays, including an in-progress slerp or cross-fade swap.
@@ -1070,6 +1292,9 @@ export class EnvironmentRenderer {
     const e = this.sunApparentElevationDeg * Math.PI / 180;
     const dir = new THREE.Vector3(Math.cos(e) * Math.sin(az), Math.sin(e), -Math.cos(e) * Math.cos(az));
     if (this.releaseSky) {
+      this.releaseSky.uniforms.uMsTwilight!.value = twilightSkyScale(this.sunGeometricElevationDeg);
+      // F28-3: hide the sun disc once the upper limb has set (geometric -0.833 deg).
+      this.releaseSky.uniforms.uSunDiscVisibility!.value = directSunBelowHorizonFactor(this.sunGeometricElevationDeg);
       (this.releaseSky.uniforms.uSunDir!.value as THREE.Vector3).copy(dir);
       // The sky shader integrates atmospheric extinction itself. Using the ground-level direct
       // sun colour here would apply the morning reddening twice and wash out the blue sky.
@@ -1077,13 +1302,19 @@ export class EnvironmentRenderer {
       (this.releaseSky.uniforms.uSunIlluminance!.value as THREE.Vector3).set(top, top, top);
     }
     this.releaseSunDir.copy(dir);
-    this.seaSunIrradiance.set(sun[0], sun[1], sun[2]).multiplyScalar(l.directNormalLux * direct);
+    this.seaSunIrradiance.set(sun[0], sun[1], sun[2]).multiplyScalar(l.directNormalLux * direct * belowHorizon);
     this.placeReleaseSun();
-    const target = clampSceneEvToDjiFpv(clearSkyEv(l.ev100, r.exposure.defaultEv100));
-    const ev = clampSceneEvToDjiFpv(this.autoExposure.update(target, this.lastReleaseDt));
+    const metered = clearSkyEv(l.ev100, r.exposure.defaultEv100);
+    const target = clampSceneEvToDjiFpv(Number.isFinite(metered) ? metered : DJI_FPV_EV100_MIN);
+    this.releaseEvTarget = target;
+    // Paused (menus, QA captures): snap, so the exposure always matches the selected time.
+    const ev = clampSceneEvToDjiFpv(this.autoExposure.update(target, this.releasePaused ? Number.POSITIVE_INFINITY : this.lastReleaseDt));
     // Neutral renders mid-tones darker than AgX; compensate so sunlit ground keeps its luminance.
     const compEv = this.colourProfile === "d-cinelike" ? 0 : RELEASE_EXPOSURE_COMP_EV;
+    this.releaseEv = ev;
     this.renderer.toneMappingExposure = toneMappingExposureForEv100(ev) * Math.pow(2, compEv);
+    // F28-1: keep the sky radiance in step with the exposure that follows the falling ground lux.
+    if (this.releaseSky) this.releaseSky.uniforms.uSkyRadianceScale!.value = lowSunSkyRadianceScale(ev);
   }
 
   private stripForeignLights(): void {

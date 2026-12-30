@@ -51,6 +51,16 @@ export interface AircraftParams {
   };
 
   geometry: {
+    /** Optional contact geometry, body FRD metres relative to CG. */
+    contact?: {
+      motorBellRadiusM?: number;
+      motorZM?: number;
+      frameBottomZM?: number;
+      frameRadiusM?: number;
+      landingGear?: { x: number; y: number; z: number; radiusM?: number }[];
+      /** Supporting sphere centres; default radius 0.005 m. Replaces DJI FPV default feet. */
+      feet?: { x: number; y: number; z: number; radiusM?: number }[];
+    };
     /** Motor-to-motor diagonal (wheelbase), m. */
     wheelbaseM: number;
     propDiameterM: number;
@@ -152,6 +162,9 @@ export interface AircraftParams {
       verticalDecelMaxMps2?: number | { cine?: number; normal?: number; sport?: number };
       /** Engineering estimate. Vertical jerk limit, m/s³. Default 35. */
       verticalJerkMaxMps3?: number;
+      /** Engineering estimate. Braking jerk = max(base jerk, factor × aMax² / |v0|).
+       *  0 disables adaptive braking jerk. Default 4.2 on DJI FPV, 0 otherwise. */
+      verticalBrakeJerkFactor?: number;
     };
   };
 

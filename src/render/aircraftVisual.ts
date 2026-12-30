@@ -90,18 +90,20 @@ export function updateAircraftVisual(visual: AircraftVisual, state: VisualSpinSt
   visual.propPivots = pivots;
   if (visual.djiFpv) {
     const omega = state.motorOmega;
+    // DJI FPV idles the props whenever the motors are armed, even at zero throttle.
+    const idleOmega = state.armed ? 1931.6 * 0.22 : 0;
     const motors: [number, number, number, number] = [
-      omega?.[0] ?? 0,
-      omega?.[1] ?? 0,
-      omega?.[2] ?? 0,
-      omega?.[3] ?? 0,
+      Math.max(omega?.[0] ?? 0, idleOmega),
+      Math.max(omega?.[1] ?? 0, idleOmega),
+      Math.max(omega?.[2] ?? 0, idleOmega),
+      Math.max(omega?.[3] ?? 0, idleOmega),
     ];
     visual.djiFpv.updateMotors(motors, state.dt);
     if (state.cameraTiltDeg !== undefined) visual.djiFpv.setCameraTilt(state.cameraTiltDeg);
     return;
   }
   const byNode = new Map(aircraft.visual.propellers.map((prop) => [prop.node, prop]));
-  const fraction = state.armed ? state.throttle : 0;
+  const fraction = state.armed ? Math.max(state.throttle, 0.22) : 0;
   const speed = fraction * 260;
   for (const pivot of pivots) {
     const prop = byNode.get(pivot.name);

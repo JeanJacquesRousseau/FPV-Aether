@@ -14,8 +14,8 @@ import { GpsController } from "./gps";
 import { CALM_ISA, RHO0, batteryFactors, stepBatteryTemperature } from "./environment";
 import type { Environment } from "./environment";
 import type { CollisionQuery } from "./collision";
-import { ContactSolver, contactSpheres, lowestGroundZ, type ContactReport, type ContactSphere } from "./contact";
-import { CrashDetector, type DisarmReason, type ImpactClass } from "./crash";
+import { ContactSolver, CONTACT, contactSpheres, lowestGroundZ, type ContactReport, type ContactSphere } from "./contact";
+import { CrashDetector, CRASH, type DisarmReason, type ImpactClass } from "./crash";
 import { qFromEuler } from "./math";
 
 /** Pilot input, normalised. roll/pitch/yaw in [-1,1]; throttle in [0,1].
@@ -132,6 +132,9 @@ export class Simulator {
   runawayTakeoffPrevention: boolean;
   lastContact: ContactReport | null = null;
   lastImpactClass: ImpactClass = "none";
+  private severeContact = false;
+  private contactGapS = 0;
+  private feetTouched = false;
   disarmReason: DisarmReason = "none";
   private wasTouching = false;
 
@@ -174,6 +177,8 @@ export class Simulator {
     this.gps = new GpsController(p.mass.auwKg, p.control.gpsController);
     this.gps.verticalShaping = p.id === "dji-fpv" || p.class === "dji_fpv" || p.control.gps !== undefined;
     this.gps.verticalParams = p.control.gps ?? {};
+    this.gps.defaultVerticalBrakeJerkFactor = p.id === "dji-fpv" ? 4.2 : 0;
+    this.gps.centreBrakingEnabled = p.id === "dji-fpv" || (p.control.gps?.verticalBrakeJerkFactor ?? 0) > 0;
     this.gps.motorTauUpS = p.propulsion.motorTimeConstantUpS;
     this.gps.motorTauDownS = p.propulsion.motorTimeConstantDownS;
     this.mode = opt.mode ?? p.control.defaultMode;
@@ -185,6 +190,7 @@ export class Simulator {
     this.armed = opt.armed ?? true;
     this.contactSpheres = contactSpheres(p);
     this.contact = new ContactSolver(this.body, this.contactSpheres);
+    this.contact.stableFeet = this.contactSpheres.some((s) => s.name.startsWith("foot"));
     this.armLength = p.geometry.wheelbaseM / (2 * Math.SQRT2);
     this.packMassKg = p.battery.cells * p.battery.capacityMah * 3.7e-3 / 160; // catalog assumption 160 Wh/kg
   }
@@ -212,6 +218,9 @@ export class Simulator {
     this.crash.reset();
     this.lastContact = null;
     this.lastImpactClass = "none";
+    this.severeContact = false;
+    this.contactGapS = 0;
+    this.feetTouched = false;
     this.disarmReason = "none";
     this.wasTouching = false;
   }
@@ -226,6 +235,26 @@ export class Simulator {
     const groundDown = hit ? -1e4 + hit.toi * 2e4 : 0;
     this.body.s.q = qFromEuler(0, 0, yawRad);
     this.body.s.p = v3(north, east, groundDown - lowestGroundZ(this.contactSpheres) + 1e-4);
+    // Set a footed aircraft down on the slope itself. The caller may freeze a disarmed aircraft
+    // as soon as it touches, before a level aircraft would have time to settle onto all four feet.
+    if (hit && this.contact.stableFeet && hit.material !== "water") {
+      const len = Math.hypot(hit.normal.x, hit.normal.y, hit.normal.z);
+      const n = len > 0 ? v3(hit.normal.x / len, hit.normal.y / len, hit.normal.z / len) : v3(0, 0, -1);
+      if (-n.z >= CONTACT.wallNormalZ && Math.hypot(n.x, n.y) > 1e-9) {
+        const down = v3(-n.x, -n.y, -n.z);
+        const f = down.x * Math.cos(yawRad) + down.y * Math.sin(yawRad);
+        const r = -down.x * Math.sin(yawRad) + down.y * Math.cos(yawRad);
+        const q = qFromEuler(Math.asin(clamp(-r, -1, 1)), Math.atan2(f, down.z), yawRad);
+        let dz = Infinity;
+        for (const s of this.contactSpheres) {
+          if (s.kind !== "ground") continue;
+          const c = qrotate(q, s.c);
+          dz = Math.min(dz, (c.x * n.x + c.y * n.y + c.z * n.z - s.r) / -n.z);
+        }
+        this.body.s.q = q;
+        this.body.s.p = v3(north, east, groundDown + dz + 1e-4);
+      }
+    }
     this.body.s.v = v3();
     this.body.s.w = v3();
     this.contact.reset();
@@ -348,7 +377,17 @@ export class Simulator {
     }
     this.setpoints = sp;
 
-    const pid: [number, number, number] = [
+    // Landed DJI FPV: the ground holds the attitude. Leaving the rate PID active lets its
+    // integrator wind up against the feet, then tip and slide the aircraft. While the feet
+    // are supporting a low-throttle aircraft, drop the differential command and the integrators.
+    const up = qrotate(this.body.s.q, v3(0, 0, -1));
+    const restingOnFeet = this.contact.stableFeet && this.feetTouched && this.contactGapS < 0.35 && input.throttle <= 0.05 &&
+      -up.z > 0.5 && Math.hypot(this.body.s.v.x, this.body.s.v.y, this.body.s.v.z) < 1.2;
+    if (restingOnFeet) {
+      this.pids.forEach((pid) => pid.reset());
+      sp = [0, 0, 0];
+    }
+    const pid: [number, number, number] = restingOnFeet ? [0, 0, 0] : [
       this.pids[0]!.update(sp[0], gyro[0], dt),
       this.pids[1]!.update(sp[1], gyro[1], dt),
       this.pids[2]!.update(sp[2], gyro[2], dt),
@@ -471,8 +510,11 @@ export class Simulator {
     const impactSpeed = rep.impactNormalSpeed > 0 && (!this.wasTouching || rep.impactNormalSpeed >= 0.3)
       ? this.closingSpeed(vPre, rep)
       : 0;
+    const soft = this.contact.stableFeet && !this.wasTouching ? (rep.softLandingSpeed ?? 0) : 0;
+    const softClosing = soft > 0 ? (this.closingSpeed(vPre, rep) || soft) : 0;
+    const softSevere = soft > 0 && (softClosing >= CRASH.landingMaxSpeed || tilt >= CRASH.landingMaxTiltDeg);
     const cls = this.crash.classify({
-      impactSpeed,
+      impactSpeed: softSevere ? Math.max(impactSpeed, softClosing) : impactSpeed,
       touching: rep.touching,
       contactForceN: rep.normalForceN,
       mass: this.body.mass,
@@ -481,13 +523,31 @@ export class Simulator {
       material: rep.material,
       dt,
     });
+    const previousImpact = this.lastImpactClass;
     const rank = { none: 0, landing: 1, bump: 2, crash: 3 };
     if (cls !== "none" && rank[cls] > rank[this.lastImpactClass]) this.lastImpactClass = cls;
+    if (this.contact.stableFeet) {
+      if (cls === "bump" || cls === "crash") this.severeContact = true;
+      if (soft > 0 && !softSevere && cls === "none" && !this.severeContact && !this.crash.crashed &&
+          this.lastImpactClass !== "bump" && this.lastImpactClass !== "crash") {
+        this.lastImpactClass = "landing";
+      }
+      if (this.severeContact && cls === "landing") {
+        // Restore the severity retained by this contact episode.
+        this.lastImpactClass = previousImpact;
+      }
+      if (rep.touching || soft > 0) this.contactGapS = 0;
+      else {
+        this.contactGapS += dt;
+        if (this.contactGapS >= 0.5 && !this.crash.crashed) this.severeContact = false;
+      }
+    }
     void thrustN;
     if (this.crashDisarm && this.armed && cls === "crash") {
       this.armed = false;
       this.disarmReason = rep.material === "water" ? "water" : this.crash.tippedOver() ? "tipover" : "crash";
     }
+    if (this.contact.stableFeet && rep.touching) this.feetTouched = true;
     this.wasTouching = rep.touching;
   }
 
