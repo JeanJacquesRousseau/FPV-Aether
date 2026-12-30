@@ -835,13 +835,60 @@ export class GeodataWorld implements World {
     if (this.location.id !== "puerto-plata" && this.location.id !== "cabarete") return;
     if (!this.grid) return;
     const grid = this.grid;
+    const wet = new Uint8Array(grid.rows * grid.cols);
     for (let row = 0; row < grid.rows; row++) {
       const north = grid.minNorth + row * grid.cellM;
       for (let col = 0; col < grid.cols; col++) {
         const east = grid.minEast + col * grid.cellM;
         const index = row * grid.cols + col;
+        if (!this.waterIndex.contains(north, east)) continue;
+        wet[index] = 1;
         const height = grid.heights[index] ?? grid.originElev;
-        if (this.waterIndex.contains(north, east) && height > -0.5) grid.heights[index] = -0.5;
+        if (height > -0.5) grid.heights[index] = -0.5;
+      }
+    }
+    this.flattenCoastalLand(wet);
+  }
+
+  /** Land within 12 m of the water polygon stays between 0 and 3 m. */
+  private flattenCoastalLand(wet: Uint8Array): void {
+    if (this.location.id !== "puerto-plata" || !this.grid) return;
+    const grid = this.grid;
+    const queue: number[] = [];
+    for (let index = 0; index < wet.length; index++) {
+      if (wet[index]) queue.push(index);
+    }
+    const step = Math.max(1, Math.round(grid.cellM));
+    const limit = Math.ceil(12 / step);
+    const dist = new Int16Array(grid.rows * grid.cols);
+    dist.fill(-1);
+    for (const index of queue) dist[index] = 0;
+    for (let head = 0; head < queue.length; head++) {
+      const index = queue[head]!;
+      const d = dist[index]!;
+      if (d >= limit) continue;
+      const row = Math.floor(index / grid.cols);
+      const col = index - row * grid.cols;
+      for (const [dr, dc] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+        const rr = row + dr;
+        const cc = col + dc;
+        if (rr < 0 || cc < 0 || rr >= grid.rows || cc >= grid.cols) continue;
+        const next = rr * grid.cols + cc;
+        if (dist[next]! >= 0) continue;
+        dist[next] = d + 1;
+        queue.push(next);
+      }
+    }
+    for (let row = 0; row < grid.rows; row++) {
+      const north = grid.minNorth + row * grid.cellM;
+      for (let col = 0; col < grid.cols; col++) {
+        const east = grid.minEast + col * grid.cellM;
+        const index = row * grid.cols + col;
+        if (dist[index]! < 0 || dist[index] === 0) continue;
+        // The fort sits near the coast. Keep its pad so the roof stays at 11.675 m.
+        if (Math.hypot(north + 6.5, east - 15.6) < 80) continue;
+        const height = grid.heights[index] ?? grid.originElev;
+        grid.heights[index] = Math.min(3, Math.max(0, height));
       }
     }
   }

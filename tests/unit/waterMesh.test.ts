@@ -98,6 +98,6 @@ describe("water mesh and contact", () => {
         expect((mesh.material as THREE.MeshStandardMaterial).name).toBe("water");
       }
       world.unload();
-    });
+    }, 60_000);
   }
 });

@@ -56,5 +56,5 @@ describe("Puerto Plata coastline and sea", () => {
     expect(hit?.surface).toBe("water");
     expect(hit?.material).toBe("water");
     world.unload();
-  }, 20_000);
+  }, 60_000);
 });

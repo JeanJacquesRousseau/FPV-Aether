@@ -160,8 +160,8 @@ export function buildTerrainSurfaces(
     if (indices.length === 0) return null;
     const positions: number[] = [];
     for (let i = 0; i < norths.length; i++) {
-      const wet = waterAt[i]!;
-      positions.push(norths[i]!, easts[i]!, wet && surface === "water" ? grid.originElev : grid.originElev - heights[i]!);
+      // Water stays flat at sea level even when a shoreline triangle still owns a dry corner.
+      positions.push(norths[i]!, easts[i]!, surface === "water" ? grid.originElev : grid.originElev - heights[i]!);
     }
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));

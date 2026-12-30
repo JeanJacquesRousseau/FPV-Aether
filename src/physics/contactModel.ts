@@ -74,7 +74,10 @@ export class InterimContactModel implements ContactModel {
     }
     if (options.releaseContact) {
       // Lift is available: keep the physics pose unless it has gone through the surface.
-      const normal = normalize(hit.normal);
+      let normal = normalize(hit.normal);
+      // A wall hit must stay on the incoming side. Ground contacts keep the authored normal so takeoff can leave.
+      const horizontal = Math.hypot(direction.x, direction.y) > Math.abs(direction.z);
+      if (horizontal && dot(normal, direction) > 0) normal = scale(normal, -1);
       const separation = dot(sub(body.position, hit.point), normal);
       if (separation >= radius) {
         return { position: body.position, velocity: body.velocity, hit, queried: true, resting: false };

@@ -34,6 +34,7 @@ export class AetherPhysicsV1Model implements FlightModel {
     null;
   private selectedMode: FlightModeId | null = null;
   private lastHit: CollisionHit | null = null;
+  private lastGroundDown: number | null = null;
 
   constructor(contact: ContactModel = new InterimContactModel()) {
     this.contact = contact;
@@ -182,6 +183,7 @@ export class AetherPhysicsV1Model implements FlightModel {
     this.lastArmed = false;
     this.lastThrottle = 0;
     this.onGround = true;
+    this.lastGroundDown = null;
     this.crashHint = null;
     this.frozen = null;
     this.lastHit = null;
@@ -260,6 +262,14 @@ export class AetherPhysicsV1Model implements FlightModel {
     const radius = this.collisionRadius();
     const groundDown = groundDownAt(world, sim.body.s.p.x, sim.body.s.p.y);
     if (groundDown === null) return;
+    // A roof or wall that appears more than 0.5 m above the previous support is a wall, not a step.
+    if (this.lastGroundDown !== null && groundDown < this.lastGroundDown - 0.5 && sim.body.s.p.z > groundDown) {
+      sim.body.s.p = { ...sim.body.s.p, x: sim.body.s.p.x - sim.body.s.v.x * sim.dt, y: sim.body.s.p.y - sim.body.s.v.y * sim.dt };
+      sim.body.s.v = { ...sim.body.s.v, x: 0, y: 0 };
+      this.onGround = false;
+      return;
+    }
+    this.lastGroundDown = groundDown;
     const restDown = groundDown - radius;
     const climbing = sim.body.s.v.z < -1e-4;
     if (inputs.armed && this.netUpwardForceN() > 0) {

@@ -56,31 +56,34 @@ function nedMesh(geometry: THREE.BufferGeometry, color: number, surface: string,
 function wallGeometry(line: Array<[number, number]>, grid: TerrainGrid, _dropM: number): THREE.BufferGeometry {
   const positions: number[] = [];
   const indices: number[] = [];
-    const thickness = 1.6;
+    const thickness = 0.9;
   for (let i = 0; i < line.length - 1; i++) {
     const a = line[i]!;
     const b = line[i + 1]!;
     const dn = b[0] - a[0];
     const de = b[1] - a[1];
     const len = Math.hypot(dn, de) || 1;
-    // Landward face stays on the seawall line. Thickness extends seaward.
+    // The solid straddles the seawall line and stands above the local ground.
     const nn = (de / len) * thickness;
     const ne = (-dn / len) * thickness;
     const ha = sampleTerrainHeight(grid, a[0], a[1]) ?? grid.originElev;
     const hb = sampleTerrainHeight(grid, b[0], b[1]) ?? grid.originElev;
-    const topA = grid.originElev - Math.max(ha, 1.2);
-    const topB = grid.originElev - Math.max(hb, 1.2);
+    const crest = Math.max(ha, hb, 1.2) + 2.8;
+    const topA = grid.originElev - crest;
+    const topB = topA;
     const bottom = grid.originElev + 1.5;
+    // Overlap neighbouring segments so a corner cannot open a gap.
+    const padN = (dn / len) * 0.35;
+    const padE = (de / len) * 0.35;
     const corners = [
-      [a[0], a[1]],
-      [b[0], b[1]],
-      [b[0] + nn, b[1] + ne],
-      [a[0] + nn, a[1] + ne],
+      [a[0] - padN - nn, a[1] - padE - ne],
+      [b[0] + padN - nn, b[1] + padE - ne],
+      [b[0] + padN + nn, b[1] + padE + ne],
+      [a[0] - padN + nn, a[1] - padE + ne],
     ];
     const base = positions.length / 3;
-    for (const [north, east] of corners) positions.push(north!, east!, topA);
+    positions.push(corners[0]![0]!, corners[0]![1]!, topA, corners[1]![0]!, corners[1]![1]!, topB, corners[2]![0]!, corners[2]![1]!, topB, corners[3]![0]!, corners[3]![1]!, topA);
     for (const [north, east] of corners) positions.push(north!, east!, bottom);
-    // Two long faces, two caps, top and bottom. Thickness stops a fast ray from slipping through.
     const faces = [
       [0, 1, 4, 1, 5, 4],
       [1, 2, 5, 2, 6, 5],
@@ -90,7 +93,6 @@ function wallGeometry(line: Array<[number, number]>, grid: TerrainGrid, _dropM: 
       [4, 5, 6, 4, 6, 7],
     ];
     for (const face of faces) for (const index of face) indices.push(base + index);
-    void topB;
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
@@ -132,7 +134,8 @@ function fortWallGeometry(ring: Array<[number, number]>, grid: TerrainGrid, heig
     const base = positions.length / 3;
     for (const [north, east] of corners) positions.push(north!, east!, top);
     for (const [north, east] of corners) positions.push(north!, east!, bottom);
-    const faces = [0, 1, 4, 1, 5, 4, 1, 2, 5, 2, 6, 5, 2, 3, 6, 3, 7, 6, 3, 0, 7, 0, 4, 7, 0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7];
+    // Vertical faces only. A roof-height cap outside the footprint would lift a drone onto the wall.
+    const faces = [0, 1, 4, 1, 5, 4, 1, 2, 5, 2, 6, 5, 2, 3, 6, 3, 7, 6, 3, 0, 7, 0, 4, 7];
     for (const index of faces) indices.push(base + index);
   }
   const geometry = new THREE.BufferGeometry();
@@ -157,7 +160,13 @@ function extrudeRing(ring: Array<[number, number]>, grid: TerrainGrid, heightM: 
     const j = (i + 1) % n;
     indices.push(i, j, n + i, j, n + j, n + i);
   }
-  for (let i = 1; i < n - 1; i++) indices.push(n, n + i, n + i + 1);
+  const contour = open.map(([north, east]) => new THREE.Vector2(east, north));
+  const roofStart = positions.length / 3;
+  for (const [north, east] of open) positions.push(north, east, roofDown);
+  const faces = THREE.ShapeUtils.triangulateShape(contour, []);
+  for (const face of faces) {
+    indices.push(roofStart + face[0]!, roofStart + face[1]!, roofStart + face[2]!);
+  }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
   geometry.setIndex(indices);
@@ -274,7 +283,7 @@ export function buildMaleconHero(
           east <= playable.maxEast;
         const local = insidePlayable ? sampleTerrainHeight(grid, north, east) : null;
         // Keep the coarse backdrop under the playable surface.
-        const drawn = local === null ? height - 1 : Math.min(height, local) - 1.5;
+        const drawn = local === null ? height - 1 : Math.min(height, local, local <= 0.2 ? -0.4 : local) - 1.5;
         positions.push(north, east, backdrop.originElev - drawn);
       }
     }
