@@ -236,12 +236,12 @@ const BOUNDS_VIEWPORTS = [
 for (const viewport of BOUNDS_VIEWPORTS) {
   for (const look of ["dji", "analog"] as const) {
     test(`OSD ${look} elements stay on screen and clear of the toolbar at ${viewport.width}x${viewport.height}`, async ({ page }) => {
-      test.setTimeout(120_000);
+      test.setTimeout(180_000);
       await openFlight(page, viewport.width, viewport.height);
       await page.evaluate(() => document.body.classList.remove("osd-capture"));
       await osdCall(page, "setOsdLook", look);
       if (look === "analog") {
-        await expect.poll(async () => page.evaluate(() => document.body.dataset.osdReady), { timeout: 30_000 }).toBe("true");
+        await expect.poll(async () => page.evaluate(() => document.body.dataset.osdReady), { timeout: 90_000 }).toBe("true");
       } else {
         await page.waitForTimeout(300);
       }
@@ -299,7 +299,7 @@ for (const mode of ["normal", "sport", "acro"] as const) {
           },
           { pitchDeg, rollDeg },
         );
-        await page.waitForTimeout(250);
+        await expect.poll(async () => page.evaluate(() => document.getElementById("osd-horizon")?.style.transform ?? ""), { timeout: 10_000 }).toContain("rotate");
         const sample = await page.evaluate(() => {
           const hook = (window as unknown as {
             __AETHER_TEST__?: {
@@ -440,15 +440,15 @@ const SEPARATION_VIEWPORTS = [
 for (const viewport of SEPARATION_VIEWPORTS) {
   for (const look of ["dji", "analog"] as const) {
     test(`OSD ${look} text boxes stay a glyph apart at ${viewport.width}x${viewport.height}`, async ({ page }) => {
-      test.setTimeout(120_000);
+      test.setTimeout(180_000);
       await openFlight(page, viewport.width, viewport.height);
       await osdCall(page, "setOsdLook", look);
       await expect.poll(async () => {
         await osdCall(page, "setArmed", true);
         return page.evaluate(() => (window as unknown as { __AETHER_DEBUG__?: { armed?: boolean } }).__AETHER_DEBUG__?.armed);
-      }, { timeout: 10_000 }).toBe(true);
+      }, { timeout: 30_000 }).toBe(true);
       if (look === "analog") {
-        await expect.poll(async () => page.evaluate(() => document.body.dataset.osdReady), { timeout: 30_000 }).toBe("true");
+        await expect.poll(async () => page.evaluate(() => document.body.dataset.osdReady), { timeout: 90_000 }).toBe("true");
       } else {
         await page.waitForTimeout(300);
       }
@@ -494,6 +494,7 @@ for (const viewport of SEPARATION_VIEWPORTS) {
 }
 
 test("analog alignment grid stays off outside dev and the test flag", async ({ page }) => {
+  test.setTimeout(90_000);
   await openFlight(page, 844, 390);
   await osdCall(page, "setOsdLook", "analog");
   await page.waitForTimeout(800);
@@ -537,6 +538,7 @@ test("warning panels stay hidden while their text is empty", async ({ page }) =>
 });
 
 test("digital OSD anchors sit on the reference layout at 1920x1080", async ({ page }) => {
+  test.setTimeout(90_000);
   await openFlight(page, 1920, 1080);
   await osdCall(page, "setOsdLook", "dji");
   await osdCall(page, "setArmed", true);

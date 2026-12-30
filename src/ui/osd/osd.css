@@ -86,9 +86,9 @@
 .osd-signal-bars {
   display: inline-flex;
   align-items: flex-end;
-  gap: 0.28em;
+  gap: 0.18em;
   height: 0.95em;
-  min-width: 2.4em;
+  min-width: 2.1em;
 }
 
 .osd-signal-group {
@@ -105,7 +105,7 @@
 
 .osd-signal-bar {
   display: block;
-  width: 0.16em;
+  width: 0.13em;
   background: rgba(255, 255, 255, 0.22);
   border-radius: 0.04em;
 }

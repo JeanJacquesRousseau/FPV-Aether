@@ -16,7 +16,7 @@ export const OSD_LAYOUT: readonly OsdAnchor[] = [
   { id: "osd-home-dist", xPct: 24.5, yPct: 93.8, tolerancePct: 4 },
   { id: "osd-home-arrow", xPct: 6.0, yPct: 58.0, tolerancePct: 4 },
   { id: "osd-gps", xPct: 63.8, yPct: 93.6, tolerancePct: 4 },
-  { id: "osd-signal", xPct: 69.6, yPct: 93.6, tolerancePct: 4 },
+  { id: "osd-signal", xPct: 68.4, yPct: 93.6, tolerancePct: 4 },
   { id: "osd-bitrate", xPct: 81.5, yPct: 88.6, tolerancePct: 4 },
   { id: "osd-latency", xPct: 90.4, yPct: 88.6, tolerancePct: 4 },
   { id: "osd-timer", xPct: 76.0, yPct: 93.8, tolerancePct: 4 },
