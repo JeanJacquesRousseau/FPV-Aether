@@ -84,6 +84,12 @@ describe("OSD formatters", () => {
       armed: false, crashed: true, crashHint: "CRASH: WATER", signalLost: false, batteryBand: "ok", armHint: null, rth: false,
     })?.text).toBe("Aircraft crashed in water");
     expect(resolvePrompt({
+      armed: false, crashed: true, crashHint: "CRASH: TIP-OVER", signalLost: false, batteryBand: "ok", armHint: null, rth: false,
+    })?.text).toBe("Aircraft tipped over");
+    expect(resolvePrompt({
+      armed: false, crashed: true, crashHint: "CRASH", signalLost: false, batteryBand: "ok", armHint: null, rth: false,
+    })?.text).toBe("Aircraft crashed");
+    expect(resolvePrompt({
       armed: false, crashed: false, crashHint: null, signalLost: true, batteryBand: "ok", armHint: null, rth: false,
     })?.text).toBe("RC signal lost");
   });

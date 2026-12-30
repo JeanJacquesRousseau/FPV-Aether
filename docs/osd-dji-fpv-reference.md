@@ -110,6 +110,7 @@ Frame: 16:9, letterboxed and centered. Pixel scale targets 1920×1080 and 1440×
 | `osd-voltage` | 92.2 | 93.8 | left | 2.3% | white | `25.2V` | S7 |
 | `osd-attitude` | 50 | 50 | center | horizon | white | N/S full; M center mark only | estimated vs S11 |
 | `osd-armed` | 50 | 78 | center | 2.2% | white | `Motors locked` while disarmed | estimated; the manual describes motor start and does not print this prompt |
+| crash / tip-over | prompt panel | — | — | 2.2% | red on a dark rounded panel | `Aircraft crashed` / `Aircraft tipped over` | estimated; the UM documents other `Warning:` lines and does not print these two |
 | connect prompt | 50 | 84 | center | 2.2% | white, no panel | `Connect controller` until a pad or keyboard is active | estimated |
 
 Low battery: warn at or below 30% SoC, critical at or below 15%. Those thresholds are **estimated**; DJI low-battery RTH is computed from distance home, not a single published percent.

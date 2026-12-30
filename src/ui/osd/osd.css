@@ -83,6 +83,15 @@
 .osd-warn { color: #ffb020; }
 .osd-critical { color: #ff3b30; }
 
+.osd-prompt.osd-warn,
+.osd-prompt.osd-critical,
+.osd-armed.osd-warn,
+.osd-armed.osd-critical {
+  padding: 0.18em 0.55em;
+  border-radius: 0.45em;
+  background: rgba(8, 10, 12, 0.62);
+}
+
 .osd-home-arrow-glyph {
   display: inline-block;
   transform-origin: 50% 50%;
