@@ -50,13 +50,13 @@ test("Fly at the Malecón shows the OSD and FPV view", async ({ page }) => {
   await page.getByTestId("fly-button").click();
   await expect(page.getByTestId("osd")).toBeVisible();
   await expect(page.getByTestId("flight-bar")).toBeVisible();
-  await expect.poll(async () => page.locator("#osd-alt").innerText()).toMatch(/ALT /);
-  await expect(page.locator("#osd-mode")).toHaveText("NORMAL");
-  await expect(page.getByTestId("osd-armed")).toHaveText("DISARMED");
+  await expect.poll(async () => page.locator("#osd-alt").innerText()).toMatch(/^H /);
+  await expect(page.locator("#osd-mode")).toHaveText("N");
+  await expect(page.getByTestId("osd-armed")).toHaveText("Motors locked");
   await page.getByTestId("flight-mode-selector-flight").selectOption("sport");
-  await expect(page.locator("#osd-mode")).toHaveText("SPORT");
+  await expect(page.locator("#osd-mode")).toHaveText("S");
   await page.getByTestId("flight-mode-selector-flight").selectOption("acro");
-  await expect(page.locator("#osd-mode")).toHaveText("MANUAL");
+  await expect(page.locator("#osd-mode")).toHaveText("M");
   await page.keyboard.press("BracketRight");
   await expect(page.locator("#cam-uptilt")).toHaveValue("1");
   await expect.poll(() => logs.some((line) => line.includes("[spawn] pp-malecon-promenade") && line.includes("sampledTerrainM="))).toBe(true);

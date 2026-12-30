@@ -9,6 +9,7 @@ export interface KeyboardState {
   cameraPressed: boolean;
   debugPressed: boolean;
   modePressed: boolean;
+  hudPressed: boolean;
   weatherPressed: boolean;
   tiltDeltaDeg: number;
   anyFlightKey: boolean;
@@ -36,6 +37,7 @@ export class KeyboardInput {
   private cameraEdge = false;
   private debugEdge = false;
   private modeEdge = false;
+  private hudEdge = false;
   private weatherEdge = false;
   private tiltEdge = 0;
   private menuHeld = new Set<string>();
@@ -72,6 +74,7 @@ export class KeyboardInput {
       cameraPressed: this.cameraEdge,
       debugPressed: this.debugEdge,
       modePressed: this.modeEdge,
+      hudPressed: this.hudEdge,
       weatherPressed: this.weatherEdge,
       tiltDeltaDeg: this.tiltEdge,
       anyFlightKey: [...FLIGHT_KEYS].some((code) => this.down.has(code)),
@@ -81,6 +84,7 @@ export class KeyboardInput {
     this.cameraEdge = false;
     this.debugEdge = false;
     this.modeEdge = false;
+    this.hudEdge = false;
     this.weatherEdge = false;
     this.tiltEdge = 0;
     return state;
@@ -144,6 +148,8 @@ export class KeyboardInput {
       this.debugEdge = true;
     } else if (event.code === "KeyM") {
       this.modeEdge = true;
+    } else if (event.code === "KeyH") {
+      this.hudEdge = true;
     } else if (event.code === "KeyP") {
       this.weatherEdge = true;
     } else if (event.code === "BracketRight" || event.code === "Equal") {

@@ -85,10 +85,13 @@ button:hover { border-color: var(--accent); }
 
 .wip-preview-hud {
   position: absolute;
-  left: 12px;
-  bottom: 8px;
+  right: 10px;
+  bottom: 16%;
+  left: auto;
   z-index: 4;
   pointer-events: none;
+  font-size: 9px;
+  opacity: 0.62;
   text-shadow: 0 1px 2px #000;
 }
 
@@ -117,6 +120,23 @@ button:hover { border-color: var(--accent); }
   text-align: center;
 }
 
+#goggle-frame #input-hint.banner {
+  position: absolute;
+  left: 50%;
+  top: 84%;
+  transform: translate(-50%, -50%);
+  padding: 0;
+  background: none;
+  border: none;
+  border-radius: 0;
+  color: #fff;
+  font-family: "Aether Barlow", "Segoe UI", sans-serif;
+  font-size: 15px;
+  white-space: nowrap;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85), 0 0 1px rgba(0, 0, 0, 0.9);
+  z-index: 3;
+}
+
 .status-line {
   position: absolute;
   left: 16px;
@@ -125,70 +145,7 @@ button:hover { border-color: var(--accent); }
   z-index: 3;
 }
 
-.osd {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  z-index: 2;
-  font-family: "IBM Plex Mono", ui-monospace, monospace;
-  text-shadow: 0 1px 2px #000;
-}
-
-.osd-top, .osd-bottom {
-  position: absolute;
-  left: 24px;
-  right: 24px;
-  display: flex;
-  justify-content: space-between;
-  gap: 16px;
-  font-size: 18px;
-}
-
-.osd-top { top: var(--osd-safe-top, 96px); }
-.osd-craft { top: calc(var(--osd-safe-top, 96px) + 34px); }
-.osd-bottom { bottom: 36px; }
-
-.osd-craft {
-  position: absolute;
-  top: 112px;
-  left: 24px;
-  color: var(--muted);
-  font-size: 13px;
-}
-
-.crosshair {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 18px;
-  height: 18px;
-  transform: translate(-50%, -50%);
-  border: 2px solid rgba(255, 255, 255, 0.9);
-  border-radius: 50%;
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6);
-}
-
-.crosshair::before, .crosshair::after {
-  content: "";
-  position: absolute;
-  background: rgba(255, 255, 255, 0.9);
-}
-
-.crosshair::before {
-  left: 50%;
-  top: -8px;
-  width: 2px;
-  height: 30px;
-  transform: translateX(-50%);
-}
-
-.crosshair::after {
-  top: 50%;
-  left: -8px;
-  height: 2px;
-  width: 30px;
-  transform: translateY(-50%);
-}
+/* DJI / analog OSD rules live in src/ui/osd/osd.css so the overlay can scale with the goggle frame. */
 
 .debug {
   position: absolute;
@@ -365,9 +322,9 @@ body:not(.flying) .attribution {
 .attribution {
   position: absolute;
   right: 12px;
-  bottom: 64px;
+  bottom: auto;
+  top: calc(var(--osd-safe-top, 96px) + 8px);
   left: auto;
-  top: auto;
   max-width: min(360px, calc(100% - 24px));
   color: #f4f7f6;
   font-size: 11px;
@@ -376,6 +333,78 @@ body:not(.flying) .attribution {
   text-shadow: 0 1px 2px #000;
   z-index: 3;
   pointer-events: none;
+}
+
+.attribution-toggle,
+.attribution-detail {
+  display: none;
+}
+
+body.flying .attribution {
+  pointer-events: auto;
+  top: 8px;
+  right: 6px;
+  max-width: 28px;
+  max-height: none;
+  overflow: visible;
+}
+
+body.flying .attribution > img {
+  display: block;
+  height: 14px;
+  margin: 0 0 4px auto;
+}
+
+body.flying .attribution-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.28);
+  color: rgba(255, 255, 255, 0.78);
+  font-size: 12px;
+  line-height: 1;
+}
+
+body.flying .attribution-detail {
+  display: none;
+  position: absolute;
+  top: 26px;
+  right: 0;
+  width: max-content;
+  max-width: min(240px, 42vw);
+  padding: 6px 8px;
+  color: rgba(244, 247, 246, 0.92);
+  background: rgba(8, 12, 16, 0.82);
+  font-size: 10px;
+  line-height: 1.3;
+  text-align: right;
+}
+
+body.flying .attribution:hover .attribution-detail,
+body.flying .attribution.open .attribution-detail {
+  display: block;
+}
+
+body.flying:has(.attribution:hover) .wip-preview-hud,
+body.flying:has(.attribution.open) .wip-preview-hud {
+  visibility: hidden;
+}
+
+body.flying:not(.fpv-chrome-hidden) .attribution {
+  top: calc(var(--osd-safe-top, 56px) + 4px);
+}
+
+@media (max-height: 420px) {
+  body.flying .attribution-detail {
+    top: 0;
+    right: 26px;
+    max-width: 68px;
+  }
 }
 
 .weather {
@@ -433,32 +462,31 @@ body.weather-open:not(.flying) .weather {
 
 @media (max-width: 720px) {
   body.flying .attribution {
-    top: auto;
-    bottom: 64px;
+    top: 8px;
+    bottom: auto;
     left: auto;
-    right: 12px;
-    max-width: min(220px, calc(100% - 24px));
-    max-height: 44px;
-    overflow: hidden;
+    right: 6px;
+    max-width: 28px;
+    max-height: none;
+    overflow: visible;
     text-align: right;
   }
   body.flying .toast-stack {
     bottom: 168px;
   }
-  .osd-top, .osd-bottom { font-size: 14px; left: 12px; right: 12px; }
   .topbar { align-items: stretch; }
   .menu-card h1 { font-size: 34px; }
 }
 
 @media (max-height: 420px) {
   body.flying .attribution {
-    top: auto;
-    bottom: 58px;
+    top: 8px;
+    bottom: auto;
     left: auto;
-    right: 12px;
-    max-width: min(220px, calc(100% - 24px));
-    max-height: 32px;
-    overflow: hidden;
+    right: 6px;
+    max-width: 28px;
+    max-height: none;
+    overflow: visible;
     text-align: right;
   }
   body.flying .toast-stack {

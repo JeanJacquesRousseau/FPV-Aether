@@ -113,6 +113,11 @@ describe("F13-2 latched crash disarm", () => {
         const world = new GroundHitWorld();
         model.init(dji(), { position: { x: 0, y: 0, z: -0.2 }, yawRad: 0 });
         model.setFlightMode("acro");
+        const upright = model.getSimulator();
+        upright.world = model.getContactModel().collisionQuery?.(world) ?? null;
+        upright.placeOnGround(0, 0, 0);
+        model.step({ throttle: 0, roll: 0, pitch: 0, yaw: 0, armed: true, environment: CALM_ENVIRONMENT }, 0.001, world);
+        expect(model.getState().armed).toBe(true);
         tip(model, world, deg);
 
         const command = (): FlightInputs => ({
@@ -144,6 +149,13 @@ describe("F13-2 latched crash disarm", () => {
         input.sample(0.001);
         model.step(command(), 0.001, world);
         expect(model.getState().armed).toBe(false);
+
+        arm();
+        model.step(command(), 0.001, world);
+        expect(model.getState().armed).toBe(false);
+        expect(model.refusedArmNotLevel()).toBe(true);
+        input.setArmed(false);
+        model.step(command(), 0.001, world);
 
         const sim = model.getSimulator();
         sim.placeOnGround(0, 0, 0);

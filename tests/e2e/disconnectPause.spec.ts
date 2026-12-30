@@ -67,7 +67,7 @@ test("paused disconnect and reconnect keep physics time frozen", async ({ page }
   const lost = await debug(page);
   expect(lost?.paused).toBe(true);
   expect(lost?.timeS).toBe(opened?.timeS);
-  await expect(page.getByTestId("input-hint")).toHaveText("CONNECT CONTROLLER / PRESS ANY BUTTON");
+  await expect(page.getByTestId("input-hint")).toHaveText("Connect controller");
   await reconnect(page);
   await page.waitForTimeout(800);
   const back = await debug(page);
@@ -84,6 +84,6 @@ test("unarmed disconnect shows the reconnect prompt", async ({ page }) => {
   const before = await debug(page);
   expect(before?.armed).toBe(false);
   await disconnect(page);
-  await expect(page.getByTestId("input-hint")).toHaveText("CONNECT CONTROLLER / PRESS ANY BUTTON");
+  await expect(page.getByTestId("input-hint")).toHaveText("Connect controller");
   expect((await debug(page))?.armed).toBe(false);
 });

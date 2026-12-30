@@ -74,7 +74,6 @@
 
       <div id="toast-stack" class="toast-stack" data-testid="toast-stack">
         <div id="map-banner" class="banner hidden" data-testid="map-banner" role="status" aria-live="polite"></div>
-        <div id="input-hint" class="banner hidden" data-testid="input-hint" role="status"></div>
         <div id="storage-notice" class="banner hidden" data-testid="storage-notice" role="status"></div>
       </div>
       <div id="loading-map" class="loading-map hidden" data-testid="loading-map" role="status">Loading map</div>
@@ -96,18 +95,12 @@
 
       <p id="wip-preview-hud" class="wip-preview wip-preview-hud hidden" data-testid="wip-preview-hud">Aether FPV · WIP preview</p>
 
-      <div id="osd" class="osd hidden" data-testid="osd" aria-hidden="true">
-        <div class="osd-top">
-          <span id="osd-armed" data-testid="osd-armed">DISARMED</span>
-          <span id="osd-mode">NORMAL</span>
-          <span id="osd-timer">00:00.0</span>
-        </div>
-        <div class="crosshair" data-testid="crosshair"></div>
-        <div class="osd-bottom">
-          <span id="osd-voltage">0.0V</span>
-          <span id="osd-throttle">THR 0%</span>
-          <span id="osd-alt">ALT 0.0m</span>
-          <span id="osd-speed">SPD 0.0m/s</span>
+      <div id="goggle-frame" class="goggle-frame" data-testid="goggle-frame">
+        <div id="osd" class="osd hidden" data-testid="osd" aria-hidden="true"></div>
+        <div id="input-hint" class="banner hidden" data-testid="input-hint" role="status"></div>
+        <div id="stick-display" class="stick-display hidden" data-testid="stick-display" aria-hidden="true">
+          <div class="stick-pad"><span id="stick-left" class="stick-knob"></span></div>
+          <div class="stick-pad"><span id="stick-right" class="stick-knob"></span></div>
         </div>
       </div>
 
@@ -168,6 +161,33 @@
         </div>
 
         <fieldset>
+          <legend>FPV HUD</legend>
+          <label><input id="osd-visible" data-testid="osd-visible" type="checkbox" /> Show OSD (H)</label>
+          <label>
+            OSD look
+            <select id="osd-look" data-testid="osd-look">
+              <option value="dji">DJI digital</option>
+              <option value="analog">Analog MAX7456</option>
+            </select>
+          </label>
+          <label>
+            Speed units
+            <select id="osd-speed-unit" data-testid="osd-speed-unit">
+              <option value="kmh">km/h</option>
+              <option value="mps">m/s</option>
+            </select>
+          </label>
+          <label>
+            Flight time
+            <select id="osd-flight-time" data-testid="osd-flight-time">
+              <option value="remaining">Remaining</option>
+              <option value="elapsed">Elapsed</option>
+            </select>
+          </label>
+          <label><input id="training-overlays" data-testid="training-overlays" type="checkbox" /> Training overlays (stick display)</label>
+        </fieldset>
+
+        <fieldset>
           <legend>Camera</legend>
           <label>Tilt (deg) <input id="cam-uptilt" type="number" min="-90" max="60" step="1" /></label>
           <label>Horizontal FOV (deg) <input id="cam-fov" type="number" min="5" max="180" step="1" /></label>
@@ -183,7 +203,7 @@
         </fieldset>
 
         <p class="hint">
-          Keyboard: WASD pitch/roll, Q/E yaw, R/F throttle, Space arm, Backspace reset, C camera, M flight mode, ` debug. L1 cycles flight mode.
+          Keyboard: WASD pitch/roll, Q/E yaw, R/F throttle, Space arm, Backspace reset, C camera, M flight mode, H HUD, ` debug. L1 cycles flight mode.
           Mode 2: left stick throttle/yaw, right stick pitch/roll.
         </p>
         </div>
