@@ -882,13 +882,20 @@ export class EnvironmentRenderer {
     if (!this.seaSkirt) {
       this.seaSkirt = createSeaHorizonSkirt(40000, this.location.origin.elevationM);
       this.scene.add(this.seaSkirt);
-      const mat = this.seaSkirt.material as THREE.MeshStandardMaterial;
-      this.seaMaterials.push(mat);
     }
+    // The skirt lives on the scene, not the world root, so applyCalmSea never sees it.
+    // attachReleaseSea replaces seaMaterials, so the skirt has to be put back on every attach.
+    // Otherwise a world switch leaves the recreated water set with the env map and the skirt without it.
+    this.includeSeaMaterial(this.seaSkirt.material as THREE.MeshStandardMaterial);
     this.seaSkirt.visible = true;
     if (this.releaseSky) applyAerialPerspective(this.seaSkirt.material as THREE.Material, this.releaseSky.uniforms);
     this.seaScanKey = this.streamKey();
     this.applySeaEnvironment();
+  }
+
+  /** Keep a calm-sea material in the set that receives the env map, mix and previous-capture uniforms. */
+  private includeSeaMaterial(material: THREE.MeshStandardMaterial): void {
+    if (!this.seaMaterials.includes(material)) this.seaMaterials.push(material);
   }
 
   /**
@@ -1061,6 +1068,15 @@ export class EnvironmentRenderer {
         m.needsUpdate = true;
       }
     }
+    const skirtMat = this.seaSkirt?.material as THREE.MeshStandardMaterial | undefined;
+    if (skirtMat) {
+      if (skirtMat.envMap) {
+        skirtMat.envMap = null;
+        skirtMat.needsUpdate = true;
+      }
+      setCalmSeaEnvironmentMix(skirtMat, 0);
+      setCalmSeaPreviousEnvironment(skirtMat, null, 0);
+    }
     this.skyEnvironment?.dispose();
     this.skyEnvironment = null;
     this.seaEnvMap = null;
@@ -1101,6 +1117,7 @@ export class EnvironmentRenderer {
       this.seaMaterials.push(...added);
       if (this.releaseSky) for (const m of added) applyAerialPerspective(m, this.releaseSky.uniforms);
     }
+    if (this.seaSkirt) this.includeSeaMaterial(this.seaSkirt.material as THREE.MeshStandardMaterial);
     const table = materialTableFromWorld(this.world);
     applyMapMaterialAlbedos(root, table, this.world);
     this.applySeaEnvironment();
