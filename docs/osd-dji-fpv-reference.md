@@ -24,7 +24,7 @@ Positions are percentages of the 16:9 goggle frame (origin top-left). Font size 
 ## Where sources disagree
 
 1. **Callout numbers on the S1 figure do not match the S1 item list.** The figure labels a compass “N”, a “2D” badge, Wi-Fi, and channel 15. The item list on the next page describes GPS status, aircraft battery, remaining flight time, flight mode, and home point. Goggles 2 (S4) uses the same mountain-lake figure with N, H, D, and speeds. Treat the **item list plus the Goggles 2 figure** as the DJI FPV drone UI, and treat the mismatched callout OCR as a manual inconsistency.
-2. **Flight time.** S1 item 9 is *remaining* flight time, drawn `17'02"`, and the item list says it is the remaining flight time after the motors start. S7 `.srt` records *elapsed* `flightTime`. Aether defaults to elapsed armed time in the DJI `MM'SS"` pattern. Settings can switch the same clock to remaining time, estimated from pack SoC, capacity, usable fraction, and live current.
+2. **Flight time.** S1 item 9 is *remaining* flight time, drawn `17'02"`, and the item list says it is the remaining flight time after the motors start. S7 `.srt` records *elapsed* `flightTime`. Aether defaults to remaining flight time in the DJI `MM'SS"` pattern, matching S1 item 9 (`17'02"`). Settings can switch the same clock to elapsed armed time. A saved profile keeps its stored choice. A profile with no saved flight-time value gets remaining.
 3. **Speed units.** S1 telemetry is `m/s`. S6 lists Metric (m), Metric (km), and Imperial. Aether defaults to km/h because this slice asked for km/h, with an m/s setting.
 4. **Voltage, bitrate, latency, satellite count.** S1 lists GPS *status* and signal bars. S4 lists video bitrate. S7 `.srt` records pack voltage, delay, and bitrate. Satellite count is standard on later DJI Fly goggle views and is requested for this HUD; V2 drone-mode figures more often show a GPS icon than a number. Aether shows the count and marks the model simulated.
 5. **Attitude.** S1/S4 show a pitch readout and vertical scale (gimbal/camera pitch), not a full artificial horizon. S11 says Manual has no attitude ball. Aether draws a horizon and center mark in N and S, and only a minimal center mark in M.
@@ -105,7 +105,7 @@ Frame: 16:9, letterboxed and centered. Pixel scale targets 1920×1080 and 1440×
 | `osd-signal` | 69.6 | 93.6 | left | 2.4% | white | 0–4 bars | measured icon; bar count estimated |
 | `osd-bitrate` | 81.5 | 88.6 | left | 2.1% | white | `49.6Mbps` | S4/S7 |
 | `osd-latency` | 90.4 | 88.6 | left | 2.1% | white | `28ms` | S7/S8 |
-| `osd-timer` | 76.0 | 93.8 | left | 2.5% | white | `00'00"` elapsed by default; remaining is a setting | pattern measured; S1 item 9 is remaining time |
+| `osd-timer` | 76.0 | 93.8 | left | 2.5% | white | `17'02"` remaining by default; elapsed is a setting | pattern measured; S1 item 9 is remaining time |
 | `osd-battery` | 85.8 | 93.8 | left | 2.6% | white / warn / critical | `100%` | measured |
 | `osd-voltage` | 92.2 | 93.8 | left | 2.3% | white | `25.2V` | S7 |
 | `osd-attitude` | 50 | 50 | center | horizon | white | N/S full; M center mark only | estimated vs S11 |
@@ -131,7 +131,7 @@ GPS count, signal bars, bitrate, and latency are deterministic functions of sim 
 
 ## Analog look
 
-Optional Betaflight-style MAX7456 character grid: white glyphs, black outline, PAL 30×16 safe area (NTSC 30×13 noted). The charset is generated in-repo and lazy-loaded. It is not a DJI or Betaflight font file.
+Optional Betaflight-style MAX7456 character grid: white glyphs, black outline, PAL 30×16 (NTSC 30×13 noted). The grid is drawn inside a 5% title-safe inset, and below the flight toolbar when that bar overlaps the goggle frame. Voltage sits on the bottom safe row so it stays on screen. The charset is generated in-repo and lazy-loaded. It is not a DJI or Betaflight font file.
 
 ## Font
 

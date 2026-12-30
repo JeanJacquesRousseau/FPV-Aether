@@ -390,6 +390,11 @@ body.flying .attribution.open .attribution-detail {
   display: block;
 }
 
+body.flying:has(.attribution:hover) .wip-preview-hud,
+body.flying:has(.attribution.open) .wip-preview-hud {
+  visibility: hidden;
+}
+
 body.flying:not(.fpv-chrome-hidden) .attribution {
   top: calc(var(--osd-safe-top, 56px) + 4px);
 }

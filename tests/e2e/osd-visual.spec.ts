@@ -1,9 +1,27 @@
 import { spawn, type ChildProcess } from "node:child_process";
+import { createServer } from "node:net";
 import { expect, test, type Page } from "@playwright/test";
 import { OSD_LAYOUT } from "../../src/ui/osd/layout";
 
-const previewPort = 4179;
-const previewUrl = `http://127.0.0.1:${previewPort}`;
+let previewPort = 0;
+let previewUrl = "";
+
+async function freePort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const server = createServer();
+    server.listen(0, "127.0.0.1", () => {
+      const address = server.address();
+      if (!address || typeof address === "string") {
+        server.close();
+        reject(new Error("Could not allocate a preview port"));
+        return;
+      }
+      const port = address.port;
+      server.close((error) => (error ? reject(error) : resolve(port)));
+    });
+    server.on("error", reject);
+  });
+}
 
 async function waitForPreview(url: string, timeoutMs: number): Promise<void> {
   const start = Date.now();
@@ -29,11 +47,16 @@ test.beforeAll(async () => {
     build.on("exit", (code) => resolve(code ?? 1));
   });
   expect(buildCode).toBe(0);
+  previewPort = await freePort();
+  previewUrl = `http://127.0.0.1:${previewPort}`;
   preview = spawn(
     "npx",
     ["vite", "preview", "--host", "127.0.0.1", "--port", String(previewPort), "--strictPort"],
     { cwd: process.cwd(), stdio: "pipe" },
   );
+  preview.on("exit", (code) => {
+    if (code && code !== 0) preview = null;
+  });
   await waitForPreview(previewUrl, 30_000);
 });
 
@@ -183,6 +206,52 @@ for (const viewport of VIEWPORTS) {
           maxDiffPixelRatio: 0.03,
         });
       }
+    });
+  }
+}
+
+const BOUNDS_VIEWPORTS = [
+  { width: 1920, height: 1080 },
+  { width: 1440, height: 810 },
+  { width: 1280, height: 800 },
+  { width: 844, height: 390 },
+] as const;
+
+for (const viewport of BOUNDS_VIEWPORTS) {
+  for (const look of ["dji", "analog"] as const) {
+    test(`OSD ${look} elements stay on screen and clear of the toolbar at ${viewport.width}x${viewport.height}`, async ({ page }) => {
+      test.setTimeout(120_000);
+      await openFlight(page, viewport.width, viewport.height);
+      await page.evaluate(() => document.body.classList.remove("osd-capture"));
+      await osdCall(page, "setOsdLook", look);
+      await page.waitForTimeout(look === "analog" ? 800 : 300);
+      await expect(page.getByTestId("flight-bar")).toBeVisible();
+      const report = await page.evaluate((mode) => {
+        const toolbar = document.querySelector("[data-testid=flight-bar]")!.getBoundingClientRect();
+        const boxes: { id: string; x: number; y: number; w: number; h: number }[] = [];
+        if (mode === "analog") {
+          const hook = (window as unknown as { __AETHER_TEST__?: { analogBoxes: () => { id: string; x: number; y: number; w: number; h: number }[] } }).__AETHER_TEST__;
+          boxes.push(...(hook?.analogBoxes() ?? []));
+        } else {
+          for (const node of document.querySelectorAll<HTMLElement>("[data-osd-el]")) {
+            const rect = node.getBoundingClientRect();
+            if (rect.width < 1 || rect.height < 1) continue;
+            boxes.push({ id: node.dataset.osdEl ?? node.id, x: rect.x, y: rect.y, w: rect.width, h: rect.height });
+          }
+        }
+        const problems: string[] = [];
+        if (boxes.length === 0) problems.push("no OSD boxes");
+        for (const box of boxes) {
+          if (box.x < -0.5 || box.y < -0.5 || box.x + box.w > window.innerWidth + 0.5 || box.y + box.h > window.innerHeight + 0.5) {
+            problems.push(`${box.id} offscreen`);
+          }
+          const hits =
+            box.x < toolbar.right && box.x + box.w > toolbar.left && box.y < toolbar.bottom && box.y + box.h > toolbar.top;
+          if (hits) problems.push(`${box.id} hits toolbar`);
+        }
+        return problems;
+      }, look);
+      expect(report, report.join(", ")).toEqual([]);
     });
   }
 }

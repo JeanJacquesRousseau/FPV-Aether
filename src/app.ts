@@ -976,6 +976,7 @@ export async function startApp(): Promise<void> {
       setRenderFrozen: (next: boolean) => void;
       setFlightMode: (mode: string) => void;
       resetPose: () => void;
+      analogBoxes: () => { id: string; x: number; y: number; w: number; h: number }[];
     };
   }).__AETHER_TEST__ = {
     advance(seconds: number): number {
@@ -1015,6 +1016,9 @@ export async function startApp(): Promise<void> {
       const detailed = model as FlightModel & { getSimulator?: AetherPhysicsV1Model["getSimulator"] };
       const sim = detailed.getSimulator?.();
       if (sim) sim.battery.soc = Math.min(1, Math.max(0, soc));
+    },
+    analogBoxes() {
+      return osd.analogBoxes();
     },
     setOsdLook(look: "dji" | "analog") {
       settings.osdLook = look;

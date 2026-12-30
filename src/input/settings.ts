@@ -43,7 +43,7 @@ export function defaultSettings(): InputSettings {
     osdVisible: true,
     osdLook: "dji",
     osdSpeedUnit: "kmh",
-    osdFlightTime: "elapsed",
+    osdFlightTime: "remaining",
     trainingOverlays: false,
   };
 }

@@ -19,6 +19,15 @@ export interface AnalogFrame {
   armed: boolean;
   homeArrowDeg: number;
   pal: boolean;
+  topInsetPx?: number;
+}
+
+export interface AnalogBox {
+  id: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
 }
 
 const CHAR_W = 12;
@@ -28,6 +37,11 @@ export class AnalogOsd {
   private readonly canvas: HTMLCanvasElement;
   private readonly ctx: CanvasRenderingContext2D;
   private readonly glyphs = new Map<string, ImageData>();
+  private boxes: AnalogBox[] = [];
+
+  elementBoxes(): AnalogBox[] {
+    return this.boxes.map((box) => ({ ...box }));
+  }
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -49,8 +63,14 @@ export class AnalogOsd {
     const ctx = this.ctx;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, cssWidth, cssHeight);
-    const cellW = cssWidth / cols;
-    const cellH = cssHeight / rows;
+    const insetX = cssWidth * 0.05;
+    const insetBottom = cssHeight * 0.05;
+    const insetTop = Math.max(cssHeight * 0.05, frame.topInsetPx ?? 0);
+    const safeW = Math.max(1, cssWidth - insetX * 2);
+    const safeH = Math.max(1, cssHeight - insetTop - insetBottom);
+    const cellW = safeW / cols;
+    const cellH = safeH / rows;
+    this.boxes = [];
     ctx.strokeStyle = "rgba(255,255,255,0.12)";
     ctx.lineWidth = 1;
     for (let c = 0; c <= cols; c++) {
@@ -68,24 +88,37 @@ export class AnalogOsd {
       ctx.stroke();
     }
 
-    const put = (col: number, row: number, text: string) => {
-      for (let i = 0; i < text.length; i++) {
-        this.blit(text[i] ?? " ", (col + i) * cellW, row * cellH, cellW, cellH);
+    const put = (id: string, col: number, row: number, text: string) => {
+      const clipped = text.slice(0, Math.max(0, cols - col));
+      for (let i = 0; i < clipped.length; i++) {
+        this.blit(clipped[i] ?? " ", insetX + (col + i) * cellW, insetTop + row * cellH, cellW, cellH);
+      }
+      if (clipped.length > 0) {
+        this.boxes.push({
+          id,
+          x: insetX + col * cellW,
+          y: insetTop + row * cellH,
+          w: clipped.length * cellW,
+          h: cellH,
+        });
       }
     };
 
-    if (frame.rec) put(1, 1, "REC");
-    if (frame.prompt) put(2, 4, frame.prompt.slice(0, 26));
-    put(1, rows - 2, frame.mode);
-    put(3, rows - 3, frame.speed);
-    put(3, rows - 2, frame.alt);
-    put(11, rows - 2, frame.homeDist);
-    put(18, rows - 3, `${frame.gps} ${"|".repeat(frame.signalBars)}`);
-    put(18, rows - 2, `${frame.timer} ${frame.battery} ${frame.voltage}`);
-    put(16, 1, `${frame.bitrate} ${frame.latency}`);
-    put(1, 8, arrowGlyph(frame.homeArrowDeg) + "H");
-    if (!frame.armed) put(10, 10, "MOTORS LOCKED");
-    put(14, Math.floor(rows / 2), "+");
+    if (frame.rec) put("analog-rec", 1, 1, "REC");
+    if (frame.prompt) put("analog-prompt", 2, 4, frame.prompt.slice(0, 26));
+    put("analog-mode", 1, rows - 2, frame.mode);
+    put("analog-speed", 3, rows - 3, frame.speed);
+    put("analog-alt", 3, rows - 2, frame.alt);
+    put("analog-home", 11, rows - 2, frame.homeDist);
+    put("analog-link", 18, rows - 3, `${frame.gps} ${"|".repeat(frame.signalBars)}`);
+    const status = `${frame.timer} ${frame.battery}`;
+    put("analog-status", 16, rows - 2, status);
+    put("analog-voltage", Math.max(0, cols - frame.voltage.length - 1), rows - 1, frame.voltage);
+    const linkTop = `${frame.bitrate} ${frame.latency}`;
+    put("analog-bitrate", Math.max(0, cols - linkTop.length - 1), 1, linkTop);
+    put("analog-arrow", 1, 8, arrowGlyph(frame.homeArrowDeg) + "H");
+    if (!frame.armed) put("analog-locked", 8, 10, "MOTORS LOCKED");
+    put("analog-center", 14, Math.floor(rows / 2), "+");
   }
 
   private blit(ch: string, x: number, y: number, w: number, h: number): void {

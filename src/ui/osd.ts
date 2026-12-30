@@ -84,6 +84,17 @@ export class Osd {
     this.home = { ...home };
   }
 
+  analogBoxes(): { id: string; x: number; y: number; w: number; h: number }[] {
+    const canvas = this.analogCanvas.getBoundingClientRect();
+    return (this.analog?.elementBoxes() ?? []).map((box) => ({
+      id: box.id,
+      x: canvas.left + box.x,
+      y: canvas.top + box.y,
+      w: box.w,
+      h: box.h,
+    }));
+  }
+
   setVisible(visible: boolean): void {
     this.root.classList.toggle("hidden", !visible);
     this.root.setAttribute("aria-hidden", visible ? "false" : "true");
@@ -182,6 +193,7 @@ export class Osd {
             armed: state.armed,
             homeArrowDeg: homeArrowDeg(attitude.yawRad, state.position, this.home),
             pal: true,
+            topInsetPx: analogTopInset(this.frame),
           },
           this.frame.clientWidth,
           this.frame.clientHeight,
@@ -279,10 +291,17 @@ export class Osd {
   }
 }
 
+function analogTopInset(frame: HTMLElement): number {
+  const bar = document.getElementById("flight-bar");
+  if (!bar || bar.classList.contains("hidden")) return 0;
+  const overlap = bar.getBoundingClientRect().bottom - frame.getBoundingClientRect().top;
+  return Math.max(0, overlap);
+}
+
 export function osdModeLabel(mode: string): string {
   return djiModeLetter(mode);
 }
 
 export function defaultOsdSettings(): OsdSettings {
-  return { visible: true, look: "dji", speedUnit: "kmh", flightTime: "elapsed", trainingOverlays: false, capacityMah: 2000, usableFraction: 0.9 };
+  return { visible: true, look: "dji", speedUnit: "kmh", flightTime: "remaining", trainingOverlays: false, capacityMah: 2000, usableFraction: 0.9 };
 }

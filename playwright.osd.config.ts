@@ -8,7 +8,6 @@ export default defineConfig({
   reporter: "list",
   snapshotPathTemplate: "tests/e2e/osd-baselines/{arg}{ext}",
   use: {
-    baseURL: "http://127.0.0.1:4179",
     trace: "off",
     launchOptions: {
       args: ["--use-gl=angle", "--enable-webgl", "--ignore-gpu-blocklist"],
