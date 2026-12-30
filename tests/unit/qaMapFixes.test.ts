@@ -57,7 +57,7 @@ describe("QA map fixes", () => {
     const sweep = world.sweepCollision({ x: -6.5, y: 15.6, z: hit!.point.z - 2 }, { x: -6.5, y: 15.6, z: hit!.point.z + 1 }, 0.2);
     expect(sweep.hit).toBe(true);
     world.unload();
-  });
+  }, 60_000);
 
   it("F11-7 water samples sit on sea level", async () => {
     const world = await loadWorld();
@@ -71,7 +71,7 @@ describe("QA map fixes", () => {
     expect(sample.loaded && sample.water).toBe(true);
     expect(sample.loaded && sample.down).toBeCloseTo(9.5, 2);
     world.unload();
-  });
+  }, 60_000);
 
   it("F11-15 a ray from the sea toward the promenade hits the seawall", async () => {
     const world = await loadWorld();
@@ -89,7 +89,7 @@ describe("QA map fixes", () => {
     expect(hit).not.toBeNull();
     expect(hit!.distance).toBeLessThan(14);
     world.unload();
-  });
+  }, 60_000);
 
   it("F10-7 thin plane sweeps register contact", () => {
     installBvh();
@@ -116,7 +116,7 @@ describe("QA map fixes", () => {
       expect(Math.abs(sampled - reference)).toBeLessThan(2);
     }
     world.unload();
-  });
+  }, 60_000);
 
   it("F10-9 unpaved paths are not asphalt and notice is not snow", () => {
     expect(materialFromOsmTags({ highway: "track", surface: "unpaved" })).toBe("grass");

@@ -78,7 +78,7 @@ export function normalizeRingCcw(ring: Array<[number, number]>): Array<[number, 
 }
 
 export function buildTerrainChunk(grid: TerrainGrid, minN: number, minE: number, size: number): THREE.Mesh {
-  const mesh = terrainMeshFromIndices(grid, minN, minE, size, null, "land");
+  const mesh = buildTerrainSurfaces(grid, minN, minE, size, () => false).land;
   if (!mesh) throw new Error("terrain chunk produced no triangles");
   return mesh;
 }
@@ -89,78 +89,105 @@ export function buildTerrainSurfaces(
   minE: number,
   size: number,
   isWater: (north: number, east: number, elevationM: number) => boolean,
+  cellDivisor = 1,
 ): { land: THREE.Mesh | null; water: THREE.Mesh | null } {
-  return {
-    land: terrainMeshFromIndices(grid, minN, minE, size, isWater, "land"),
-    water: terrainMeshFromIndices(grid, minN, minE, size, isWater, "water"),
-  };
-}
-
-function terrainMeshFromIndices(
-  grid: TerrainGrid,
-  minN: number,
-  minE: number,
-  size: number,
-  isWater: ((north: number, east: number, elevationM: number) => boolean) | null,
-  surface: "land" | "water",
-): THREE.Mesh | null {
-  const cell = grid.cellM;
+  // A divisor of 2 keeps the rendered plane within 0.1 m of the bilinear heightfield.
+  // Land and water share one classified grid so shoreline tests run once.
+  const cell = grid.cellM / cellDivisor;
   const cols = Math.ceil(size / cell) + 1;
   const rows = Math.ceil(size / cell) + 1;
-  const positions: number[] = [];
+  const norths: number[] = [];
+  const easts: number[] = [];
+  const heights: number[] = [];
   const waterAt: boolean[] = [];
-  const indices: number[] = [];
+  const cache = new Map<string, boolean>();
+  const wetAt = (north: number, east: number, height: number) => {
+    const key = `${north.toFixed(3)},${east.toFixed(3)}`;
+    const cached = cache.get(key);
+    if (cached !== undefined) return cached;
+    const wet = isWater(north, east, height);
+    cache.set(key, wet);
+    return wet;
+  };
   for (let r = 0; r < rows; r++) {
     const north = minN + r * cell;
     for (let c = 0; c < cols; c++) {
       const east = minE + c * cell;
       const height = sampleTerrainHeight(grid, north, east) ?? grid.originElev;
-      const wet = isWater ? isWater(north, east, height) : false;
-      // The sea surface is sea level, independent of the DEM under it.
-      positions.push(north, east, wet && surface === "water" ? grid.originElev : grid.originElev - height);
-      waterAt.push(wet);
+      norths.push(north);
+      easts.push(east);
+      heights.push(height);
+      waterAt.push(wetAt(north, east, height));
     }
   }
-  // Winding chosen so the NED normal points toward -Down (up). After the NED
-  // render basis, that normal points toward +Y and the ground is visible from above.
+  const landIndex: number[] = [];
+  const waterIndex: number[] = [];
+  const addVertex = (north: number, east: number) => {
+    const height = sampleTerrainHeight(grid, north, east) ?? grid.originElev;
+    norths.push(north);
+    easts.push(east);
+    heights.push(height);
+    waterAt.push(wetAt(north, east, height));
+    return norths.length - 1;
+  };
+  const emit = (ia: number, ib: number, ic: number, depth: number) => {
+    const mixed = waterAt[ia] !== waterAt[ib] || waterAt[ib] !== waterAt[ic];
+    if (mixed && depth < 2) {
+      const mid = (a: number, b: number) => addVertex((norths[a]! + norths[b]!) / 2, (easts[a]! + easts[b]!) / 2);
+      const ab = mid(ia, ib);
+      const bc = mid(ib, ic);
+      const ca = mid(ic, ia);
+      emit(ia, ab, ca, depth + 1);
+      emit(ab, ib, bc, depth + 1);
+      emit(ca, bc, ic, depth + 1);
+      emit(ab, bc, ca, depth + 1);
+      return;
+    }
+    const north = (norths[ia]! + norths[ib]! + norths[ic]!) / 3;
+    const east = (easts[ia]! + easts[ib]! + easts[ic]!) / 3;
+    const height = sampleTerrainHeight(grid, north, east) ?? grid.originElev;
+    if (wetAt(north, east, height)) waterIndex.push(ia, ib, ic);
+    else landIndex.push(ia, ib, ic);
+  };
   for (let r = 0; r < rows - 1; r++) {
     for (let c = 0; c < cols - 1; c++) {
       const i = r * cols + c;
-      // Classify each triangle by the same water test used at runtime, sampled
-      // at the triangle centroid. A 20 m cell is no longer painted water just
-      // because two of its four corners are water.
-      const emit = (ia: number, ib: number, ic: number) => {
-        if (isWater) {
-          const wetCount = (waterAt[ia] ? 1 : 0) + (waterAt[ib] ? 1 : 0) + (waterAt[ic] ? 1 : 0);
-          // A shoreline triangle follows the water index at its vertices, not only the centroid.
-          const triangleWater = wetCount >= 2;
-          if (surface === "water" && !triangleWater) return;
-          if (surface === "land" && triangleWater) return;
-        }
-        indices.push(ia, ib, ic);
-      };
-      emit(i, i + 1, i + cols);
-      emit(i + 1, i + cols + 1, i + cols);
+      emit(i, i + 1, i + cols, 0);
+      emit(i + 1, i + cols + 1, i + cols, 0);
     }
   }
-  if (indices.length === 0) return null;
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
-  geometry.setIndex(indices);
-  geometry.computeVertexNormals();
-  const material =
-    surface === "water"
-      ? new THREE.MeshStandardMaterial({ color: 0x2f6f8f, roughness: 0.18, metalness: 0.04, name: "water" })
-      : new THREE.MeshStandardMaterial({ color: 0x6d7f58, roughness: 0.95, metalness: 0, name: "terrain" });
-  const mesh = new THREE.Mesh(geometry, material);
-  mesh.receiveShadow = true;
-  mesh.userData.surface = surface === "water" ? "water" : "terrain";
-  return mesh;
+  const meshFor = (surface: "land" | "water", indices: number[]) => {
+    if (indices.length === 0) return null;
+    const positions: number[] = [];
+    for (let i = 0; i < norths.length; i++) {
+      const wet = waterAt[i]!;
+      positions.push(norths[i]!, easts[i]!, wet && surface === "water" ? grid.originElev : grid.originElev - heights[i]!);
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+    geometry.setIndex(indices);
+    geometry.computeVertexNormals();
+    const material =
+      surface === "water"
+        ? new THREE.MeshStandardMaterial({ color: 0x2f6f8f, roughness: 0.18, metalness: 0.04, name: "water" })
+        : new THREE.MeshStandardMaterial({ color: 0x6d7f58, roughness: 0.95, metalness: 0, name: "terrain" });
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.receiveShadow = true;
+    mesh.userData.surface = surface === "water" ? "water" : "terrain";
+    return mesh;
+  };
+  return { land: meshFor("land", landIndex), water: meshFor("water", waterIndex) };
 }
 
 export function buildBuildingsMesh(buildings: BuildingFootprint[], grid: TerrainGrid): THREE.Mesh {
   const positions: number[] = [];
+  const colors: number[] = [];
   const indices: number[] = [];
+  const palette = ["#E08C79", "#E8C66B", "#8CC7B5", "#8EBCD9", "#E6DCC8", "#C97856"];
+  const paint = (hex: string, count: number) => {
+    const color = new THREE.Color(hex);
+    for (let i = 0; i < count; i++) colors.push(color.r, color.g, color.b);
+  };
   for (const building of buildings) {
     const ring = normalizeRingCcw(building.ring);
     if (ring.length < 3) continue;
@@ -176,8 +203,10 @@ export function buildBuildingsMesh(buildings: BuildingFootprint[], grid: Terrain
     const baseDown = grid.originElev - ground;
     const roofDown = baseDown - building.heightM;
     const start = positions.length / 3;
+    const tint = building.facade ?? palette[Math.abs(Math.round(ring[0]![0] * 3 + ring[0]![1] * 5)) % palette.length]!;
     for (const [north, east] of ring) positions.push(north, east, baseDown);
     for (const [north, east] of ring) positions.push(north, east, roofDown);
+    paint(tint, ring.length * 2);
     const n = ring.length;
     for (let i = 0; i < n; i++) {
       const j = (i + 1) % n;
@@ -191,8 +220,10 @@ export function buildBuildingsMesh(buildings: BuildingFootprint[], grid: Terrain
     const contour = ring.map(([north, east]) => new THREE.Vector2(east, north));
     const holeVectors = holes.map((hole) => hole.map(([north, east]) => new THREE.Vector2(east, north)));
     for (const [north, east] of ring) positions.push(north, east, roofDown);
+    paint("#8C3B2B", ring.length);
     for (const hole of holes) {
       for (const [north, east] of hole) positions.push(north, east, roofDown);
+      paint("#8C3B2B", hole.length);
     }
     const faces = THREE.ShapeUtils.triangulateShape(contour, holeVectors);
     for (const face of faces) {
@@ -213,10 +244,10 @@ export function buildBuildingsMesh(buildings: BuildingFootprint[], grid: Terrain
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
-  const facade = buildings.find((building) => building.facade)?.facade ?? "#e7d7c1";
-  const material = new THREE.MeshStandardMaterial({ color: facade, roughness: 0.82, metalness: 0.02 });
+  const material = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.82, metalness: 0.02 });
   const mesh = new THREE.Mesh(geometry, material);
   mesh.userData.surface = "building";
   mesh.userData.material = buildings[0]?.material ?? "concrete";

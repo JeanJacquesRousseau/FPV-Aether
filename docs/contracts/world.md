@@ -118,6 +118,8 @@ Open-data credits stay visible during flight. When Google tiles are visible, the
 
 Cell `(row, col)` is at NED `north = minNorth + row * cellM`, `east = minEast + col * cellM`. Depth is metres positive down from sea level 0 m orthometric. Land is 0. Offshore values come from GEBCO 2020 and blend into a nearshore ramp that is 0 m on the OSM coastline. `GeodataWorld.getWaterDepth(north, east)` bilinear-samples this raster.
 
+The environment renderer owns the sea look. It reads this depth through `getWaterDepth` and writes the `waterDepthM` attribute used by `src/render/environment/calmSeaMaterial.ts`. Maps keeps the collision sea flat at 0 m and does not replace that shader. Visual swell stays inside the calm preset; contact stays on the flat plane.
+
 The coastline used for the sea polygon is exported as `water.json` `shoreline`, an array of `[north, east]` NED points.
 
 ## Surface materials

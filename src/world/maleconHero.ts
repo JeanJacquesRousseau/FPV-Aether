@@ -99,6 +99,49 @@ function wallGeometry(line: Array<[number, number]>, grid: TerrainGrid, _dropM: 
   return geometry;
 }
 
+function fortWallGeometry(ring: Array<[number, number]>, grid: TerrainGrid, heightM: number): THREE.BufferGeometry {
+  const open = ring[0] && ring[ring.length - 1] && ring[0][0] === ring[ring.length - 1]![0] ? ring.slice(0, -1) : ring;
+  let area = 0;
+  for (let i = 0; i < open.length; i++) {
+    const [n0, e0] = open[i]!;
+    const [n1, e1] = open[(i + 1) % open.length]!;
+    area += e0 * n1 - e1 * n0;
+  }
+  const outward = area >= 0 ? 1 : -1;
+  const thickness = 1.2;
+  const positions: number[] = [];
+  const indices: number[] = [];
+  let ground = Infinity;
+  for (const [north, east] of open) ground = Math.min(ground, sampleTerrainHeight(grid, north, east) ?? grid.originElev);
+  const top = grid.originElev - ground - heightM;
+  const bottom = grid.originElev - ground + 0.4;
+  for (let i = 0; i < open.length; i++) {
+    const a = open[i]!;
+    const b = open[(i + 1) % open.length]!;
+    const dn = b[0] - a[0];
+    const de = b[1] - a[1];
+    const len = Math.hypot(dn, de) || 1;
+    const nn = outward * (de / len) * thickness;
+    const ne = outward * (-dn / len) * thickness;
+    const corners = [
+      [a[0], a[1]],
+      [b[0], b[1]],
+      [b[0] + nn, b[1] + ne],
+      [a[0] + nn, a[1] + ne],
+    ];
+    const base = positions.length / 3;
+    for (const [north, east] of corners) positions.push(north!, east!, top);
+    for (const [north, east] of corners) positions.push(north!, east!, bottom);
+    const faces = [0, 1, 4, 1, 5, 4, 1, 2, 5, 2, 6, 5, 2, 3, 6, 3, 7, 6, 3, 0, 7, 0, 4, 7, 0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7];
+    for (const index of faces) indices.push(base + index);
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
 function extrudeRing(ring: Array<[number, number]>, grid: TerrainGrid, heightM: number): THREE.BufferGeometry {
   const positions: number[] = [];
   const indices: number[] = [];
@@ -151,6 +194,10 @@ export function buildMaleconHero(
     mesh.name = "landmark-fortaleza";
     visual.add(mesh);
     collision.add(mesh.clone());
+    const walls = nedMesh(fortWallGeometry(fort.ring, grid, fort.heightM), 0xd8c7a4, "landmark", "landmark");
+    walls.name = "landmark-fortaleza-walls";
+    walls.visible = false;
+    collision.add(walls);
   }
   const light = hero.landmarks.find((item) => item.kind === "lighthouse");
   if (light?.north !== undefined && light.east !== undefined) {
@@ -170,7 +217,7 @@ export function buildMaleconHero(
   const palms = hero.props.filter((prop) => prop.kind === "palm");
   const lamps = hero.props.filter((prop) => prop.kind === "lamp");
   const benches = hero.props.filter((prop) => prop.kind === "bench");
-  const addInstances = (items: typeof palms, geometry: THREE.BufferGeometry, color: number, yLift: number) => {
+  const addInstances = (items: typeof palms, geometry: THREE.BufferGeometry, color: number, yLift: number, name: string) => {
     if (items.length === 0) return;
     const mesh = new THREE.InstancedMesh(geometry, new THREE.MeshStandardMaterial({ color, roughness: 0.8 }), items.length);
     const dummy = new THREE.Object3D();
@@ -180,12 +227,13 @@ export function buildMaleconHero(
       dummy.updateMatrix();
       mesh.setMatrixAt(index, dummy.matrix);
     });
+    mesh.name = name;
     visual.add(mesh);
   };
-  addInstances(palms, palmTrunk, 0x8a6232, 3);
-  addInstances(palms, palmCrown, 0x2f7a3a, 6.4);
-  addInstances(lamps, lamp, 0x33383c, 2.5);
-  addInstances(benches, bench, 0x6b4a2e, 0.3);
+  addInstances(palms, palmTrunk, 0x8a6232, 3, "hero-palm-trunk");
+  addInstances(palms, palmCrown, 0x2f7a3a, 6.4, "hero-palm-crown");
+  addInstances(lamps, lamp, 0x33383c, 2.5, "hero-lamp");
+  addInstances(benches, bench, 0x6b4a2e, 0.3, "hero-bench");
 
   const addColliderInstances = (items: typeof palms, radius: number, heightM: number, name: string) => {
     if (items.length === 0) return;

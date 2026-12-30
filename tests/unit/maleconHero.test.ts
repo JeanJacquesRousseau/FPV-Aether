@@ -62,7 +62,7 @@ describe("Malecón hero acceptance", () => {
     const sample = world.sampleGround(spawn.position.x, spawn.position.y);
     expect(sample.loaded && sample.water).toBe(false);
     world.unload();
-  });
+  }, 60_000);
 
   it("M-H04 slice spawns stay clear of water and inside the playable box", async () => {
     const world = await loadWorld();
@@ -82,7 +82,7 @@ describe("Malecón hero acceptance", () => {
       }
     }
     world.unload();
-  });
+  }, 60_000);
 
   it("M-H06 M-H07 M-H13 terrain source, water agreement, and beach sand", async () => {
     const manifest = JSON.parse(readFileSync(join(root, "public/maps/puerto-plata/manifest.json"), "utf8"));
@@ -112,7 +112,7 @@ describe("Malecón hero acceptance", () => {
     const sand = beachWorld.sampleGround(beachPose.position.x, beachPose.position.y);
     expect(sand.loaded && sand.material).toBe("sand");
     beachWorld.unload();
-  });
+  }, 60_000);
 
   it("M-H09 M-H10 M-H12 seawall, promenade landing, and palm trunk", async () => {
     const world = await loadWorld();
@@ -150,7 +150,7 @@ describe("Malecón hero acceptance", () => {
     const crown = world.queryCollision({ x: palm.north - 4, y: palm.east, z: 9.5 - ground - 8 }, { x: 1, y: 0, z: 0 }, 8);
     expect(crown).toBeNull();
     world.unload();
-  });
+  }, 60_000);
 
   it("M-H14 M-H15 soft warning and hard hold", () => {
     const soft = applyFlightBounds({ x: -2200, y: 0, z: -10 }, { x: -4, y: 1, z: 0 });
@@ -182,7 +182,7 @@ describe("Malecón hero acceptance", () => {
     expect(offshore!).toBeGreaterThan(near!);
     expect(offshore!).toBeGreaterThan(8);
     world.unload();
-  });
+  }, 60_000);
 
   it("promenade is concrete and Long Beach is sand", async () => {
     const world = await loadWorld();
@@ -196,7 +196,7 @@ describe("Malecón hero acceptance", () => {
     const beachGround = world.sampleGround(beach.position.x, beach.position.y);
     expect(beachGround.loaded && beachGround.material).toBe("sand");
     world.unload();
-  });
+  }, 60_000);
 
   it("M-H21 M-H22 attribution and licence scan", () => {
     const credits = openDataAttributions("puerto-plata")

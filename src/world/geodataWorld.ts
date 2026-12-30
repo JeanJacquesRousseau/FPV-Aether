@@ -189,6 +189,13 @@ export class GeodataWorld implements World {
       const bounds = this.manifest?.bounds?.playable?.ned;
       const built = buildMaleconHero(this.hero, this.grid, backdrop, bounds);
       this.visualRoot.add(built.visual);
+      const { dressMalecon } = await import("./maleconArt");
+      const art = await dressMalecon(this.hero, this.grid, backdrop);
+      const hidden = (art.userData.hide as string[] | undefined) ?? [];
+      built.visual.traverse((obj) => {
+        if (hidden.includes(obj.name)) obj.visible = false;
+      });
+      this.visualRoot.add(art);
       for (const child of [...built.collision.children]) {
         this.collisionRoot.add(child);
         this.addNedCollider(child);
@@ -573,15 +580,15 @@ export class GeodataWorld implements World {
     const [ns, es] = id.split("_").map(Number);
     const minN = (ns ?? 0) * size;
     const minE = (es ?? 0) * size;
-    const surfaces = buildTerrainSurfaces(this.grid, minN, minE, size, (north, east, elevationM) =>
-      this.isWaterAt(north, east, elevationM),
-    );
+    const waterAt = (north: number, east: number, elevationM: number) => this.isWaterAt(north, east, elevationM);
+    const surfaces = buildTerrainSurfaces(this.grid, minN, minE, size, waterAt, 2);
+    const collisionSurfaces = buildTerrainSurfaces(this.grid, minN, minE, size, waterAt, 1);
     if (surfaces.land) {
       surfaces.land.name = `terrain-${id}`;
       surfaces.land.userData.surface = "terrain";
       this.visualRoot.add(surfaces.land);
-      const collisionTerrain = surfaces.land.clone();
-      collisionTerrain.geometry = surfaces.land.geometry.clone();
+      const collisionTerrain = (collisionSurfaces.land ?? surfaces.land).clone();
+      collisionTerrain.geometry = (collisionSurfaces.land ?? surfaces.land).geometry.clone();
       collisionTerrain.name = `collision-terrain-${id}`;
       collisionTerrain.userData.surface = "terrain";
       collisionTerrain.userData.material = "grass";
@@ -593,8 +600,8 @@ export class GeodataWorld implements World {
       surfaces.water.userData.surface = "water";
       surfaces.water.userData.material = "water";
       this.visualRoot.add(surfaces.water);
-      const collisionWater = surfaces.water.clone();
-      collisionWater.geometry = surfaces.water.geometry.clone();
+      const collisionWater = (collisionSurfaces.water ?? surfaces.water).clone();
+      collisionWater.geometry = (collisionSurfaces.water ?? surfaces.water).geometry.clone();
       collisionWater.name = `collision-water-${id}`;
       collisionWater.userData.surface = "water";
       collisionWater.userData.material = "water";
