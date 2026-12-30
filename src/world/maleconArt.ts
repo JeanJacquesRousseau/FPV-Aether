@@ -25,7 +25,7 @@ export async function dressMalecon(
   group.userData.grass = textures.grass ?? null;
 
   group.add(ribbon(hero.road, grid, 7, 0.02, material(textures.asphalt ?? null, 0x4a4d52, 6), "art-road"));
-  group.add(ribbon(hero.promenade, grid, 5, 0.08, material(textures.concrete ?? null, 0xc8c0b4, 2), "art-promenade"));
+  group.add(ribbon(hero.promenade, grid, 5, 0.08, material(textures.concrete ?? null, 0xd8d0c4, 1.2), "art-promenade"));
   group.add(kerbs(hero.road, grid));
   group.add(seawallSkin(hero.seawall, grid, textures.fort ?? null));
   group.add(balustrade(hero.seawall, grid));
@@ -192,7 +192,7 @@ function balustrade(line: Array<[number, number]>, grid: TerrainGrid): THREE.Gro
     carry = walked - len;
   }
   // NED boxes already use Z as down, so the post height stays on Z.
-  const geometry = new THREE.BoxGeometry(0.18, 0.18, 1.05);
+  const geometry = new THREE.BoxGeometry(0.22, 0.22, 1.15);
   const mesh = new THREE.InstancedMesh(
     geometry,
     new THREE.MeshStandardMaterial({ color: 0xe2ddd2, roughness: 0.7 }),
@@ -200,7 +200,7 @@ function balustrade(line: Array<[number, number]>, grid: TerrainGrid): THREE.Gro
   );
   const dummy = new THREE.Object3D();
   posts.forEach((post, index) => {
-    dummy.position.set(post[0], post[1], groundDown(grid, post[0], post[1]) - 0.52);
+    dummy.position.set(post[0], post[1], groundDown(grid, post[0], post[1]) - 0.58);
     dummy.updateMatrix();
     mesh.setMatrixAt(index, dummy.matrix);
   });
@@ -221,7 +221,7 @@ function rail(line: Array<[number, number]>, grid: TerrainGrid, liftM: number): 
   for (let i = 0; i < line.length; i++) {
     const point = line[i]!;
     const down = groundDown(grid, point[0], point[1]) - liftM;
-    positions.push(point[0], point[1], down, point[0], point[1], down - 0.06);
+    positions.push(point[0], point[1], down, point[0], point[1], down - 0.12);
     if (i > 0) {
       const b = (i - 1) * 2;
       indices.push(b, b + 1, b + 2, b + 1, b + 3, b + 2);
@@ -237,7 +237,7 @@ function rail(line: Array<[number, number]>, grid: TerrainGrid, liftM: number): 
 }
 
 function kerbs(line: Array<[number, number]>, grid: TerrainGrid): THREE.Mesh {
-  return ribbon(line, grid, 7.25, 0.12, new THREE.MeshStandardMaterial({ color: 0xe5dfd3, roughness: 0.8 }), "art-kerb");
+  return ribbon(line, grid, 7.35, 0.16, new THREE.MeshStandardMaterial({ color: 0xe8e0d2, roughness: 0.78 }), "art-kerb");
 }
 
 function facades(
@@ -252,48 +252,76 @@ function facades(
     const east = building.ring.reduce((sum, point) => sum + point[1], 0) / building.ring.length;
     return road.some((point) => Math.hypot(point[0] - north, point[1] - east) < 70);
   });
-  const windowGeo = new THREE.BoxGeometry(0.08, 0.9, 1.2);
-  const doorGeo = new THREE.BoxGeometry(0.1, 1.1, 2.1);
-  const windows = new THREE.InstancedMesh(windowGeo, new THREE.MeshStandardMaterial({ color: 0x2c3338, roughness: 0.35 }), Math.max(near.length * 6, 1));
-  const doors = new THREE.InstancedMesh(doorGeo, new THREE.MeshStandardMaterial({ color: 0x5a3a28, roughness: 0.7 }), Math.max(near.length, 1));
+  const palette = ["#E7C7B4", "#E4D3A2", "#C9D7C2", "#C5D5E4", "#E6DCC8", "#D7B7A4"];
+  const windowGeo = new THREE.BoxGeometry(0.12, 0.95, 1.25);
+  const doorGeo = new THREE.BoxGeometry(0.14, 1.15, 2.15);
+  const balconyGeo = new THREE.BoxGeometry(1.1, 0.7, 0.12);
+  const windows = new THREE.InstancedMesh(windowGeo, new THREE.MeshStandardMaterial({ color: 0x243038, roughness: 0.32 }), Math.max(near.length * 12, 1));
+  const doors = new THREE.InstancedMesh(doorGeo, new THREE.MeshStandardMaterial({ color: 0x6a4632, roughness: 0.7 }), Math.max(near.length * 2, 1));
+  const balconies = new THREE.InstancedMesh(balconyGeo, new THREE.MeshStandardMaterial({ color: 0xf0ebe3, roughness: 0.7 }), Math.max(near.length * 8, 1));
   const dummy = new THREE.Object3D();
   let windowCount = 0;
-  near.forEach((building, index) => {
-    const ring = building.ring;
-    const a = ring[0]!;
-    const b = ring[1] ?? ring[0]!;
-    const north = (a[0] + b[0]) / 2;
-    const east = (a[1] + b[1]) / 2;
-    const ground = sampleTerrainHeight(grid, north, east) ?? grid.originElev;
-    const base = grid.originElev - ground;
-    const heading = Math.atan2(b[1] - a[1], b[0] - a[0]);
-    dummy.position.set(north, east, base - 1.15);
-    dummy.rotation.set(0, 0, heading);
-    dummy.updateMatrix();
-    doors.setMatrixAt(index, dummy.matrix);
-    const floors = Math.max(1, Math.round(building.heightM / 3.2));
-    for (let floor = 0; floor < floors; floor++) {
-      for (let slot = -1; slot <= 1; slot++) {
-        if (floor === 0 && slot === 0) continue;
-        dummy.position.set(north + Math.cos(heading) * slot * 1.6, east + Math.sin(heading) * slot * 1.6, base - 1.6 - floor * 3);
+  let doorCount = 0;
+  let balconyCount = 0;
+  near.forEach((building, buildingIndex) => {
+    const ring = building.ring[0] && building.ring[0][0] === building.ring[building.ring.length - 1]?.[0] ? building.ring.slice(0, -1) : building.ring;
+    const tint = building.facade ?? palette[buildingIndex % palette.length]!;
+    for (let edge = 0; edge < ring.length; edge++) {
+      const a = ring[edge]!;
+      const b = ring[(edge + 1) % ring.length]!;
+      const north = (a[0] + b[0]) / 2;
+      const east = (a[1] + b[1]) / 2;
+      const roadDistance = Math.min(...road.map((point) => Math.hypot(point[0] - north, point[1] - east)));
+      if (roadDistance > 42) continue;
+      const ground = sampleTerrainHeight(grid, north, east) ?? grid.originElev;
+      const base = grid.originElev - ground;
+      const heading = Math.atan2(b[1] - a[1], b[0] - a[0]);
+      const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (doorCount < doors.instanceMatrix.count) {
+        dummy.position.set(north, east, base - 1.15);
         dummy.rotation.set(0, 0, heading);
         dummy.updateMatrix();
-        windows.setMatrixAt(windowCount++, dummy.matrix);
+        doors.setMatrixAt(doorCount++, dummy.matrix);
       }
+      const floors = Math.max(1, Math.min(3, Math.round(building.heightM / 3.2)));
+      const slots = Math.max(1, Math.min(3, Math.floor(length / 2.4)));
+      for (let floor = 0; floor < floors; floor++) {
+        for (let slot = 0; slot < slots; slot++) {
+          if (floor === 0 && slot === Math.floor(slots / 2)) continue;
+          const along = (slot - (slots - 1) / 2) * 1.8;
+          const n = north + Math.cos(heading) * along;
+          const e = east + Math.sin(heading) * along;
+          if (windowCount < windows.instanceMatrix.count) {
+            dummy.position.set(n, e, base - 1.7 - floor * 3);
+            dummy.rotation.set(0, 0, heading);
+            dummy.updateMatrix();
+            windows.setMatrixAt(windowCount++, dummy.matrix);
+          }
+          if (floor > 0 && balconyCount < balconies.instanceMatrix.count) {
+            dummy.position.set(n, e, base - 0.7 - floor * 3);
+            dummy.rotation.set(0, 0, heading);
+            dummy.updateMatrix();
+            balconies.setMatrixAt(balconyCount++, dummy.matrix);
+          }
+        }
+      }
+      const trim = new THREE.MeshStandardMaterial({ color: tint, roughness: 0.82 });
+      const parapet = new THREE.Mesh(new THREE.BoxGeometry(length, 0.22, 0.5), trim);
+      parapet.position.set(north, east, base - building.heightM - 0.15);
+      parapet.rotation.z = heading;
+      const cornice = new THREE.Mesh(new THREE.BoxGeometry(length, 0.28, 0.18), trim);
+      cornice.position.set(north, east, base - building.heightM + 0.2);
+      cornice.rotation.z = heading;
+      group.add(parapet, cornice);
     }
-    const parapet = new THREE.Mesh(
-      new THREE.BoxGeometry(Math.hypot(b[0] - a[0], b[1] - a[1]), 0.18, 0.45),
-      new THREE.MeshStandardMaterial({ color: building.facade ?? "#E6DCC8", roughness: 0.8 }),
-    );
-    parapet.position.set(north, east, base - building.heightM - 0.2);
-    parapet.rotation.z = heading;
-    group.add(parapet);
   });
   windows.count = windowCount;
-  doors.count = near.length;
+  doors.count = doorCount;
+  balconies.count = balconyCount;
   windows.name = "art-windows";
   doors.name = "art-doors";
-  group.add(windows, doors);
+  balconies.name = "art-balconies";
+  group.add(windows, doors, balconies);
   return group;
 }
 
@@ -307,37 +335,42 @@ function palms(hero: MaleconHeroData, grid: TerrainGrid, isWater: (north: number
     return elevation > 0.6;
   });
   group.userData.palms = items.map((prop) => ({ north: prop.north, east: prop.east }));
-  const trunk = new THREE.CylinderGeometry(0.14, 0.26, 1, 8);
+  const segments = 7;
+  const fronds = 18;
+  const trunk = new THREE.CylinderGeometry(0.16, 0.28, 1, 8);
   trunk.rotateX(Math.PI / 2);
-  const trunks = new THREE.InstancedMesh(trunk, new THREE.MeshStandardMaterial({ color: 0x7e7366, roughness: 0.92 }), items.length * 5);
-  const frond = new THREE.PlaneGeometry(0.38, 3.2);
-  frond.translate(0, 1.6, 0);
+  const trunks = new THREE.InstancedMesh(trunk, new THREE.MeshStandardMaterial({ color: 0x8a7358, roughness: 0.94 }), items.length * segments);
+  const frond = new THREE.BoxGeometry(0.22, 3.1, 0.05);
+  frond.translate(0, 1.55, 0);
   const crowns = new THREE.InstancedMesh(
     frond,
-    new THREE.MeshStandardMaterial({ color: 0x3b6b2e, roughness: 0.8, side: THREE.DoubleSide }),
-    items.length * 14,
+    new THREE.MeshStandardMaterial({ color: 0x3d7a38, roughness: 0.78, side: THREE.DoubleSide }),
+    items.length * fronds,
   );
   const dummy = new THREE.Object3D();
   items.forEach((prop, index) => {
     const down = groundDown(grid, prop.north, prop.east);
-    const scale = 0.78 + ((index * 13) % 7) * 0.06;
-    const height = 8.2 * scale;
-    const bend = 0.18 + ((index * 5) % 5) * 0.04;
-    for (let segment = 0; segment < 5; segment++) {
-      const t = (segment + 0.5) / 5;
-      dummy.position.set(prop.north + bend * t * t * 1.4, prop.east, down - height * t);
-      dummy.rotation.set(0, 0, bend * t);
-      dummy.scale.set(scale, scale, height / 5);
+    const scale = 0.72 + ((index * 17) % 9) * 0.05;
+    const height = 8.6 * scale;
+    const bend = 0.12 + ((index * 5) % 6) * 0.035;
+    const lean = ((index * 3) % 7) * 0.04;
+    for (let segment = 0; segment < segments; segment++) {
+      const t = (segment + 0.5) / segments;
+      const ring = segment % 2 === 0 ? 1.08 : 0.92;
+      dummy.position.set(prop.north + bend * t * t * 1.6, prop.east + lean * t, down - height * t);
+      dummy.rotation.set(lean * t, 0, bend * t);
+      dummy.scale.set(scale * ring, scale * ring, height / segments);
       dummy.updateMatrix();
-      trunks.setMatrixAt(index * 5 + segment, dummy.matrix);
+      trunks.setMatrixAt(index * segments + segment, dummy.matrix);
     }
     dummy.scale.set(1, 1, 1);
-    for (let k = 0; k < 14; k++) {
-      dummy.position.set(prop.north + bend * 1.4, prop.east, down - height);
-      dummy.rotation.set(1.05, 0, (k / 14) * Math.PI * 2);
-      dummy.scale.set(scale, scale, scale);
+    for (let k = 0; k < fronds; k++) {
+      const tier = k < 10 ? 0 : 1;
+      dummy.position.set(prop.north + bend * 1.6, prop.east + lean, down - height + tier * 0.35);
+      dummy.rotation.set(1.15 + tier * 0.25, 0, (k / fronds) * Math.PI * 2 + index * 0.2);
+      dummy.scale.set(scale, scale * (tier ? 0.8 : 1), scale);
       dummy.updateMatrix();
-      crowns.setMatrixAt(index * 14 + k, dummy.matrix);
+      crowns.setMatrixAt(index * fronds + k, dummy.matrix);
     }
     dummy.scale.set(1, 1, 1);
   });

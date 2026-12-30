@@ -165,6 +165,9 @@ export function buildTerrainSurfaces(
     }
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+    const uvs: number[] = [];
+    for (let i = 0; i < norths.length; i++) uvs.push(easts[i]! / 8, norths[i]! / 8);
+    geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
     geometry.setIndex(indices);
     geometry.computeVertexNormals();
     const material =
@@ -247,7 +250,13 @@ export function buildBuildingsMesh(buildings: BuildingFootprint[], grid: Terrain
   geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
-  const material = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.82, metalness: 0.02 });
+  const material = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    vertexColors: true,
+    roughness: 0.82,
+    metalness: 0.02,
+    side: THREE.DoubleSide,
+  });
   const mesh = new THREE.Mesh(geometry, material);
   mesh.userData.surface = "building";
   mesh.userData.material = buildings[0]?.material ?? "concrete";

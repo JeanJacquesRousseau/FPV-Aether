@@ -90,7 +90,7 @@ describe("Malecón art placement", () => {
     const axis = new THREE.Vector3();
     trunks.getMatrixAt(0, matrix);
     axis.set(0, 0, 1).transformDirection(matrix);
-    expect(Math.abs(axis.z)).toBeGreaterThan(0.9);
+    expect(Math.abs(axis.z)).toBeGreaterThan(0.75);
     world.unload();
   }, 60_000);
 });

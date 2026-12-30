@@ -407,7 +407,7 @@ export class GeodataWorld implements World {
     const map = this.grassMap.clone();
     map.wrapS = THREE.RepeatWrapping;
     map.wrapT = THREE.RepeatWrapping;
-    map.repeat.set(0.08, 0.08);
+    map.repeat.set(1, 1);
     map.needsUpdate = true;
     material.map = map;
     material.color.set(0xffffff);
