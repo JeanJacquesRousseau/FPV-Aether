@@ -10,8 +10,9 @@ import { DRACOLoader } from "three/addons/loaders/DRACOLoader.js";
 import { KTX2Loader } from "three/addons/loaders/KTX2Loader.js";
 import { TILES_RENDER_BASIS } from "../physics/frames";
 import { quatFromYaw } from "../physics/math";
-import type { CollisionHit, Vec3 } from "../physics/types";
+import type { CollisionHit, NativeSweepHit, Vec3 } from "../physics/types";
 import { buildBvh, installBvh } from "./bvh";
+import { sweepSphereRoot } from "./sphereSweep";
 import { tilesHeadingToYawRad } from "./heading";
 import { hasMapKey, type MapKeys } from "./mapKeys";
 import { groundHeightFromRay, raycastRoot } from "./raycast";
@@ -232,6 +233,11 @@ export class TilesWorld implements World {
   queryCollision(origin: Vec3, direction: Vec3, maxDistance: number): CollisionHit | null {
     if (!this.loaded) return null;
     return raycastRoot(this.root, origin, direction, maxDistance);
+  }
+
+  sweepCollision(from: Vec3, to: Vec3, radius: number): NativeSweepHit | null {
+    if (!this.loaded) return null;
+    return sweepSphereRoot(this.root, from, to, radius);
   }
 
   private probeGround(): number | null {

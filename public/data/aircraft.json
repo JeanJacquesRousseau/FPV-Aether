@@ -1402,7 +1402,7 @@
       "derived": {
         "estimate": true,
         "maxTotalThrustN": 17.542,
-        "maxThrustPerMotorN": 5.6507,
+        "maxThrustPerMotorN": 13.817081,
         "thrustToWeight": 2.25,
         "hoverThrottleNormalizedRotorSpeed": 0.4264,
         "inertiaKgM2": {
@@ -1413,15 +1413,15 @@
         "drag": {
           "referenceTopSpeedMps": 39,
           "referenceTiltDeg": 56.943170104123865,
-          "requiredThrustN": 13.79798,
-          "horizontalDragForceN": 11.56455,
-          "effectiveDragAreaM2": 0.0124135,
+          "requiredThrustN": 42.82,
+          "horizontalDragForceN": 35.8884,
+          "effectiveDragAreaM2": 0.0385229,
           "assumedReferenceAreaM2": 0.0210087,
-          "dimensionlessCd": 0.59087,
+          "dimensionlessCd": 1.83366,
           "quadDrag": {
             "x": 0.008441,
             "y": 0.0064763,
-            "z": 0.0089325
+            "z": 0.036095
           },
           "linRotorDrag": {
             "x": 0.1277,
@@ -1437,30 +1437,30 @@
               "speedMps": 15,
               "tiltDeg": 25,
               "targetHorizontalDragN": 3.63671,
-              "horizontalDragN": 3.13894,
+              "horizontalDragN": 3.60025,
               "bodyXDragN": 3.29604,
               "bodyXTargetN": 3.29598,
-              "bodyZDragN": 0.35896
+              "bodyZDragN": 1.45053
             },
             {
               "mode": "sport",
               "speedMps": 27,
               "tiltDeg": 45,
               "targetHorizontalDragN": 7.79895,
-              "horizontalDragN": 6.2018,
+              "horizontalDragN": 13.2027,
               "bodyXDragN": 5.51478,
               "bodyXTargetN": 5.51469,
-              "bodyZDragN": 3.2559
+              "bodyZDragN": 13.1566
             },
             {
               "mode": "acro",
               "speedMps": 39,
               "tiltDeg": 56.94317,
               "targetHorizontalDragN": 11.9833,
-              "horizontalDragN": 11.56455,
+              "horizontalDragN": 35.8884,
               "bodyXDragN": 6.53663,
               "bodyXTargetN": 6.53653,
-              "bodyZDragN": 9.54388
+              "bodyZDragN": 38.5655
             }
           ],
           "axisAreaEstimate": {
@@ -1480,12 +1480,12 @@
             "quadraticCdA_m2": {
               "x": 0.013781,
               "y": 0.010574,
-              "z": 0.0145837
+              "z": 0.058931
             },
             "effectiveCdOnBoundingArea": {
               "x": 0.4677,
               "y": 0.4677,
-              "z": 0.35315
+              "z": 1.427
             },
             "previousQuadDragY": 0.0097072
           }
@@ -1499,10 +1499,10 @@
           "basis": "published hover",
           "source": "https://www.dji.com/support/product/dji-fpv",
           "note": "",
-          "previousKQ": 5.162e-8,
-          "kQ": 1.34987e-8,
+          "previousKQ": 5.3266e-8,
+          "kQ": 5.162e-8,
           "electricalEfficiency": 0.8,
-          "hoverOmegaRadS": 1287.96,
+          "hoverOmegaRadS": 823.65,
           "hoverElectricalPowerW": 147.22,
           "maintainedHoverMin": 15.998,
           "calibrationMethod": "altitude-maintaining hover"
@@ -1510,18 +1510,17 @@
         "referenceVoltageThrust": {
           "provenance": "derived",
           "referenceVoltageV": 22.2,
-          "thrustToWeight": 2.25,
-          "maxTotalThrustN": 17.5416,
-          "maxThrustPerMotorN": 4.3854,
-          "note": "Slice-1 calibration (FPV Physics, 2026-12-29): kT 1.17537e-6 fit to DJI's 0-100 km/h in 2 s; values at 22.2 V reference."
+          "thrustToWeight": 5.5,
+          "maxTotalThrustN": 42.894,
+          "maxThrustPerMotorN": 10.724,
+          "note": "Previous catalog estimate at propulsion.referenceVoltageV. The ratio was the engineering assumption or representative class value originally used to derive kT; it is not a manufacturer-published value."
         },
         "thrustToWeightDefinition": {
           "provenance": "derived",
           "criterion": "P-THR-02",
           "fullChargeVoltageV": 25.2,
           "note": "Static full-charge open-circuit value without voltage sag or axial-inflow losses. See assumptions.thrust."
-        },
-        "maxThrustPerMotorNNote": "Static at 25.2 V full charge, no sag."
+        }
       },
       "sources": [
         "https://www.dji.com/support/product/dji-fpv",
@@ -1602,10 +1601,10 @@
           "positionM": [
             0,
             0.008,
-            -0.0955
+            -0.089
           ],
           "positionEstimated": true,
-          "positionMethod": "Read from the built LOD0 camera_mount node at the lens front-nodal position. The node sits 1.8 mm ahead of the front of camera_lens_glass, on the lens axis.",
+          "positionMethod": "Derived from official 178 mm fuselage length (-0.089 m nose front nodal plane) and nose gimbal recess centered +8 mm above motor plane.",
           "defaultUpTiltDeg": 0,
           "minTiltDeg": -50,
           "maxTiltDeg": 58,
@@ -2230,10 +2229,10 @@
         "positionM": [
           0,
           0.008,
-          -0.0955
+          -0.089
         ],
         "positionEstimated": true,
-        "positionMethod": "Read from the built LOD0 camera_mount node at the lens front-nodal position. The node sits 1.8 mm ahead of the front of camera_lens_glass, on the lens axis.",
+        "positionMethod": "Derived from official 178 mm fuselage length (-0.089 m nose front nodal plane) and nose gimbal recess centered +8 mm above motor plane.",
         "defaultUpTiltDeg": 0,
         "minTiltDeg": -50,
         "maxTiltDeg": 58,
@@ -2715,10 +2714,10 @@
           "positionM": [
             0,
             0.008,
-            -0.0955
+            -0.089
           ],
           "positionEstimated": true,
-          "positionMethod": "Read from the built LOD0 camera_mount node at the lens front-nodal position. The node sits 1.8 mm ahead of the front of camera_lens_glass, on the lens axis.",
+          "positionMethod": "Derived from official 178 mm fuselage length (-0.089 m nose front nodal plane) and nose gimbal recess centered +8 mm above motor plane.",
           "defaultUpTiltDeg": 0,
           "minTiltDeg": -50,
           "maxTiltDeg": 58,

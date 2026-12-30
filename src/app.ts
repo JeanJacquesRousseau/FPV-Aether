@@ -158,7 +158,7 @@ export async function startApp(): Promise<void> {
   fillFlightModeSelectors(aircraft, aircraft.physics.control.defaultMode);
   rig.setFlightMode(aircraft.physics.control.defaultMode);
   input.setFlightMode(aircraft.physics.control.defaultMode);
-  input.setCentredHover(!devCatalog);
+  input.setCentredHover(!devCatalog, 0.5822);
   syncCameraTiltLimits(aircraft, settings);
   showAircraftNote(aircraft);
 
@@ -389,7 +389,7 @@ export async function startApp(): Promise<void> {
         rig.setConfig(cameraConfig(aircraft, settings));
         syncCameraTiltLimits(aircraft, settings);
       }
-      if (model.getCrashHint?.()) {
+      if (model.getCrashHint?.()?.startsWith("CRASH")) {
         input.setArmed(false);
       }
 

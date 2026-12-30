@@ -6,7 +6,11 @@
  *   motor 2 FRONT_R : 1, -1, -1,  1
  *   motor 3 REAR_L  : 1,  1,  1,  1
  *   motor 4 FRONT_L : 1,  1, -1, -1
- * Yaw PID is negated before mixing when yaw_motors_reversed is off (default).
+ * Yaw sign (v1.3): BF negates the yaw PID before mixing when yaw_motors_reversed is off, which together
+ * with BF motor directions makes yaw-right speed up the CCW props. With the corrected props-in spin
+ * (M1 RR CW, M2 FR CCW, M3 RL CCW, M4 FL CW) the same result needs NO negation for props-in:
+ * positive yaw command (nose right) speeds up M2 and M3 (CCW) and slows M1 and M4 (CW).
+ * propsIn = false (props out) restores the negation.
  *
  * Saturation handling: MIXER_LINEAR airmode logic (applyMixerAdjustmentLinear).
  * Output: normalised motor command 0..1 per motor.
@@ -25,6 +29,10 @@ export interface MixerOptions {
   idleOutput: number;       // motor output at zero throttle when armed
   pidSumLimit?: number;     // default 500
   pidSumLimitYaw?: number;  // default 400
+  /** Props-in layout (default true). false = props out, flips the yaw column. */
+  propsIn?: boolean;
+  /** spinDir of M1 (catalog encoding, CW = -1). Overrides propsIn for the yaw column when given. */
+  spinDirM1?: number;
 }
 
 export class Mixer {
@@ -42,7 +50,9 @@ export class Mixer {
     const limYaw = this.opt.pidSumLimitYaw ?? 400;
     const r = clamp(pid[0], -lim, lim) / 1000;
     const p = clamp(pid[1], -lim, lim) / 1000;
-    const y = -clamp(pid[2], -limYaw, limYaw) / 1000; // yaw_motors_reversed = off
+    // Yaw right must speed up the CCW props. Props-in (M1 CW, spinDir -1): no negation. Props-out: negate.
+    const yawSign = this.opt.spinDirM1 !== undefined ? -this.opt.spinDirM1 : ((this.opt.propsIn ?? true) ? 1 : -1);
+    const y = yawSign * clamp(pid[2], -limYaw, limYaw) / 1000; // v1.3 sign fix
 
     const mix = QUADX.map((m) => r * m.roll + p * m.pitch + y * m.yaw);
     const mixMax = Math.max(...mix);

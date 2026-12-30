@@ -27,7 +27,9 @@ export const VEL_INT_LIMIT = 40;
 export const DEFAULT_GPS_GAINS: GpsGains = {
   velocityP: 2.5,
   velocityI: 0.8,
-  attitudeP: 8.0,
+  // v1.3: 8.0 produced a tilt limit cycle up to 6.6 deg above the mode tilt limit (Mavic 4 Pro Sport).
+  // 4.0 keeps the peak tilt within limit + 1 deg on all catalog GPS aircraft and modes.
+  attitudeP: 4.0,
   maxHorizontalAccelMps2: 12,
   maxVerticalAccelMps2: 8,
   positionP: 1.0,
@@ -44,7 +46,11 @@ export interface GpsOutput {
 export class GpsController {
   private velInt = v3();
   private holdPos: Vec3 | null = null;
+  private holdAlt: number | null = null;
+  private holdSettled = false;
   gains: GpsGains;
+  /** Aerodynamic drag force in world NED (N), from the previous physics step. */
+  dragForceWorld: Vec3 = v3();
 
   constructor(public mass: number, gains?: Partial<GpsGains>) {
     this.gains = { ...DEFAULT_GPS_GAINS, ...gains };
@@ -53,6 +59,9 @@ export class GpsController {
   reset(): void {
     this.velInt = v3();
     this.holdPos = null;
+    this.holdAlt = null;
+    this.holdSettled = false;
+    this.dragForceWorld = v3();
   }
 
   update(
@@ -96,43 +105,67 @@ export class GpsController {
       this.holdPos = null;
     }
 
-    // vertical: throttle stick 0.5 centre commands zero vertical speed.
-    // A PI loop on vertical velocity, with hover-thrust feedforward, keeps the stop critically damped.
+    // vertical: throttle stick 0.5 centre; up (1) = climb
     const t = (sticks.throttle01 - 0.5) * 2; // -1..1
     const up = mode.maxAscentSpeedMps ?? 3;
     const dn = mode.maxDescentSpeedMps ?? 3;
-    const vzDes = Math.abs(t) < 0.02 ? 0 : t > 0 ? -t * up : -t * dn;
+    let vzDes: number; // NED z velocity, down positive
+    if (Math.abs(t) < 0.02) {
+      if (this.holdAlt === null) {
+        this.holdAlt = pos.z;
+        this.holdSettled = false;
+      } else if (!this.holdSettled && Math.abs(vel.z) <= 0.12) {
+        // Recapture once the climb or descent has stopped so the craft holds the
+        // settled altitude instead of flying back to the pose where the stick centred.
+        this.holdAlt = pos.z;
+        this.holdSettled = true;
+        this.velInt = v3(this.velInt.x, this.velInt.y, 0);
+      }
+      // pos.z is down: if pos.z > holdAlt (below), need climb => vz negative
+      vzDes = clamp(g.positionP * (this.holdAlt - pos.z), -dn, up);
+    } else {
+      this.holdAlt = null;
+      this.holdSettled = false;
+      vzDes = t > 0 ? -t * up : -t * dn;
+    }
+
     // velocity loop -> desired acceleration (world)
     const ex = vDes.x - vel.x, ey = vDes.y - vel.y, ez = vzDes - vel.z;
-    const nextIntZ = clamp(this.velInt.z + ez * dt, -VEL_INT_LIMIT, VEL_INT_LIMIT);
+    const prevInt = this.velInt;
     this.velInt = v3(
       clamp(this.velInt.x + ex * dt, -VEL_INT_LIMIT, VEL_INT_LIMIT),
       clamp(this.velInt.y + ey * dt, -VEL_INT_LIMIT, VEL_INT_LIMIT),
-      nextIntZ,
+      clamp(this.velInt.z + ez * dt, -VEL_INT_LIMIT, VEL_INT_LIMIT),
     );
-    let ax = g.velocityP * ex + g.velocityI * this.velInt.x;
-    let ay = g.velocityP * ey + g.velocityI * this.velInt.y;
-    const ah = Math.hypot(ax, ay);
-    if (ah > g.maxHorizontalAccelMps2) {
-      ax *= g.maxHorizontalAccelMps2 / ah;
-      ay *= g.maxHorizontalAccelMps2 / ah;
-    }
-    // Critically damped vertical PI. Kp = 2*zeta*wn, Ki = wn^2 with zeta = 1, wn = 4.
-    const verticalP = 8;
-    const verticalI = 16;
-    const azUnclamped = verticalP * ez + verticalI * this.velInt.z;
-    const az = clamp(azUnclamped, -g.maxVerticalAccelMps2, g.maxVerticalAccelMps2);
-    if (az !== azUnclamped && Math.sign(ez) === Math.sign(azUnclamped)) {
-      this.velInt = v3(this.velInt.x, this.velInt.y, this.velInt.z - ez * dt);
-    }
+    // v1.3.1: drag feedforward. The PI loop commands the net acceleration; thrust also cancels the
+    // aerodynamic drag, so the 12 m/s^2 cap applies to the velocity-error term only.
+    const dx = this.dragForceWorld.x / this.mass, dy = this.dragForceWorld.y / this.mass, dz = this.dragForceWorld.z / this.mass;
+    const maxTilt = ((mode.maxTiltDeg ?? 35) * Math.PI) / 180;
+    const az = clamp(g.velocityP * ez + g.velocityI * this.velInt.z, -g.maxVerticalAccelMps2, g.maxVerticalAccelMps2);
+    const fz = az - G - dz;
 
-    // desired specific force (world): a_des - g_world
-    const fx = ax, fy = ay, fz = az - G;
+    let ax = 0, ay = 0, fx = 0, fy = 0;
+    for (let k = 0; k < 2; k++) {
+      ax = g.velocityP * ex + g.velocityI * this.velInt.x;
+      ay = g.velocityP * ey + g.velocityI * this.velInt.y;
+      const ah = Math.hypot(ax, ay);
+      if (ah > g.maxHorizontalAccelMps2) {
+        ax *= g.maxHorizontalAccelMps2 / ah;
+        ay *= g.maxHorizontalAccelMps2 / ah;
+      }
+      fx = ax - dx; fy = ay - dy;
+      if (k === 0) {
+        const fh = Math.hypot(fx, fy);
+        const tiltSat = fh > Math.max(0, -fz) * Math.tan(maxTilt);
+        if (tiltSat && (ex * fx + ey * fy) > 0) {
+          this.velInt = v3(prevInt.x, prevInt.y, this.velInt.z);
+        } else break;
+      }
+    }
     const fn = Math.hypot(fx, fy, fz);
     let zDes = v3(fx / fn, fy / fn, fz / fn);
 
     // tilt limit: angle between -zDes and world up (0,0,-1)
-    const maxTilt = ((mode.maxTiltDeg ?? 35) * Math.PI) / 180;
     const cosT = -zDes.z;
     const tilt = Math.acos(clamp(cosT, -1, 1));
     if (tilt > maxTilt) {
@@ -141,14 +174,12 @@ export class GpsController {
       zDes = v3(zDes.x * s, zDes.y * s, -Math.cos(maxTilt));
     }
 
-    // collective thrust: project required force onto current thrust axis
+    // collective thrust: vertical priority. Choose the thrust whose vertical component along the
+    // current thrust axis equals the required vertical specific force, also when tilt-saturated.
     const zb = qrotate(q, v3(0, 0, -1)); // current thrust direction (world)
-    const proj = fx * zb.x + fy * zb.y + fz * zb.z;
-    // Hover feedforward is already in fz = az - G. Keep a little collective while the
-    // pilot is asking for thrust so a grounded craft is not given a zero command.
-    const hoverN = this.mass * G;
-    const commanded = this.mass * proj;
-    const thrustN = sticks.throttle01 > 0.05 ? Math.max(commanded, hoverN * 0.2) : Math.max(0, commanded);
+    const upNow = -zb.z;
+    const proj = fz <= 0 ? -fz / Math.max(0.5, upNow) : fx * zb.x + fy * zb.y + fz * zb.z;
+    const thrustN = Math.max(0, this.mass * proj);
 
     const yawMax = mode.maxYawRateDps ?? 100;
     return { zDesWorld: zDes, thrustN, yawRateDps: sticks.yaw * yawMax };

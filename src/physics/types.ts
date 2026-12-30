@@ -17,6 +17,19 @@ export interface FlightInputs {
 
 export type SurfaceKind = "terrain" | "building" | "landmark" | "water" | "vegetation" | "prop";
 
+export interface NativeSweepHit {
+  hit: boolean;
+  /** Fraction of the motion, 0..1. */
+  toi: number;
+  point: Vec3;
+  normal: Vec3;
+  material?: string | null;
+  surface?: SurfaceKind;
+  startedInside?: boolean;
+  /** Penetration depth when startedInside, metres. */
+  depth?: number;
+}
+
 export interface CollisionHit {
   point: Vec3;
   normal: Vec3;
@@ -46,6 +59,8 @@ export interface CollisionWorld {
     direction: Vec3,
     maxDistance: number,
   ): CollisionHit | null;
+  /** Optional swept-sphere query in local NED. Used by the v1.3.2 contact solver. */
+  sweepCollision?(from: Vec3, to: Vec3, radius: number): CollisionHit | NativeSweepHit | null;
   /**
    * Optional water-surface altitude in meters, up-positive.
    */

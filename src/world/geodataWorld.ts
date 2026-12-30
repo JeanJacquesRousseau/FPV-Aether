@@ -3,12 +3,13 @@ import { geoToNed, headingDegToYawRad } from "../coords/geo";
 import { createNedRenderRoot } from "../coords/nedRender";
 import { GLTF_RENDER_BASIS } from "../physics/frames";
 import { quatFromYaw } from "../physics/math";
-import type { CollisionHit, GroundSample, Vec3 } from "../physics/types";
+import type { CollisionHit, GroundSample, NativeSweepHit, Vec3 } from "../physics/types";
 import type { LocationDefinition, LocationSpawn } from "../data/locationsCatalog";
 import { resolveSpawn } from "../data/locationsCatalog";
 import { openDataAttributions } from "./attributions";
 import { buildBvh, installBvh } from "./bvh";
 import { raycastNedLocal } from "./nedCollision";
+import { sweepSphereRoot } from "./sphereSweep";
 import { buildBuildingsMesh, buildTerrainSurfaces, type BuildingFootprint } from "./meshBuild";
 import { isWaterSurface, WaterPolygonIndex, type WaterPolygon } from "./waterMask";
 import {
@@ -335,6 +336,18 @@ export class GeodataWorld implements World {
     const terrain = this.rayTerrain(origin, direction, maxDistance);
     const hit = building && terrain ? (building.distance <= terrain.distance ? building : terrain) : (building ?? terrain);
     return hit ? this.tagWaterHit(hit) : null;
+  }
+
+  sweepCollision(from: Vec3, to: Vec3, radius: number): NativeSweepHit | null {
+    const hit = sweepSphereRoot(this.collisionNed, from, to, radius);
+    if (!hit) return null;
+    const tagged = this.tagWaterHit({
+      point: hit.point,
+      normal: hit.normal,
+      distance: 0,
+      surface: hit.surface,
+    });
+    return { ...hit, surface: tagged.surface };
   }
 
   isCollisionReady(position: Vec3, radiusM = 0.2): boolean {

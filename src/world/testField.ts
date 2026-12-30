@@ -1,9 +1,10 @@
 import * as THREE from "three";
 import { GLTF_RENDER_BASIS } from "../physics/frames";
 import { quatFromYaw } from "../physics/math";
-import type { CollisionHit, GroundSample, Vec3 } from "../physics/types";
+import type { CollisionHit, GroundSample, NativeSweepHit, Vec3 } from "../physics/types";
 import { buildBvh, installBvh } from "./bvh";
 import { groundDownFromRay, raycastNed } from "./nedCollision";
+import { sweepSphereNed } from "./sphereSweep";
 import { alwaysReadySafety, type ClampMotionInput, type ClampMotionResult, type StreamingHold } from "./streamingSafety";
 import type { SpawnPoint, World, WorldLoadContext, WorldLoadResult } from "./types";
 
@@ -155,6 +156,11 @@ export class TestFieldWorld implements World {
   queryCollision(origin: Vec3, direction: Vec3, maxDistance: number): CollisionHit | null {
     if (!this.loaded) return null;
     return raycastNed(this.root, origin, direction, maxDistance);
+  }
+
+  sweepCollision(from: Vec3, to: Vec3, radius: number): NativeSweepHit | null {
+    if (!this.loaded) return null;
+    return sweepSphereNed(this.root, from, to, radius);
   }
 
   isCollisionReady(position: Vec3, radiusM?: number): boolean {

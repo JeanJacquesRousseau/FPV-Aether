@@ -37,6 +37,20 @@ export interface ModeLimits {
   maxYawRateDps?: number;
 }
 
+/** Optional contact geometry (v1.3). All optional; see physics-spec.md, Ground contact. */
+export interface ContactGeometry {
+  /** Motor bell / arm-tip contact sphere radius, m. Default clamp(0.11*propDiameterM, 0.004, 0.02). */
+  motorBellRadiusM?: number;
+  /** Body z of the motor contact sphere centre, m (positive down from CG). Default 0.10*propDiameterM. */
+  motorZM?: number;
+  /** Body z of the lowest frame point (bottom plate, battery pad, duct bottom), m. Default 0.10*propDiameterM. */
+  frameBottomZM?: number;
+  /** Frame-bottom contact sphere radius, m. Default 0.30*propDiameterM. */
+  frameRadiusM?: number;
+  /** Landing gear contact spheres (centre body FRD, m). Default: none, except class dji_camera: 4 feet. */
+  landingGear?: { x: number; y: number; z: number; radiusM?: number }[];
+}
+
 export interface AircraftParams {
   schemaVersion: 1;
   id: string;
@@ -58,6 +72,8 @@ export interface AircraftParams {
     layout: "quadX";
     /** true = Betaflight default "props in" (front props spin toward the nose centreline). */
     propsIn: boolean;
+    /** Optional ground-contact geometry (v1.3). Missing fields use defaults derived from propDiameterM. Body FRD, z down. */
+    contact?: ContactGeometry;
   };
 
   /** Inertia tensor about CG in body FRD, kg·m². Products of inertia optional (default 0). */
@@ -91,6 +107,8 @@ export interface AircraftParams {
     electricalEfficiency: number;
     /** Optional: thrust loss factor with axial inflow, 1/(m/s). T *= max(0, 1 - k*max(0, v_axial)). */
     axialInflowLossPerMps?: number;
+    /** Optional: hover induced-to-total shaft power fraction (0..1, default 0 = disabled). */
+    inducedPowerFraction?: number;
   };
 
   aero: {

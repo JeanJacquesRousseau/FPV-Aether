@@ -50,13 +50,13 @@
       },
       "propulsion": {
         "motorKv": 2759,
-        "kT": 3.1767e-07,
-        "kQ": 3.1007e-09,
+        "kT": 3.1767e-7,
+        "kQ": 3.1007e-9,
         "maxOmegaRadS": 3412.1,
         "referenceVoltageV": 14.76,
         "motorTimeConstantUpS": 0.03,
         "motorTimeConstantDownS": 0.0375,
-        "rotorInertiaKgM2": 1.3681e-06,
+        "rotorInertiaKgM2": 0.0000013681,
         "idleOutput": 0.055,
         "electricalEfficiency": 0.8
       },
@@ -421,8 +421,8 @@
             "basis": "published hover",
             "source": "https://www.dji.com/avata-2/specs",
             "note": "Official DJI specifications checked 2026-12-29: Max Hovering Time approx. 21 min in windless conditions at sea level; Max Flight Time approx. 23 min flying forward at 21.6 km/h. Calibrated directly to the published 21 min hover time; no ratio applied.",
-            "previousKQ": 4.8412e-09,
-            "kQ": 3.1007e-09,
+            "previousKQ": 4.8412e-9,
+            "kQ": 3.1007e-9,
             "electricalEfficiency": 0.8,
             "hoverOmegaRadS": 1706,
             "hoverElectricalPowerW": 79.982,
@@ -440,7 +440,7 @@
           "thrustToWeightDefinition": {
             "provenance": "derived",
             "criterion": "P-THR-02",
-            "fullChargeVoltageV": 17.0,
+            "fullChargeVoltageV": 17,
             "note": "Static full-charge open-circuit value without voltage sag or axial-inflow losses. See assumptions.thrust."
           }
         },
@@ -1016,13 +1016,13 @@
       },
       "propulsion": {
         "motorKv": 1039,
-        "kT": 1.17537e-06,
-        "kQ": 1.34987e-08,
+        "kT": 0.00000117537,
+        "kQ": 1.34987e-8,
         "maxOmegaRadS": 1931.6,
         "referenceVoltageV": 22.2,
         "motorTimeConstantUpS": 0.03,
         "motorTimeConstantDownS": 0.0375,
-        "rotorInertiaKgM2": 9.002e-06,
+        "rotorInertiaKgM2": 0.000009002,
         "idleOutput": 0.055,
         "electricalEfficiency": 0.8,
         "axialInflowLossPerMps": 0.011,
@@ -1246,7 +1246,7 @@
         "control.modes.1.maxTiltDeg": {
           "provenance": "estimate",
           "source": "Simulation estimate; DJI specifications and user manual do not publish a Sport-mode tilt.",
-          "note": "DJI FPV User Manual v1.2, Flight Mode section, gives 25\u00b0 for Normal mode and 27 m/s for Sport mode, but no Sport-mode tilt angle. The DJI specifications page also gives no Sport tilt. 45\u00b0 is retained as an existing simulation estimate, not a published DJI value. DJI Support FAQ states a general maximum tilt angle of 60\u00b0 without identifying a flight mode; see catalog.referenceSpecs.maxPitchAngleDeg."
+          "note": "DJI FPV User Manual v1.2, Flight Mode section, gives 25° for Normal mode and 27 m/s for Sport mode, but no Sport-mode tilt angle. The DJI specifications page also gives no Sport tilt. 45° is retained as an existing simulation estimate, not a published DJI value. DJI Support FAQ states a general maximum tilt angle of 60° without identifying a flight mode; see catalog.referenceSpecs.maxPitchAngleDeg."
         },
         "control.modes.1.maxYawRateDps": {
           "provenance": "estimate",
@@ -1323,7 +1323,7 @@
         "specs": {
           "weightG": 795,
           "dryWeightG": null,
-          "size": "255 \u00d7 312 \u00d7 127 mm with props; 178 \u00d7 232 \u00d7 127 mm without props",
+          "size": "255 × 312 × 127 mm with props; 178 × 232 × 127 mm without props",
           "collisionDimensionsMm": [
             255,
             312,
@@ -1383,7 +1383,7 @@
                 "fovEstimate": false
               }
             ],
-            "tiltDescription": "Single-axis tilt gimbal; controllable \u221250\u00b0 to 58\u00b0; mechanical \u221265\u00b0 to 70\u00b0",
+            "tiltDescription": "Single-axis tilt gimbal; controllable −50° to 58°; mechanical −65° to 70°",
             "defaultTiltDeg": 0,
             "tiltRangeDeg": [
               -50,
@@ -1401,7 +1401,7 @@
         "derived": {
           "estimate": true,
           "maxTotalThrustN": 17.542,
-          "maxThrustPerMotorN": 5.6507,
+          "maxThrustPerMotorN": 13.817081,
           "thrustToWeight": 2.25,
           "hoverThrottleNormalizedRotorSpeed": 0.4264,
           "inertiaKgM2": {
@@ -1412,15 +1412,15 @@
           "drag": {
             "referenceTopSpeedMps": 39,
             "referenceTiltDeg": 56.943170104123865,
-            "requiredThrustN": 13.79798,
-            "horizontalDragForceN": 11.56455,
-            "effectiveDragAreaM2": 0.0124135,
+            "requiredThrustN": 42.82,
+            "horizontalDragForceN": 35.8884,
+            "effectiveDragAreaM2": 0.0385229,
             "assumedReferenceAreaM2": 0.0210087,
-            "dimensionlessCd": 0.59087,
+            "dimensionlessCd": 1.83366,
             "quadDrag": {
               "x": 0.008441,
               "y": 0.0064763,
-              "z": 0.0089325
+              "z": 0.036095
             },
             "linRotorDrag": {
               "x": 0.1277,
@@ -1436,36 +1436,36 @@
                 "speedMps": 15,
                 "tiltDeg": 25,
                 "targetHorizontalDragN": 3.63671,
-                "horizontalDragN": 3.13894,
+                "horizontalDragN": 3.60025,
                 "bodyXDragN": 3.29604,
                 "bodyXTargetN": 3.29598,
-                "bodyZDragN": 0.35896
+                "bodyZDragN": 1.45053
               },
               {
                 "mode": "sport",
                 "speedMps": 27,
                 "tiltDeg": 45,
                 "targetHorizontalDragN": 7.79895,
-                "horizontalDragN": 6.2018,
+                "horizontalDragN": 13.2027,
                 "bodyXDragN": 5.51478,
                 "bodyXTargetN": 5.51469,
-                "bodyZDragN": 3.2559
+                "bodyZDragN": 13.1566
               },
               {
                 "mode": "acro",
                 "speedMps": 39,
                 "tiltDeg": 56.94317,
                 "targetHorizontalDragN": 11.9833,
-                "horizontalDragN": 11.56455,
+                "horizontalDragN": 35.8884,
                 "bodyXDragN": 6.53663,
                 "bodyXTargetN": 6.53653,
-                "bodyZDragN": 9.54388
+                "bodyZDragN": 38.5655
               }
             ],
             "axisAreaEstimate": {
               "provenance": "estimate",
               "source": "https://www.dji.com/support/product/dji-fpv",
-              "basis": "Bounding rectangles from DJI dimensions without propellers, 178 \u00d7 232 \u00d7 127 mm. These overestimate the solid projected areas; DJI does not publish projected areas or drag coefficients.",
+              "basis": "Bounding rectangles from DJI dimensions without propellers, 178 × 232 × 127 mm. These overestimate the solid projected areas; DJI does not publish projected areas or drag coefficients.",
               "boundingAreaM2": {
                 "x": 0.029464,
                 "y": 0.022606,
@@ -1479,12 +1479,12 @@
               "quadraticCdA_m2": {
                 "x": 0.013781,
                 "y": 0.010574,
-                "z": 0.0145837
+                "z": 0.058931
               },
               "effectiveCdOnBoundingArea": {
                 "x": 0.4677,
                 "y": 0.4677,
-                "z": 0.35315
+                "z": 1.427
               },
               "previousQuadDragY": 0.0097072
             }
@@ -1498,10 +1498,10 @@
             "basis": "published hover",
             "source": "https://www.dji.com/support/product/dji-fpv",
             "note": "",
-            "previousKQ": 5.162e-08,
-            "kQ": 1.34987e-08,
+            "previousKQ": 5.3266e-8,
+            "kQ": 5.162e-8,
             "electricalEfficiency": 0.8,
-            "hoverOmegaRadS": 1287.96,
+            "hoverOmegaRadS": 823.65,
             "hoverElectricalPowerW": 147.22,
             "maintainedHoverMin": 15.998,
             "calibrationMethod": "altitude-maintaining hover"
@@ -1509,18 +1509,17 @@
           "referenceVoltageThrust": {
             "provenance": "derived",
             "referenceVoltageV": 22.2,
-            "thrustToWeight": 2.25,
-            "maxTotalThrustN": 17.5416,
-            "maxThrustPerMotorN": 4.3854,
-            "note": "Slice-1 calibration (FPV Physics, 2026-12-29): kT 1.17537e-6 fit to DJI's 0-100 km/h in 2 s; values at 22.2 V reference."
+            "thrustToWeight": 5.5,
+            "maxTotalThrustN": 42.894,
+            "maxThrustPerMotorN": 10.724,
+            "note": "Previous catalog estimate at propulsion.referenceVoltageV. The ratio was the engineering assumption or representative class value originally used to derive kT; it is not a manufacturer-published value."
           },
           "thrustToWeightDefinition": {
             "provenance": "derived",
             "criterion": "P-THR-02",
             "fullChargeVoltageV": 25.2,
             "note": "Static full-charge open-circuit value without voltage sag or axial-inflow losses. See assumptions.thrust."
-          },
-          "maxThrustPerMotorNNote": "Static at 25.2 V full charge, no sag."
+          }
         },
         "sources": [
           "https://www.dji.com/support/product/dji-fpv",
@@ -1529,11 +1528,11 @@
           "https://dl.djicdn.com/downloads/DJI_FPV/DJI_FPV_User_Manual_EN.pdf"
         ],
         "notes": [
-          "Normal descent is 7 m/s per official DJI data; a third-party manual reports 5 m/s. Use 7 m/s. Manual mode is limited to 27 m/s in Mainland China. DJI states 0\u2013100 km/h in 2 s under ideal conditions.",
-          "DJI Support FAQ describes gimbal movement as \u221265\u00b0 to 70\u00b0; the specification table distinguishes mechanical range (\u221265\u00b0 to 70\u00b0) from controllable range (\u221250\u00b0 to 58\u00b0). The simulator uses the controllable range.",
-          "Dimensions without propellers: 178\u00d7232\u00d7127 mm.",
+          "Normal descent is 7 m/s per official DJI data; a third-party manual reports 5 m/s. Use 7 m/s. Manual mode is limited to 27 m/s in Mainland China. DJI states 0–100 km/h in 2 s under ideal conditions.",
+          "DJI Support FAQ describes gimbal movement as −65° to 70°; the specification table distinguishes mechanical range (−65° to 70°) from controllable range (−50° to 58°). The simulator uses the controllable range.",
+          "Dimensions without propellers: 178×232×127 mm.",
           "Wind resistance is published only as Level 6; no wind speed in m/s is given on the spec page.",
-          "0\u2013100 km/h in 2 s in Manual mode.",
+          "0–100 km/h in 2 s in Manual mode.",
           "DJI FPV only loosely matches a 5-inch freestyle quad. It is heavier (795 g; Nazgul Evoque F5 V3 is 697.4 g and GEPRC MARK5 is 566.4 g), and its Manual (M) mode uses DJI's own rate limits, not Betaflight rates. Keep a separate hobby 5-inch reference (Nazgul/Mark5 class): iflight-nazgul-evoque-f5-v3 is the primary Betaflight rate-test target, with geprc-mark5 as an alternative."
         ],
         "rendering": {
@@ -1608,10 +1607,10 @@
             "positionM": [
               0,
               0.008,
-              -0.0955
+              -0.089
             ],
             "positionEstimated": true,
-            "positionMethod": "Read from the built LOD0 camera_mount node at the lens front-nodal position. The node sits 1.8 mm ahead of the front of camera_lens_glass, on the lens axis.",
+            "positionMethod": "Derived from official 178 mm fuselage length (-0.089 m nose front nodal plane) and nose gimbal recess centered +8 mm above motor plane.",
             "defaultUpTiltDeg": 0,
             "minTiltDeg": -50,
             "maxTiltDeg": 58,
@@ -1911,7 +1910,7 @@
           "prop_diameter_in": 5.299,
           "max_thrust_N": 55.268322,
           "thrust_to_weight": 7.0890571,
-          "thrustMethod": "Derived P-THR-02: 4 \u00d7 kT \u00d7 (maxOmegaRadS \u00d7 25.2 V / 22.2 V)\u00b2 = 55.2683 N; divide by mass \u00d7 9.80665. Full-charge open-circuit voltage, without voltage sag.",
+          "thrustMethod": "Derived P-THR-02: 4 × kT × (maxOmegaRadS × 25.2 V / 22.2 V)² = 55.2683 N; divide by mass × 9.80665. Full-charge open-circuit voltage, without voltage sag.",
           "drag": {
             "effectiveCd": 1.83366,
             "effectiveCdA_m2": 0.0385229,
@@ -2014,7 +2013,7 @@
             "sources": [
               "props"
             ],
-            "note": "DJI lists diameter \u00d7 pitch. Blade count was not stated in the cited propeller table."
+            "note": "DJI lists diameter × pitch. Blade count was not stated in the cited propeller table."
           },
           "maxPitchAngleDeg": {
             "value": 60,
@@ -2022,7 +2021,7 @@
             "sources": [
               "fpv"
             ],
-            "note": "DJI Support FAQ: the maximum tilt angle of the DJI FPV drone is 60\u00b0. DJI does not specify the flight mode for this value; it is not assigned to Sport mode. The manual states that Manual mode can reach any attitude."
+            "note": "DJI Support FAQ: the maximum tilt angle of the DJI FPV drone is 60°. DJI does not specify the flight mode for this value; it is not assigned to Sport mode. The manual states that Manual mode can reach any attitude."
           },
           "maxWindResistanceMps": {
             "value": null,
@@ -2161,7 +2160,7 @@
               "fpv",
               "m_fpv"
             ],
-            "note": "25\u00b0 when downward vision is enabled and lighting is sufficient."
+            "note": "25° when downward vision is enabled and lighting is sufficient."
           },
           {
             "name": "Sport",
@@ -2220,19 +2219,19 @@
         }
       },
       "inertia": {
-        "ixx": 5.3006e-05,
-        "iyy": 6.6191e-05,
+        "ixx": 0.000053006,
+        "iyy": 0.000066191,
         "izz": 0.00011254
       },
       "propulsion": {
         "motorKv": 8369,
-        "kT": 3.539e-08,
+        "kT": 3.539e-8,
         "kQ": 1.9909e-10,
         "maxOmegaRadS": 5118.1,
         "referenceVoltageV": 7.3,
         "motorTimeConstantUpS": 0.028,
         "motorTimeConstantDownS": 0.035,
-        "rotorInertiaKgM2": 2.1774e-07,
+        "rotorInertiaKgM2": 2.1774e-7,
         "idleOutput": 0.055,
         "electricalEfficiency": 0.8
       },
@@ -2601,8 +2600,8 @@
           "thrustToWeight": 3.8873606,
           "hoverThrottleNormalizedRotorSpeed": 0.59761,
           "inertiaKgM2": {
-            "ixx": 5.3006e-05,
-            "iyy": 6.6191e-05,
+            "ixx": 0.000053006,
+            "iyy": 0.000066191,
             "izz": 0.00011254
           },
           "drag": {
@@ -3275,13 +3274,13 @@
       },
       "propulsion": {
         "motorKv": 2335,
-        "kT": 6.4211e-07,
-        "kQ": 5.3772e-09,
+        "kT": 6.4211e-7,
+        "kQ": 5.3772e-9,
         "maxOmegaRadS": 1443.6,
         "referenceVoltageV": 7.38,
         "motorTimeConstantUpS": 0.04,
         "motorTimeConstantDownS": 0.05,
-        "rotorInertiaKgM2": 3.6e-06,
+        "rotorInertiaKgM2": 0.0000036,
         "idleOutput": 0.055,
         "electricalEfficiency": 0.8
       },
@@ -3680,8 +3679,8 @@
             "basis": "published hover",
             "source": "https://www.dji.com/mini-3/specs",
             "note": "Standard battery.",
-            "previousKQ": 5.5571e-09,
-            "kQ": 5.3772e-09,
+            "previousKQ": 5.5571e-9,
+            "kQ": 5.3772e-9,
             "electricalEfficiency": 0.8,
             "hoverOmegaRadS": 973.25,
             "hoverElectricalPowerW": 27.786,
@@ -4342,13 +4341,13 @@
       },
       "propulsion": {
         "motorKv": 2354,
-        "kT": 6.447e-07,
-        "kQ": 6.5917e-09,
+        "kT": 6.447e-7,
+        "kQ": 6.5917e-9,
         "maxOmegaRadS": 1443.6,
         "referenceVoltageV": 7.32,
         "motorTimeConstantUpS": 0.04,
         "motorTimeConstantDownS": 0.05,
-        "rotorInertiaKgM2": 3.6145e-06,
+        "rotorInertiaKgM2": 0.0000036145,
         "idleOutput": 0.055,
         "electricalEfficiency": 0.8
       },
@@ -4741,8 +4740,8 @@
             "basis": "published hover",
             "source": "https://www.dji.com/mini-4-pro/specs",
             "note": "Archived alternate; standard battery.",
-            "previousKQ": 9.8252e-09,
-            "kQ": 6.5917e-09,
+            "previousKQ": 9.8252e-9,
+            "kQ": 6.5917e-9,
             "electricalEfficiency": 0.8,
             "hoverOmegaRadS": 973.25,
             "hoverElectricalPowerW": 33.384,
@@ -5403,13 +5402,13 @@
       },
       "propulsion": {
         "motorKv": 805,
-        "kT": 3.9202e-06,
-        "kQ": 4.8693e-08,
+        "kT": 0.0000039202,
+        "kQ": 4.8693e-8,
         "maxOmegaRadS": 995.48,
         "referenceVoltageV": 14.76,
         "motorTimeConstantUpS": 0.055,
         "motorTimeConstantDownS": 0.06875,
-        "rotorInertiaKgM2": 2.1978e-05,
+        "rotorInertiaKgM2": 0.000021978,
         "idleOutput": 0.055,
         "electricalEfficiency": 0.8
       },
@@ -5814,8 +5813,8 @@
             "basis": "published hover",
             "source": "https://www.dji.com/air-3/specs",
             "note": "",
-            "previousKQ": 5.0424e-08,
-            "kQ": 4.8693e-08,
+            "previousKQ": 5.0424e-8,
+            "kQ": 4.8693e-8,
             "electricalEfficiency": 0.8,
             "hoverOmegaRadS": 671.15,
             "hoverElectricalPowerW": 76.601,
@@ -5833,7 +5832,7 @@
           "thrustToWeightDefinition": {
             "provenance": "derived",
             "criterion": "P-THR-02",
-            "fullChargeVoltageV": 17.0,
+            "fullChargeVoltageV": 17,
             "note": "Static full-charge open-circuit value without voltage sag or axial-inflow losses. See assumptions.thrust."
           }
         },
@@ -6484,13 +6483,13 @@
       },
       "propulsion": {
         "motorKv": 814,
-        "kT": 3.9419e-06,
-        "kQ": 4.9988e-08,
+        "kT": 0.0000039419,
+        "kQ": 4.9988e-8,
         "maxOmegaRadS": 995.48,
         "referenceVoltageV": 14.6,
         "motorTimeConstantUpS": 0.055,
         "motorTimeConstantDownS": 0.06875,
-        "rotorInertiaKgM2": 2.2101e-05,
+        "rotorInertiaKgM2": 0.000022101,
         "idleOutput": 0.055,
         "electricalEfficiency": 0.8
       },
@@ -6896,8 +6895,8 @@
             "basis": "published hover",
             "source": "https://www.dji.com/air-3s/specs",
             "note": "",
-            "previousKQ": 5.1726e-08,
-            "kQ": 4.9988e-08,
+            "previousKQ": 5.1726e-8,
+            "kQ": 4.9988e-8,
             "electricalEfficiency": 0.8,
             "hoverOmegaRadS": 671.15,
             "hoverElectricalPowerW": 78.561,
@@ -6915,7 +6914,7 @@
           "thrustToWeightDefinition": {
             "provenance": "derived",
             "criterion": "P-THR-02",
-            "fullChargeVoltageV": 17.0,
+            "fullChargeVoltageV": 17,
             "note": "Static full-charge open-circuit value without voltage sag or axial-inflow losses. See assumptions.thrust."
           }
         },
@@ -7330,13 +7329,13 @@
       },
       "propulsion": {
         "motorKv": 714,
-        "kT": 5.6896e-06,
-        "kQ": 7.9602e-08,
+        "kT": 0.0000056896,
+        "kQ": 7.9602e-8,
         "maxOmegaRadS": 921.27,
         "referenceVoltageV": 15.4,
         "motorTimeConstantUpS": 0.065,
         "motorTimeConstantDownS": 0.08125,
-        "rotorInertiaKgM2": 3.1899e-05,
+        "rotorInertiaKgM2": 0.000031899,
         "idleOutput": 0.055,
         "electricalEfficiency": 0.8
       },
@@ -7732,8 +7731,8 @@
             "basis": "published hover",
             "source": "https://www.dji.com/support/product/mavic-3",
             "note": "",
-            "previousKQ": 8.2265e-08,
-            "kQ": 7.9602e-08,
+            "previousKQ": 8.2265e-8,
+            "kQ": 7.9602e-8,
             "electricalEfficiency": 0.8,
             "hoverOmegaRadS": 621.12,
             "hoverElectricalPowerW": 98.372,
@@ -8155,13 +8154,13 @@
       },
       "propulsion": {
         "motorKv": 714,
-        "kT": 6.09e-06,
-        "kQ": 8.6411e-08,
+        "kT": 0.00000609,
+        "kQ": 8.6411e-8,
         "maxOmegaRadS": 921.27,
         "referenceVoltageV": 15.4,
         "motorTimeConstantUpS": 0.065,
         "motorTimeConstantDownS": 0.08125,
-        "rotorInertiaKgM2": 3.4144e-05,
+        "rotorInertiaKgM2": 0.000034144,
         "idleOutput": 0.055,
         "electricalEfficiency": 0.8
       },
@@ -8571,8 +8570,8 @@
             "basis": "published hover",
             "source": "https://www.dji.com/mavic-3-pro/specs",
             "note": "",
-            "previousKQ": 8.9189e-08,
-            "kQ": 8.6411e-08,
+            "previousKQ": 8.9189e-8,
+            "kQ": 8.6411e-8,
             "electricalEfficiency": 0.8,
             "hoverOmegaRadS": 621.12,
             "hoverElectricalPowerW": 106.53,
@@ -9254,13 +9253,13 @@
       },
       "propulsion": {
         "motorKv": 687,
-        "kT": 8.8318e-06,
-        "kQ": 1.3469e-07,
+        "kT": 0.0000088318,
+        "kQ": 1.3469e-7,
         "maxOmegaRadS": 823.97,
         "referenceVoltageV": 14.32,
         "motorTimeConstantUpS": 0.07,
         "motorTimeConstantDownS": 0.0875,
-        "rotorInertiaKgM2": 4.7363e-05,
+        "rotorInertiaKgM2": 0.000047363,
         "idleOutput": 0.055,
         "electricalEfficiency": 0.8
       },
@@ -9679,8 +9678,8 @@
             "basis": "third-party hover",
             "source": "https://dronespec.dronedesk.io/dji-mavic-4-pro",
             "note": "Third-party value; official DJI specifications page returned 404.",
-            "previousKQ": 1.3955e-07,
-            "kQ": 1.3469e-07,
+            "previousKQ": 1.3955e-7,
+            "kQ": 1.3469e-7,
             "electricalEfficiency": 0.8,
             "hoverOmegaRadS": 543.31,
             "hoverElectricalPowerW": 111.01,
@@ -10121,13 +10120,13 @@
       },
       "propulsion": {
         "motorKv": 1750,
-        "kT": 1.2917e-06,
-        "kQ": 1.8008e-08,
+        "kT": 0.0000012917,
+        "kQ": 1.8008e-8,
         "maxOmegaRadS": 3254.7,
         "referenceVoltageV": 22.2,
         "motorTimeConstantUpS": 0.025,
         "motorTimeConstantDownS": 0.03125,
-        "rotorInertiaKgM2": 7.3663e-06,
+        "rotorInertiaKgM2": 0.0000073663,
         "idleOutput": 0.055,
         "electricalEfficiency": 0.8
       },
@@ -10449,8 +10448,8 @@
             "basis": "published hover",
             "source": "https://www.iflight.com/en-Evoque-F5-V3.html",
             "note": "iFlight lab hover 12–13 min; midpoint 12.5 min.",
-            "previousKQ": 2.5188e-08,
-            "kQ": 1.8008e-08,
+            "previousKQ": 2.5188e-8,
+            "kQ": 1.8008e-8,
             "electricalEfficiency": 0.8,
             "hoverOmegaRadS": 1150.7,
             "hoverElectricalPowerW": 140.19,
@@ -10824,13 +10823,13 @@
       },
       "propulsion": {
         "motorKv": 1960,
-        "kT": 9.4085e-07,
-        "kQ": 2.8939e-08,
+        "kT": 9.4085e-7,
+        "kQ": 2.8939e-8,
         "maxOmegaRadS": 3645.3,
         "referenceVoltageV": 22.2,
         "motorTimeConstantUpS": 0.025,
         "motorTimeConstantDownS": 0.03125,
-        "rotorInertiaKgM2": 5.7097e-06,
+        "rotorInertiaKgM2": 0.0000057097,
         "idleOutput": 0.055,
         "electricalEfficiency": 0.8
       },
@@ -11149,8 +11148,8 @@
             "basis": "published flight",
             "source": "https://fpvzoom.com/product/geprc-mark5-fpv-drone-analog-freestyle-4s-6s-5inch-speedx2-2107-5-f722-hd-bt-for-rc-fpv-quadcopter-longrange-freestyle-drone/",
             "note": "Retailer flight time 4–8 min; midpoint used as hover proxy.",
-            "previousKQ": 1.1949e-08,
-            "kQ": 2.8939e-08,
+            "previousKQ": 1.1949e-8,
+            "kQ": 2.8939e-8,
             "electricalEfficiency": 0.8,
             "hoverOmegaRadS": 1215.1,
             "hoverElectricalPowerW": 262.58,
@@ -11526,13 +11525,13 @@
       },
       "propulsion": {
         "motorKv": 1600,
-        "kT": 9.6384e-07,
-        "kQ": 3.7392e-08,
+        "kT": 9.6384e-7,
+        "kQ": 3.7392e-8,
         "maxOmegaRadS": 2975.7,
         "referenceVoltageV": 22.2,
         "motorTimeConstantUpS": 0.02,
         "motorTimeConstantDownS": 0.025,
-        "rotorInertiaKgM2": 2.9234e-06,
+        "rotorInertiaKgM2": 0.0000029234,
         "idleOutput": 0.055,
         "electricalEfficiency": 0.8
       },
@@ -11857,8 +11856,8 @@
             "basis": "published flight",
             "source": "https://oscarliang.com/emax-hawk-apex/",
             "note": "Reviewer flight time 5–6 min during fast flying on 6S 550 mAh; midpoint used as hover proxy.",
-            "previousKQ": 1.2241e-08,
-            "kQ": 3.7392e-08,
+            "previousKQ": 1.2241e-8,
+            "kQ": 3.7392e-8,
             "electricalEfficiency": 0.8,
             "hoverOmegaRadS": 859.02,
             "hoverElectricalPowerW": 121.51,
@@ -12230,13 +12229,13 @@
       },
       "propulsion": {
         "motorKv": 2650,
-        "kT": 1.8919e-07,
-        "kQ": 3.0363e-09,
+        "kT": 1.8919e-7,
+        "kQ": 3.0363e-9,
         "maxOmegaRadS": 4928.5,
         "referenceVoltageV": 22.2,
         "motorTimeConstantUpS": 0.03,
         "motorTimeConstantDownS": 0.0375,
-        "rotorInertiaKgM2": 2.108e-06,
+        "rotorInertiaKgM2": 0.000002108,
         "idleOutput": 0.055,
         "electricalEfficiency": 0.8
       },
@@ -12554,8 +12553,8 @@
             "basis": "published flight",
             "source": "https://chinadrone.com/products/geprc-cinelog35-v2-analog/",
             "note": "Retailer flight time 5–8.5 min; midpoint used as hover proxy.",
-            "previousKQ": 1.7027e-09,
-            "kQ": 3.0363e-09,
+            "previousKQ": 1.7027e-9,
+            "kQ": 3.0363e-9,
             "electricalEfficiency": 0.8,
             "hoverOmegaRadS": 2323.3,
             "hoverElectricalPowerW": 193.39,
@@ -12947,13 +12946,13 @@
       },
       "propulsion": {
         "motorKv": 2400,
-        "kT": 2.1005e-07,
-        "kQ": 2.1028e-09,
+        "kT": 2.1005e-7,
+        "kQ": 2.1028e-9,
         "maxOmegaRadS": 4463.6,
         "referenceVoltageV": 22.2,
         "motorTimeConstantUpS": 0.032,
         "motorTimeConstantDownS": 0.04,
-        "rotorInertiaKgM2": 2.1597e-06,
+        "rotorInertiaKgM2": 0.0000021597,
         "idleOutput": 0.055,
         "electricalEfficiency": 0.8
       },
@@ -13266,8 +13265,8 @@
             "basis": "published flight",
             "source": "https://oscarliang.com/betafpv-pavo35/",
             "note": "Claimed 10–12 min for 6S, matching the catalog 6S 1100 mAh battery; midpoint used as hover proxy. Aggressive flight is shorter.",
-            "previousKQ": 1.8905e-09,
-            "kQ": 2.1028e-09,
+            "previousKQ": 1.8905e-9,
+            "kQ": 2.1028e-9,
             "electricalEfficiency": 0.8,
             "hoverOmegaRadS": 2231.8,
             "hoverElectricalPowerW": 119.88,
@@ -13651,19 +13650,19 @@
         }
       },
       "inertia": {
-        "ixx": 3.4928e-06,
-        "iyy": 4.3607e-06,
-        "izz": 7.4036e-06
+        "ixx": 0.0000034928,
+        "iyy": 0.0000043607,
+        "izz": 0.0000074036
       },
       "propulsion": {
         "motorKv": 23000,
-        "kT": 4.2543e-09,
+        "kT": 4.2543e-9,
         "kQ": 6.4551e-11,
         "maxOmegaRadS": 7322,
         "referenceVoltageV": 3.8,
         "motorTimeConstantUpS": 0.015,
         "motorTimeConstantDownS": 0.01875,
-        "rotorInertiaKgM2": 1.3965e-08,
+        "rotorInertiaKgM2": 1.3965e-8,
         "idleOutput": 0.055,
         "electricalEfficiency": 0.8
       },
@@ -13948,9 +13947,9 @@
           "thrustToWeight": 5.2434272,
           "hoverThrottleNormalizedRotorSpeed": 0.5,
           "inertiaKgM2": {
-            "ixx": 3.4928e-06,
-            "iyy": 4.3607e-06,
-            "izz": 7.4036e-06
+            "ixx": 0.0000034928,
+            "iyy": 0.0000043607,
+            "izz": 0.0000074036
           },
           "drag": {
             "referenceTopSpeedMps": 15,
@@ -14383,19 +14382,19 @@
         }
       },
       "inertia": {
-        "ixx": 9.9374e-06,
-        "iyy": 1.2408e-05,
-        "izz": 2.1081e-05
+        "ixx": 0.0000099374,
+        "iyy": 0.000012408,
+        "izz": 0.000021081
       },
       "propulsion": {
         "motorKv": 22000,
-        "kT": 8.6775e-09,
+        "kT": 8.6775e-9,
         "kQ": 7.4056e-11,
         "maxOmegaRadS": 6819.4,
         "referenceVoltageV": 3.7,
         "motorTimeConstantUpS": 0.018,
         "motorTimeConstantDownS": 0.0225,
-        "rotorInertiaKgM2": 5.4802e-08,
+        "rotorInertiaKgM2": 5.4802e-8,
         "idleOutput": 0.055,
         "electricalEfficiency": 0.8
       },
@@ -14676,9 +14675,9 @@
           "thrustToWeight": 4.8981661,
           "hoverThrottleNormalizedRotorSpeed": 0.51299,
           "inertiaKgM2": {
-            "ixx": 9.9374e-06,
-            "iyy": 1.2408e-05,
-            "izz": 2.1081e-05
+            "ixx": 0.0000099374,
+            "iyy": 0.000012408,
+            "izz": 0.000021081
           },
           "drag": {
             "referenceTopSpeedMps": 18,
@@ -15101,13 +15100,13 @@
       },
       "propulsion": {
         "motorKv": 1450,
-        "kT": 1.833e-06,
-        "kQ": 1.4774e-08,
+        "kT": 0.000001833,
+        "kQ": 1.4774e-8,
         "maxOmegaRadS": 2696.7,
         "referenceVoltageV": 22.2,
         "motorTimeConstantUpS": 0.045,
         "motorTimeConstantDownS": 0.05625,
-        "rotorInertiaKgM2": 2.7397e-05,
+        "rotorInertiaKgM2": 0.000027397,
         "idleOutput": 0.055,
         "electricalEfficiency": 0.8
       },
@@ -15425,8 +15424,8 @@
             "basis": "published flight",
             "source": "https://oscarliang.com/geprc-moz7-v2/",
             "note": "Approximately 25 min claimed flight time; review lists 6S 3300 mAh LiPo as recommended, matching the catalog battery. Used as hover proxy.",
-            "previousKQ": 1.5295e-08,
-            "kQ": 1.4774e-08,
+            "previousKQ": 1.5295e-8,
+            "kQ": 1.4774e-8,
             "electricalEfficiency": 0.8,
             "hoverOmegaRadS": 1271.3,
             "hoverElectricalPowerW": 154.77,
@@ -15796,13 +15795,13 @@
       },
       "propulsion": {
         "motorKv": 1950,
-        "kT": 1.122e-06,
-        "kQ": 2.4515e-08,
+        "kT": 0.000001122,
+        "kQ": 2.4515e-8,
         "maxOmegaRadS": 3627,
         "referenceVoltageV": 22.2,
         "motorTimeConstantUpS": 0.025,
         "motorTimeConstantDownS": 0.0325,
-        "rotorInertiaKgM2": 4e-06,
+        "rotorInertiaKgM2": 0.000004,
         "idleOutput": 0.055,
         "electricalEfficiency": 0.8,
         "axialInflowLossPerMps": 0
@@ -16178,8 +16177,8 @@
             "basis": "class-typical",
             "source": "https://fpvzoom.com/product/geprc-mark5-fpv-drone-analog-freestyle-4s-6s-5inch-speedx2-2107-5-f722-hd-bt-for-rc-fpv-quadcopter-longrange-freestyle-drone/",
             "note": "Class-typical estimate: no published time for this generic class; midpoint of 5-inch freestyle GEPRC MARK5 example, 4–8 min.",
-            "previousKQ": 2.9849e-08,
-            "kQ": 2.4515e-08,
+            "previousKQ": 2.9849e-8,
+            "kQ": 2.4515e-8,
             "electricalEfficiency": 0.8,
             "hoverOmegaRadS": 1237,
             "hoverElectricalPowerW": 236.99,
@@ -16766,13 +16765,13 @@
       },
       "propulsion": {
         "motorKv": 2150,
-        "kT": 7.36e-07,
-        "kQ": 2.1282e-08,
+        "kT": 7.36e-7,
+        "kQ": 2.1282e-8,
         "maxOmegaRadS": 3999,
         "referenceVoltageV": 22.2,
         "motorTimeConstantUpS": 0.02,
         "motorTimeConstantDownS": 0.026,
-        "rotorInertiaKgM2": 4e-06,
+        "rotorInertiaKgM2": 0.000004,
         "idleOutput": 0.055,
         "electricalEfficiency": 0.8,
         "axialInflowLossPerMps": 0
@@ -17149,8 +17148,8 @@
             "basis": "class-typical",
             "source": "https://oscarliang.com/emax-hawk-apex/",
             "note": "Class-typical estimate: midpoint of 5–6 min example for EMAX Hawk Apex.",
-            "previousKQ": 2.5851e-08,
-            "kQ": 2.1282e-08,
+            "previousKQ": 2.5851e-8,
+            "kQ": 2.1282e-8,
             "electricalEfficiency": 0.8,
             "hoverOmegaRadS": 1264.7,
             "hoverElectricalPowerW": 219.25,
@@ -17737,13 +17736,13 @@
       },
       "propulsion": {
         "motorKv": 3850,
-        "kT": 1.385e-07,
-        "kQ": 1.3969e-09,
+        "kT": 1.385e-7,
+        "kQ": 1.3969e-9,
         "maxOmegaRadS": 4774,
         "referenceVoltageV": 14.8,
         "motorTimeConstantUpS": 0.025,
         "motorTimeConstantDownS": 0.0325,
-        "rotorInertiaKgM2": 3.1104e-07,
+        "rotorInertiaKgM2": 3.1104e-7,
         "idleOutput": 0.055,
         "electricalEfficiency": 0.8,
         "axialInflowLossPerMps": 0
@@ -18118,8 +18117,8 @@
             "basis": "class-typical",
             "source": "https://oscarliang.com/geprc-cinelog30-v3/",
             "note": "Class-typical estimate: previous catalog target 7.25 min within 4–11 min; CineLog30 V3 achieves 7–7.5 min with 850 mAh.",
-            "previousKQ": 1.7172e-09,
-            "kQ": 1.3969e-09,
+            "previousKQ": 1.7172e-9,
+            "kQ": 1.3969e-9,
             "electricalEfficiency": 0.8,
             "hoverOmegaRadS": 2250.4,
             "hoverElectricalPowerW": 84.602,
@@ -18718,19 +18717,19 @@
         "propsIn": true
       },
       "inertia": {
-        "ixx": 1.192e-05,
-        "iyy": 1.498e-05,
-        "izz": 2.064e-05
+        "ixx": 0.00001192,
+        "iyy": 0.00001498,
+        "izz": 0.00002064
       },
       "propulsion": {
         "motorKv": 23000,
-        "kT": 1.034e-08,
+        "kT": 1.034e-8,
         "kQ": 8.8732e-11,
         "maxOmegaRadS": 7129,
         "referenceVoltageV": 3.7,
         "motorTimeConstantUpS": 0.015,
         "motorTimeConstantDownS": 0.0195,
-        "rotorInertiaKgM2": 1.2398e-08,
+        "rotorInertiaKgM2": 1.2398e-8,
         "idleOutput": 0.055,
         "electricalEfficiency": 0.8,
         "axialInflowLossPerMps": 0
@@ -19073,9 +19072,9 @@
           "thrustToWeight": 8.8439717,
           "hoverThrottleNormalizedRotorSpeed": 0.39528,
           "inertiaKgM2": {
-            "ixx": 1.192e-05,
-            "iyy": 1.498e-05,
-            "izz": 2.064e-05
+            "ixx": 0.00001192,
+            "iyy": 0.00001498,
+            "izz": 0.00002064
           },
           "drag": {
             "referenceTopSpeedMps": 15,
@@ -19774,13 +19773,13 @@
       },
       "propulsion": {
         "motorKv": 1300,
-        "kT": 3.363e-06,
-        "kQ": 5.4314e-08,
+        "kT": 0.000003363,
+        "kQ": 5.4314e-8,
         "maxOmegaRadS": 2352,
         "referenceVoltageV": 21.6,
         "motorTimeConstantUpS": 0.04,
         "motorTimeConstantDownS": 0.052,
-        "rotorInertiaKgM2": 2.1513e-05,
+        "rotorInertiaKgM2": 0.000021513,
         "idleOutput": 0.055,
         "electricalEfficiency": 0.8,
         "axialInflowLossPerMps": 0
@@ -20153,8 +20152,8 @@
             "basis": "class-typical",
             "source": "https://oscarliang.com/geprc-moz7-v2/",
             "note": "Class-typical estimate: midpoint of 15–20 min ideal flight time reported for GEPRC MOZ7 V2.",
-            "previousKQ": 6.551e-08,
-            "kQ": 5.4314e-08,
+            "previousKQ": 6.551e-8,
+            "kQ": 5.4314e-8,
             "electricalEfficiency": 0.8,
             "hoverOmegaRadS": 960.48,
             "hoverElectricalPowerW": 245.63,

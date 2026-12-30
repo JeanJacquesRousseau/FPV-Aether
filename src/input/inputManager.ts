@@ -129,7 +129,7 @@ export class InputManager {
     this.flightMode = mode;
   }
 
-  setCentredHover(enabled: boolean, manualHoverThrottle = 0.58): void {
+  setCentredHover(enabled: boolean, manualHoverThrottle = 0.5822): void {
     this.centredHover = enabled;
     this.manualHoverThrottle = manualHoverThrottle;
   }
