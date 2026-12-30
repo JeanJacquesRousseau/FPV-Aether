@@ -1,9 +1,10 @@
 import { expect, test } from "@playwright/test";
+import { expectSimReady } from "./simReady";
 
 test("selection preview stays visible beside the menu at 1280x800", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto("/?dev=1");
-  await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
+  await expectSimReady(page);
 
   const aircraft = page.getByTestId("aircraft-selector");
   for (const id of ["generic-5-freestyle", "betafpv-air65", "dji-mini-3"]) {

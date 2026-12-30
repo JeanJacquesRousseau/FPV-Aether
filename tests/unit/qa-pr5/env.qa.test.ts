@@ -12,8 +12,8 @@ import { FlatWorld } from "../../../src/physics/flatWorld";
 
 const root = process.cwd();
 const R: Record<string, unknown> = {};
-mkdirSync("/tmp/pr5qa", { recursive: true });
-afterAll(() => writeFileSync("/tmp/pr5qa/env-qa-results.json", JSON.stringify(R, null, 2)));
+mkdirSync("test-results", { recursive: true });
+afterAll(() => writeFileSync("test-results/qa-pr5-env-results.json", JSON.stringify(R, null, 2)));
 
 const LOC = E.ENVIRONMENT_LOCATIONS as any;
 const ids = Object.keys(LOC);
@@ -444,7 +444,7 @@ describe("ENV unit", () => {
       const utc = E.localTimeToUtc(d, h, LOC[id].timeZone); const sp = E.solarPosition(LOC[id], utc);
       out[id + " " + d + " " + h] = { utc: new Date(utc).toISOString(), el: sp.elevationDeg, az: sp.azimuthDeg };
     }
-    writeFileSync("/tmp/pr5qa/tz-" + (process.env.TZ ?? "default").replace("/", "_") + ".json", JSON.stringify(out));
+    writeFileSync("test-results/qa-pr5-tz-" + (process.env.TZ ?? "default").replace("/", "_") + ".json", JSON.stringify(out));
   });
 
   it("ENV-V04 settings persistence (unit)", () => {
