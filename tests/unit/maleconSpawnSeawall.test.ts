@@ -94,6 +94,32 @@ describe("Malecón spawn and seawall agreement", () => {
     world.unload();
   }, 180_000);
 
+  it("keeps each release spawn level within 0.5 degrees across a 1 m pad", async () => {
+    const world = await loadWorld();
+    const ids = ["pp-malecon-promenade", "pp-malecon-east", "pp-malecon-west"];
+    for (const id of ids) {
+      const spawn = world.getSpawnPoints().find((item) => item.id === id)!;
+      const samples: Array<[number, number]> = [
+        [0, 0],
+        [0.5, 0],
+        [-0.5, 0],
+        [0, 0.5],
+        [0, -0.5],
+      ];
+      for (const [dn, de] of samples) {
+        const north = spawn.position.x + dn;
+        const east = spawn.position.y + de;
+        const hN = world.getTerrainElevationM(north + 0.5, east);
+        const hS = world.getTerrainElevationM(north - 0.5, east);
+        const hE = world.getTerrainElevationM(north, east + 0.5);
+        const hW = world.getTerrainElevationM(north, east - 0.5);
+        const slopeDeg = (Math.atan(Math.hypot((hN - hS) / 1, (hE - hW) / 1)) * 180) / Math.PI;
+        expect(slopeDeg, `${id} at ${dn},${de}`).toBeLessThanOrEqual(0.5);
+      }
+    }
+    world.unload();
+  }, 60_000);
+
   it("keeps the seawall collision face and top on the visible wall", async () => {
     const world = await loadWorld();
     const hero = JSON.parse(readFileSync(join(root, "public/maps/puerto-plata/hero.json"), "utf8")) as MaleconHeroData;

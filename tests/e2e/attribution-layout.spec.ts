@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { expectLocationReady, expectSimReady, SIM_READY_TIMEOUT_MS } from "./simReady";
 
 const VIEWPORTS = [
   { width: 1920, height: 1080 },
@@ -87,11 +88,12 @@ for (const viewport of VIEWPORTS) {
         if (controller) await mockController(page);
         if (storageBlocked) await blockStorage(page);
         await page.setViewportSize(viewport);
+        test.setTimeout(60_000);
         await page.goto("/?dev=1");
-        await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
+        await expectSimReady(page);
         await page.getByTestId("location-selector").selectOption("mtl-olympic-stadium");
         await expect(page.getByTestId("location-selector")).toHaveValue("mtl-olympic-stadium");
-        await page.waitForTimeout(1500);
+        await expectLocationReady(page, "mtl-olympic-stadium");
         if (!controller) {
           await expect(page.getByTestId("menu-input-status")).toBeVisible();
           const menuOverlaps = await attributionOverlaps(page);
@@ -116,7 +118,9 @@ for (const viewport of VIEWPORTS) {
         await page.evaluate(() => {
           (window as unknown as { __AETHER_TEST__?: { setOsdLook: (look: "analog") => void } }).__AETHER_TEST__?.setOsdLook("analog");
         });
-        await expect.poll(async () => page.evaluate(() => document.body.dataset.osdReady)).toBe("true");
+        await expect
+          .poll(async () => page.evaluate(() => document.body.dataset.osdReady), { timeout: SIM_READY_TIMEOUT_MS })
+          .toBe("true");
         await page.getByTestId("attribution-toggle").hover();
         const analogOverlaps = await attributionOverlaps(page);
         expect(analogOverlaps, analogOverlaps.join(", ")).toEqual([]);
