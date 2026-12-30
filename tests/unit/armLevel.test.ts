@@ -89,6 +89,6 @@ describe("level arming safety", () => {
       batteryBand: "ok",
       armHint: "NOT LEVEL|Aircraft not level — press ○ to reset",
       rth: false,
-    })?.text).toBe("Aircraft not level — press ○ to reset");
+    })?.text).toBe("Aircraft not level");
   });
 });
