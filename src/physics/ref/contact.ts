@@ -323,6 +323,36 @@ export class ContactSolver {
         });
       }
       for (const a of accN) rep.normalForceN += a / dt;
+
+      // Static-friction stick, footed aircraft only. Semi-implicit Euler advances the CG along
+      // the slope before this resting solve cancels the tangential velocity, so a resting
+      // aircraft otherwise drifts by about a_t*dt each step (~0.8 mm/s on a 5.1 deg slope).
+      // If every resting contact is slow along the surface and the friction it needed stayed
+      // inside mu*N, hold the tangential position of this step and clear the tangential velocity.
+      const up = qrotate(b.q, v3(0, 0, -1));
+      const upright = rest.some((r) => vdot(up, r.n) > 0.5);
+      if (this.stableFeet && upright) {
+        let nx = 0, ny = 0, nz = 0, nImp = 0, tImp = 0, maxVt = 0, muN = 0;
+        rest.forEach((r, k2) => {
+          nx += r.n.x; ny += r.n.y; nz += r.n.z;
+          nImp += accN[k2] ?? 0;
+          const t = accT[k2] ?? v3();
+          tImp += Math.hypot(t.x, t.y, t.z);
+          muN += MATERIALS[r.mat].mu * (accN[k2] ?? 0);
+          const vp = this.pointVelocity(r.rW);
+          const vt = vsub(vp, vscale(r.n, vdot(vp, r.n)));
+          maxVt = Math.max(maxVt, Math.hypot(vt.x, vt.y, vt.z));
+        });
+        const nl = Math.hypot(nx, ny, nz);
+        if (nl > 1e-9 && nImp > 0 && maxVt < 0.01 && tImp <= muN + 1e-12) {
+          const n = v3(nx / nl, ny / nl, nz / nl);
+          const disp = vsub(b.p, pBefore);
+          const dn = vdot(disp, n);
+          b.p = vsub(b.p, vsub(disp, vscale(n, dn)));
+          const vn = vdot(b.v, n);
+          b.v = vscale(n, vn);
+        }
+      }
     }
 
     this.prev = this.spheres.map((s) => this.worldCentre(s));

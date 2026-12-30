@@ -246,11 +246,14 @@ export class GpsController {
         if (direction !== 0 && this.aRef * direction > 0) {
           this.aRef = 0;
           this.shapeEnding = false;
-          // Remove any reference lead so the setpoint stops accelerating with the aircraft.
-          if (this.vRef !== null && vel.z * direction > 0 &&
-              (this.vRef - vel.z) * direction > 0) {
-            this.vRef = vel.z;
-          }
+        }
+        // Remove any reference lead so the setpoint starts from the actual speed.
+        // After an S->N switch the aircraft may already be decelerating, so this is
+        // not limited to the case where the reference acceleration is still speeding up.
+        if (direction !== 0 && this.vRef !== null && vel.z * direction > 0 &&
+            (this.vRef - vel.z) * direction > 0) {
+          this.vRef = vel.z;
+          this.shapeEnding = false;
         }
       }
       if (this.centreBrakingEnabled && this.verticalBraking && Number.isFinite(this.brakeInitialSpeed)) {

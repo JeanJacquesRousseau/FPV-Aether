@@ -134,6 +134,7 @@ export class Simulator {
   lastImpactClass: ImpactClass = "none";
   private severeContact = false;
   private contactGapS = 0;
+  private feetTouched = false;
   disarmReason: DisarmReason = "none";
   private wasTouching = false;
 
@@ -219,6 +220,7 @@ export class Simulator {
     this.lastImpactClass = "none";
     this.severeContact = false;
     this.contactGapS = 0;
+    this.feetTouched = false;
     this.disarmReason = "none";
     this.wasTouching = false;
   }
@@ -375,7 +377,17 @@ export class Simulator {
     }
     this.setpoints = sp;
 
-    const pid: [number, number, number] = [
+    // Landed DJI FPV: the ground holds the attitude. Leaving the rate PID active lets its
+    // integrator wind up against the feet, then tip and slide the aircraft. While the feet
+    // are supporting a low-throttle aircraft, drop the differential command and the integrators.
+    const up = qrotate(this.body.s.q, v3(0, 0, -1));
+    const restingOnFeet = this.contact.stableFeet && this.feetTouched && this.contactGapS < 0.35 && input.throttle <= 0.05 &&
+      -up.z > 0.5 && Math.hypot(this.body.s.v.x, this.body.s.v.y, this.body.s.v.z) < 1.2;
+    if (restingOnFeet) {
+      this.pids.forEach((pid) => pid.reset());
+      sp = [0, 0, 0];
+    }
+    const pid: [number, number, number] = restingOnFeet ? [0, 0, 0] : [
       this.pids[0]!.update(sp[0], gyro[0], dt),
       this.pids[1]!.update(sp[1], gyro[1], dt),
       this.pids[2]!.update(sp[2], gyro[2], dt),
@@ -535,6 +547,7 @@ export class Simulator {
       this.armed = false;
       this.disarmReason = rep.material === "water" ? "water" : this.crash.tippedOver() ? "tipover" : "crash";
     }
+    if (this.contact.stableFeet && rep.touching) this.feetTouched = true;
     this.wasTouching = rep.touching;
   }
 
