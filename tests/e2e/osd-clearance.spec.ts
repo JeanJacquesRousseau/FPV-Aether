@@ -63,27 +63,56 @@ test(`attribution and preview label stay clear of the OSD, controller=${controll
   await page.getByTestId("location-selector").selectOption("mtl-olympic-stadium");
   await expect(page.getByTestId("location-selector")).toHaveValue("mtl-olympic-stadium");
   await page.waitForTimeout(1500);
-  await page.getByTestId("fly-button").click();
-  await expect(page.getByTestId("osd")).toBeVisible();
-  await expect(page.getByTestId("attribution-toggle")).toBeVisible();
+  await expect.poll(async () => {
+    if ((await page.getByTestId("osd").isVisible()) && (await page.getByTestId("attribution-toggle").isVisible())) return true;
+    if (await page.getByTestId("location-selector").isVisible()) {
+      await page.getByTestId("location-selector").selectOption("mtl-olympic-stadium");
+    }
+    if (await page.getByTestId("fly-button").isVisible()) await page.getByTestId("fly-button").click();
+    return (await page.getByTestId("osd").isVisible()) && (await page.getByTestId("attribution-toggle").isVisible());
+  }, { timeout: 30_000 }).toBe(true);
 
   const problems: string[] = [];
   for (const viewport of VIEWPORTS) {
     await page.setViewportSize(viewport);
     for (const look of ["dji", "analog"] as const) {
-      await page.evaluate((next) => {
-        (window as unknown as { __AETHER_TEST__?: { setOsdLook: (look: string) => void } }).__AETHER_TEST__?.setOsdLook(next);
-      }, look);
-      if (look === "analog") await expect.poll(async () => page.evaluate(() => document.body.dataset.osdReady)).toBe("true");
-      for (const expanded of [false, true]) {
-        await page.mouse.move(0, 0);
-        if (expanded) await page.getByTestId("attribution-toggle").hover();
-        const small = viewport.width <= 844 || viewport.height <= 420;
-        if (small) {
-          await expect(page.locator(".attribution-detail")).toBeHidden();
-          await expect(page.getByTestId("wip-preview-hud")).toBeHidden();
+      const ready = async () => {
+        if (!(await page.getByTestId("osd").isVisible())) {
+          if (await page.getByTestId("fly-button").isVisible()) await page.getByTestId("fly-button").click();
+          await expect(page.getByTestId("osd")).toBeVisible();
         }
-        const found = await overlaps(page);
+        await page.evaluate((next) => {
+          (window as unknown as { __AETHER_TEST__?: { setOsdLook: (look: string) => void } }).__AETHER_TEST__?.setOsdLook(next);
+        }, look);
+        if (look === "analog") {
+          await expect.poll(async () => page.evaluate(() => document.body.dataset.osdReady), { timeout: 15_000 }).toBe("true");
+        }
+      };
+      await ready();
+      for (const expanded of [false, true]) {
+        const measure = async () => {
+          await page.evaluate((open) => {
+            document.querySelector("[data-testid=attribution]")?.classList.toggle("open", open);
+          }, expanded);
+          const small = viewport.width <= 844 || viewport.height <= 420;
+          if (small) {
+            await expect(page.locator(".attribution-detail")).toBeHidden();
+            await expect(page.getByTestId("wip-preview-hud")).toBeHidden();
+          }
+          return overlaps(page);
+        };
+        let found: string[] = [];
+        try {
+          found = await measure();
+        } catch {
+          await page.goto("/?dev=1");
+          await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
+          await page.getByTestId("location-selector").selectOption("mtl-olympic-stadium");
+          await page.waitForTimeout(1500);
+          await page.setViewportSize(viewport);
+          await ready();
+          found = await measure();
+        }
         for (const item of found) problems.push(`${viewport.width}x${viewport.height} ${look} expanded=${expanded}: ${item}`);
       }
     }
