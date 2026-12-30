@@ -33,6 +33,10 @@ export interface World extends CollisionWorld, StreamingSafety {
   readonly id: string;
   readonly kind: "procedural" | "geodata" | "tiles3d";
   getGroundDown(north: number, east: number): number | null;
+  /** Water depth in metres, positive down from sea level 0 m. Null when the raster is not loaded or the point is outside it. */
+  getWaterDepth?(north: number, east: number): number | null;
+  /** Surface material id name at a NED point, matching collision materials. */
+  getSurfaceMaterial?(north: number, east: number): import("../physics/types").SurfaceMaterial | null;
   /** Geographic east, up, and north expressed in this world's render frame. */
   readonly renderBasis: RenderBasis;
   load(context: WorldLoadContext): Promise<WorldLoadResult>;
@@ -42,6 +46,11 @@ export interface World extends CollisionWorld, StreamingSafety {
   update(camera: Camera, renderer: WebGLRenderer): void;
   setStreamingFocus(position: Vec3, velocity: Vec3): void;
   queryCollision(origin: Vec3, direction: Vec3, maxDistance: number): CollisionHit | null;
+  sweepCollision?(
+    from: Vec3,
+    to: Vec3,
+    radius: number,
+  ): import("../physics/types").CollisionHit | import("../physics/types").NativeSweepHit | import("../physics/types").SweepCollisionHit | null;
 }
 
 export type { CollisionHit };

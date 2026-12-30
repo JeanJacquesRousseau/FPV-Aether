@@ -63,6 +63,9 @@ export default defineConfig({
       output: {
         manualChunks(id) {
           const normalized = id.replaceAll("\\", "/");
+          if (normalized.includes("/node_modules/three/examples/") || normalized.includes("/node_modules/three/addons/")) {
+            return "three-addons";
+          }
           if (normalized.includes("/node_modules/three/")) return "three";
         },
       },

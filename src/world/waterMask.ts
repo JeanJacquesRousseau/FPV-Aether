@@ -1,5 +1,8 @@
 export interface WaterPolygon {
-  ring: Array<[number, number]>;
+  /** Legacy outer ring. Prefer `outer` when present. */
+  ring?: Array<[number, number]>;
+  outer?: Array<[number, number]>;
+  inners?: Array<Array<[number, number]>>;
 }
 
 interface PolygonBounds {
@@ -7,6 +10,12 @@ interface PolygonBounds {
   maxNorth: number;
   minEast: number;
   maxEast: number;
+}
+
+export function waterOuterRing(poly: WaterPolygon): Array<[number, number]> {
+  const ring = poly.outer ?? poly.ring;
+  if (!ring || ring.length < 3) return [];
+  return ring;
 }
 
 export function pointInRing(north: number, east: number, ring: Array<[number, number]>): boolean {
@@ -20,8 +29,17 @@ export function pointInRing(north: number, east: number, ring: Array<[number, nu
   return inside;
 }
 
+export function polygonContainsPoint(poly: WaterPolygon, north: number, east: number): boolean {
+  const outer = waterOuterRing(poly);
+  if (outer.length < 3 || !pointInRing(north, east, outer)) return false;
+  for (const inner of poly.inners ?? []) {
+    if (inner.length >= 3 && pointInRing(north, east, inner)) return false;
+  }
+  return true;
+}
+
 export function polygonsContainPoint(polygons: WaterPolygon[], north: number, east: number): boolean {
-  return polygons.some((poly) => pointInRing(north, east, poly.ring));
+  return polygons.some((poly) => polygonContainsPoint(poly, north, east));
 }
 
 function ringBounds(ring: Array<[number, number]>): PolygonBounds {
@@ -47,19 +65,21 @@ export class WaterPolygonIndex {
   private readonly rows: number;
   private readonly cells: number[][];
   private readonly bounds: PolygonBounds[];
+  private readonly colEdges: Array<Array<Array<[number, number, number, number]>>>;
 
   constructor(
     readonly polygons: WaterPolygon[],
     cellM = 64,
   ) {
     this.cellM = cellM;
-    this.bounds = polygons.map((poly) => ringBounds(poly.ring));
+    this.bounds = polygons.map((poly) => ringBounds(waterOuterRing(poly)));
     if (polygons.length === 0) {
       this.minNorth = 0;
       this.minEast = 0;
       this.cols = 1;
       this.rows = 1;
       this.cells = [[]];
+      this.colEdges = [];
       return;
     }
     let minNorth = Infinity;
@@ -77,6 +97,7 @@ export class WaterPolygonIndex {
     this.cols = Math.max(1, Math.ceil((maxEast - minEast) / cellM) + 1);
     this.rows = Math.max(1, Math.ceil((maxNorth - minNorth) / cellM) + 1);
     this.cells = Array.from({ length: this.cols * this.rows }, () => []);
+    this.colEdges = polygons.map(() => Array.from({ length: this.cols }, () => []));
     for (let i = 0; i < polygons.length; i++) {
       const bound = this.bounds[i]!;
       const c0 = this.clampCol(bound.minEast);
@@ -87,6 +108,16 @@ export class WaterPolygonIndex {
         for (let c = c0; c <= c1; c++) {
           this.cells[r * this.cols + c]!.push(i);
         }
+      }
+      const ring = waterOuterRing(polygons[i]!);
+      for (let e = 0; e < ring.length; e++) {
+        const a = ring[e]!;
+        const b = ring[(e + 1) % ring.length]!;
+        if (a[0] === b[0] && a[1] === b[1]) continue;
+        const edge: [number, number, number, number] = [a[0], a[1], b[0], b[1]];
+        const ec0 = this.clampCol(Math.min(a[1], b[1]));
+        const ec1 = this.clampCol(Math.max(a[1], b[1]));
+        for (let c = ec0; c <= ec1; c++) this.colEdges[i]![c]!.push(edge);
       }
     }
   }
@@ -99,9 +130,21 @@ export class WaterPolygonIndex {
     for (const index of candidates) {
       const bound = this.bounds[index]!;
       if (north < bound.minNorth || north > bound.maxNorth || east < bound.minEast || east > bound.maxEast) continue;
-      if (pointInRing(north, east, this.polygons[index]!.ring)) return true;
+      if (!this.outerContains(index, north, east, col)) continue;
+      const poly = this.polygons[index]!;
+      if ((poly.inners ?? []).some((inner) => inner.length >= 3 && pointInRing(north, east, inner))) continue;
+      return true;
     }
     return false;
+  }
+
+  private outerContains(index: number, north: number, east: number, col: number): boolean {
+    let inside = false;
+    for (const [n0, e0, n1, e1] of this.colEdges[index]![col]!) {
+      const crosses = e0 > east !== e1 > east && north < ((n1 - n0) * (east - e0)) / (e1 - e0 + 0) + n0;
+      if (crosses) inside = !inside;
+    }
+    return inside;
   }
 
   private clampCol(east: number): number {

@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { polygonsContainPoint, WaterPolygonIndex, type WaterPolygon } from "../../src/world/waterMask";
+import { polygonsContainPoint, WaterPolygonIndex, waterOuterRing, type WaterPolygon } from "../../src/world/waterMask";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
 
@@ -17,7 +17,7 @@ function polygonBounds(polygons: WaterPolygon[]): { minN: number; maxN: number; 
   let minE = Infinity;
   let maxE = -Infinity;
   for (const poly of polygons) {
-    for (const [north, east] of poly.ring) {
+    for (const [north, east] of waterOuterRing(poly)) {
       minN = Math.min(minN, north);
       maxN = Math.max(maxN, north);
       minE = Math.min(minE, east);

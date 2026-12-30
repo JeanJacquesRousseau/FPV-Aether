@@ -1,0 +1,23 @@
+{
+  "cols": 732,
+  "rows": 745,
+  "cellM": 5,
+  "minNorth": -2597,
+  "minEast": -1526,
+  "seaLevelM": 0,
+  "positive": "down",
+  "source": "GEBCO_2020 blended with a coastline ramp",
+  "encoding": "uint8",
+  "ids": {
+    "grass": 1,
+    "asphalt": 2,
+    "concrete": 3,
+    "wood": 4,
+    "snow": 5,
+    "sand": 6,
+    "rock": 7,
+    "building": 8,
+    "landmark": 9,
+    "water": 10
+  }
+}
