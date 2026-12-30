@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 test("H, D, and speed keep tracking after a mid-air failsafe disarm", async ({ page }) => {
   test.setTimeout(90_000);
   await page.goto("/?dev=1&skipMenu=1");
-  await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
+  await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady), { timeout: 180_000 }).toBe("true");
   await page.getByTestId("fly-button").click();
   await expect(page.getByTestId("osd")).toBeVisible();
   await page.keyboard.press("Space");

@@ -6,6 +6,8 @@ import type { AircraftDefinition } from "../data/aircraftCatalog";
 import type { CameraRig } from "../render/cameras";
 import type { GeodataWorld } from "../world/geodataWorld";
 import type { World } from "../world/types";
+import { QUALITY_BUDGETS } from "../environment/quality";
+import type { QualityTier } from "../environment/types";
 import { PreloadSession, type PreloadSnapshot } from "./session";
 
 const MALECON_EXTRAS = [
@@ -37,7 +39,27 @@ export interface PreloadHost {
   world: World | null;
   aircraft: AircraftDefinition;
   prepareLooks: () => Promise<void>;
+  /** Active graphics tier. Environment work after this change can extend the variant list. */
+  quality: QualityTier;
   onProgress: (snapshot: PreloadSnapshot) => void;
+}
+
+export interface PreloadMaterialVariant {
+  shadows: boolean;
+  shadowMapSize: number;
+  cameras: Array<"fpv" | "chase">;
+}
+
+/**
+ * Material variants the active tier can draw. Low has no shadow programs.
+ * Medium and high compile the shadow path at that tier's map size.
+ */
+export function preloadMaterialVariants(tier: QualityTier): PreloadMaterialVariant[] {
+  const budget = QUALITY_BUDGETS[tier];
+  const cameras: Array<"fpv" | "chase"> = ["fpv", "chase"];
+  const variants: PreloadMaterialVariant[] = [{ shadows: false, shadowMapSize: 0, cameras }];
+  if (budget.shadows > 0) variants.push({ shadows: true, shadowMapSize: budget.shadows, cameras });
+  return variants;
 }
 
 function isGeodata(world: World | null): world is GeodataWorld {
@@ -59,22 +81,23 @@ async function fetchAndDecode(url: string): Promise<void> {
   const response = await fetch(assetUrl(url));
   if (!response.ok) return;
   if (url.endsWith(".webp") || (response.headers.get("content-type") ?? "").includes("image")) {
-    const blob = await response.blob();
-    if (typeof createImageBitmap === "function") await createImageBitmap(blob);
+    // Fetch the bytes only. Decoding a second bitmap here would duplicate the
+    // texture upload on a shared-memory GPU.
+    await response.arrayBuffer();
     return;
   }
   if (url.endsWith(".json")) await response.json();
   else await response.arrayBuffer();
 }
 
-function uploadTextures(renderer: THREE.WebGLRenderer, root: THREE.Object3D): number {
+async function uploadTextures(renderer: THREE.WebGLRenderer, root: THREE.Object3D): Promise<number> {
   let uploaded = 0;
   const seen = new Set<THREE.Texture>();
+  const pending: THREE.Texture[] = [];
   const consider = (value: unknown) => {
     if (value instanceof THREE.Texture && !seen.has(value)) {
       seen.add(value);
-      renderer.initTexture(value);
-      uploaded += 1;
+      pending.push(value);
     }
   };
   root.traverse((obj) => {
@@ -91,6 +114,12 @@ function uploadTextures(renderer: THREE.WebGLRenderer, root: THREE.Object3D): nu
   if (root instanceof THREE.Scene) {
     consider(root.background);
     consider(root.environment);
+  }
+  // One texture at a time. A Vega-class shared-memory GPU should not see a burst of uploads.
+  for (const texture of pending) {
+    renderer.initTexture(texture);
+    uploaded += 1;
+    if (uploaded % 4 === 0) await Promise.resolve();
   }
   return uploaded;
 }
@@ -110,7 +139,8 @@ async function warmPhysics(aircraft: AircraftDefinition, world: World): Promise<
 }
 
 function warmFrames(renderer: THREE.WebGLRenderer, scene: THREE.Scene, cameras: THREE.Camera[]): void {
-  const target = new THREE.WebGLRenderTarget(96, 54);
+  // 96×54 is enough to compile draw paths without a full-screen transient target.
+  const target = new THREE.WebGLRenderTarget(96, 54, { depthBuffer: true, stencilBuffer: false });
   const previous = renderer.getRenderTarget();
   renderer.setRenderTarget(target);
   for (const camera of cameras) {
@@ -126,7 +156,7 @@ export async function runPreload(host: PreloadHost): Promise<void> {
 
   session.begin("map");
   publish();
-  if (isGeodata(host.world)) host.world.preloadAllChunks();
+  if (isGeodata(host.world)) await host.world.preloadAllChunksCached();
   session.advance(1);
   publish();
 
@@ -148,21 +178,22 @@ export async function runPreload(host: PreloadHost): Promise<void> {
 
   session.begin("textures");
   publish();
-  uploadTextures(host.renderer, host.scene);
+  await uploadTextures(host.renderer, host.scene);
   session.advance(1);
   publish();
 
   const shaderT0 = performance.now();
   session.begin("shaders");
   publish();
-  const cameras = [host.rig.fpv, host.rig.chase];
-  for (const shadows of [false, true]) {
-    host.renderer.shadowMap.enabled = shadows;
-    for (const camera of cameras) {
+  const variants = preloadMaterialVariants(host.quality);
+  for (const variant of variants) {
+    host.renderer.shadowMap.enabled = variant.shadows;
+    for (const cameraName of variant.cameras) {
+      const camera = cameraName === "fpv" ? host.rig.fpv : host.rig.chase;
       await host.renderer.compileAsync(host.scene, camera);
     }
   }
-  host.renderer.shadowMap.enabled = false;
+  host.renderer.shadowMap.enabled = QUALITY_BUDGETS[host.quality].shadows > 0;
   const marks = ((globalThis as { __aetherLoadMarks?: Record<string, number> }).__aetherLoadMarks ??= {});
   marks["shader-compile"] = performance.now() - shaderT0;
   session.advance(1);

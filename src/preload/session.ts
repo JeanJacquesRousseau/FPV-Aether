@@ -32,6 +32,14 @@ export function preloadLabel(stage: PreloadStage | "done", percent: number): str
   return `${STAGE_LABEL[stage]} ${Math.max(0, Math.min(100, Math.round(percent)))}%`;
 }
 
+/** Labels on the branded loader. */
+export function bootStageLabel(stage: PreloadStage | "done"): string {
+  if (stage === "done") return "Ready";
+  if (stage === "physics") return "Warming physics";
+  if (stage === "shaders" || stage === "warmup") return "Compiling graphics";
+  return "Downloading map";
+}
+
 export function armingPrompt(snapshot: PreloadSnapshot): string | null {
   if (snapshot.done) return null;
   return `Loading… ${Math.max(0, Math.min(99, Math.round(snapshot.percent)))}%`;

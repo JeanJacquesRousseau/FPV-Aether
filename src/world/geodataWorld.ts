@@ -10,6 +10,13 @@ import { resolveSpawn } from "../data/locationsCatalog";
 import { RELEASE_PROFILE } from "../release/profile";
 import { openDataAttributions } from "./attributions";
 import { buildBvh, installBvh } from "./bvh";
+import {
+  geometryFromPack,
+  packGeometry,
+  readChunkCache,
+  writeChunkCache,
+  type PackedChunk,
+} from "./chunkGeometryCache";
 import { invalidateCollisionRoot, prepareCollisionRoot, raycastNedLocal } from "./nedCollision";
 import { invalidateSphereSweepCache } from "./sphereSweep";
 import { buildBuildingsMesh, buildTerrainSurfaces, type BuildingFootprint } from "./meshBuild";
@@ -86,6 +93,8 @@ export class GeodataWorld implements World {
   private materialHeader: RasterHeader | null = null;
   private materialValues: Uint8Array | null = null;
   private chunksFullyLoaded = false;
+  private chunkCache = new Map<string, PackedChunk>();
+  private chunkWrites = new Map<string, PackedChunk>();
   private readonly heroMaterialCache = new Map<number, Map<number, SurfaceMaterial>>();
   private readonly waterCache = new Map<number, Map<number, boolean>>();
   /** Per 512 m chunk: 256 x 256 cells of 2 m. 0 = unknown, 1 = land, 2 = water. */
@@ -317,6 +326,20 @@ export class GeodataWorld implements World {
     this.chunksFullyLoaded = true;
     const marks = ((globalThis as { __aetherLoadMarks?: Record<string, number> }).__aetherLoadMarks ??= {});
     marks["all-chunks"] = performance.now() - t0;
+  }
+
+  /** Same as preloadAllChunks, but reuses chunk geometry cached from an earlier visit. */
+  async preloadAllChunksCached(): Promise<void> {
+    if (!this.grid || !this.manifest) return;
+    const ids = this.manifest.chunks.filter((chunk) => this.chunkIntersectsMap(chunk.id)).map((chunk) => chunk.id);
+    this.chunkCache = await readChunkCache(this.location.id, ids);
+    const marks = ((globalThis as { __aetherLoadMarks?: Record<string, number> }).__aetherLoadMarks ??= {});
+    marks["chunk-cache-hits"] = this.chunkCache.size;
+    this.preloadAllChunks();
+    const writes: Promise<void>[] = [];
+    for (const [chunkId, packed] of this.chunkWrites) writes.push(writeChunkCache(this.location.id, chunkId, packed));
+    await Promise.all(writes);
+    this.chunkWrites.clear();
   }
 
   setStreamingFocus(position: Vec3, _velocity: Vec3): void {
@@ -659,8 +682,19 @@ export class GeodataWorld implements World {
     const minN = (ns ?? 0) * size;
     const minE = (es ?? 0) * size;
     const waterAt = (north: number, east: number, elevationM: number) => this.isWaterAt(north, east, elevationM);
-    const surfaces = buildTerrainSurfaces(this.grid, minN, minE, size, waterAt, 2);
-    const collisionSurfaces = buildTerrainSurfaces(this.grid, minN, minE, size, waterAt, 1);
+    const cached = this.chunkCache.get(id);
+    const surfaces = cached
+      ? {
+          land: cached.land ? terrainMesh(cached.land, "land") : null,
+          water: cached.water ? terrainMesh(cached.water, "water") : null,
+        }
+      : buildTerrainSurfaces(this.grid, minN, minE, size, waterAt, 2);
+    const collisionSurfaces = cached
+      ? {
+          land: cached.collisionLand ? terrainMesh(cached.collisionLand, "land") : null,
+          water: cached.collisionWater ? terrainMesh(cached.collisionWater, "water") : null,
+        }
+      : buildTerrainSurfaces(this.grid, minN, minE, size, waterAt, 1);
     if (surfaces.land) {
       surfaces.land.name = `terrain-${id}`;
       surfaces.land.userData.surface = "terrain";
@@ -693,13 +727,27 @@ export class GeodataWorld implements World {
       return footprintInChunk(building, minN, minE, size);
     });
     if (buildings.length > 0) {
-      const mesh = buildBuildingsMesh(buildings, this.grid);
+      const mesh = cached?.buildings ? buildingMesh(cached.buildings, buildings[0]?.material ?? "concrete") : buildBuildingsMesh(buildings, this.grid);
       mesh.name = `buildings-${id}`;
       this.visualRoot.add(mesh);
       const collision = mesh.clone();
       collision.name = `collision-buildings-${id}`;
       this.collisionRoot.add(collision);
       this.addNedCollider(collision);
+    }
+    if (!cached) {
+      const packed: PackedChunk = {};
+      const land = this.visualRoot.getObjectByName(`terrain-${id}`);
+      const water = this.visualRoot.getObjectByName(`water-${id}`);
+      const collisionLand = this.collisionRoot.getObjectByName(`collision-terrain-${id}`);
+      const collisionWater = this.collisionRoot.getObjectByName(`collision-water-${id}`);
+      const building = this.visualRoot.getObjectByName(`buildings-${id}`);
+      if (land instanceof THREE.Mesh) packed.land = packGeometry(land.geometry);
+      if (water instanceof THREE.Mesh) packed.water = packGeometry(water.geometry);
+      if (collisionLand instanceof THREE.Mesh) packed.collisionLand = packGeometry(collisionLand.geometry);
+      if (collisionWater instanceof THREE.Mesh) packed.collisionWater = packGeometry(collisionWater.geometry);
+      if (building instanceof THREE.Mesh) packed.buildings = packGeometry(building.geometry);
+      this.chunkWrites.set(id, packed);
     }
     buildBvh(this.collisionRoot);
     buildBvh(this.collisionNed);
@@ -1217,6 +1265,33 @@ export class GeodataWorld implements World {
       this.landmarkCollisionReady = false;
     }
   }
+}
+
+function terrainMesh(packed: PackedChunk["land"], surface: "land" | "water"): THREE.Mesh {
+  const geometry = geometryFromPack(packed!);
+  const material =
+    surface === "water"
+      ? new THREE.MeshStandardMaterial({ color: 0x2f6f8f, roughness: 0.18, metalness: 0.04, name: "water" })
+      : new THREE.MeshStandardMaterial({ color: 0x6d7f58, roughness: 0.95, metalness: 0, name: "terrain" });
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.receiveShadow = true;
+  mesh.userData.surface = surface === "water" ? "water" : "terrain";
+  return mesh;
+}
+
+function buildingMesh(packed: NonNullable<PackedChunk["buildings"]>, materialName: string): THREE.Mesh {
+  const geometry = geometryFromPack(packed);
+  const material = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    vertexColors: true,
+    roughness: 0.82,
+    metalness: 0.02,
+    side: THREE.DoubleSide,
+  });
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.userData.surface = "building";
+  mesh.userData.material = materialName;
+  return mesh;
 }
 
 function openSeaPlane(

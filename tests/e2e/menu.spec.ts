@@ -4,16 +4,22 @@ async function waitReady(page: Page): Promise<void> {
   await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady), { timeout: 180_000 }).toBe("true");
 }
 
+async function waitMenu(page: Page): Promise<void> {
+  await waitReady(page);
+  await expect(page.getByTestId("boot-loader")).toBeHidden();
+}
+
 test.describe("launch menu", () => {
   test("keyboard moves through Start, Options, Controls, and Back", async ({ page }) => {
     test.setTimeout(180_000);
     await page.goto("/");
+    await waitMenu(page);
     await expect(page.getByTestId("fly-button")).toBeVisible();
     await page.keyboard.press("ArrowDown");
     await page.keyboard.press("Enter");
     await expect(page.getByRole("heading", { name: "Options" })).toBeVisible();
     await page.keyboard.press("Escape");
-    await expect(page.getByTestId("menu-controls")).toBeVisible();
+    await expect(page.getByTestId("fly-button")).toBeVisible();
     await page.keyboard.press("ArrowDown");
     await page.keyboard.press("ArrowDown");
     await page.keyboard.press("Enter");
@@ -39,6 +45,7 @@ test.describe("launch menu", () => {
       navigator.getGamepads = () => [pad as unknown as Gamepad];
     });
     await page.goto("/");
+    await waitMenu(page);
     await expect(page.getByTestId("fly-button")).toBeVisible();
     const pulse = async (index: number) => {
       await page.evaluate((button) => {
@@ -64,9 +71,11 @@ test.describe("launch menu", () => {
   test("Options HUD choice persists across reload", async ({ page }) => {
     test.setTimeout(240_000);
     await page.goto("/");
+    await waitMenu(page);
     await page.getByTestId("menu-options").click();
     await page.getByTestId("menu-osd-look").selectOption("analog");
     await page.reload();
+    await waitMenu(page);
     await page.getByTestId("menu-options").click();
     await expect(page.getByTestId("menu-osd-look")).toHaveValue("analog");
   });
@@ -74,10 +83,12 @@ test.describe("launch menu", () => {
   test("Start during preload shows progress, then flies", async ({ page }) => {
     test.setTimeout(240_000);
     await page.goto("/");
-    await page.getByTestId("fly-button").click();
+    await expect(page.getByTestId("boot-start")).toBeVisible({ timeout: 180_000 });
+    await page.getByTestId("boot-start").click();
     const ready = await page.evaluate(() => document.body.dataset.simReady);
     if (ready !== "true") {
-      await expect(page.getByTestId("preload-start-label")).toContainText("Loading");
+      await expect(page.getByTestId("boot-loader")).toBeVisible();
+      await expect(page.getByTestId("boot-stage")).toHaveText(/Downloading map|Compiling graphics|Warming physics|Ready/);
     }
     await waitReady(page);
     await expect(page.locator("body")).toHaveClass(/flying/);
@@ -89,7 +100,7 @@ test.describe("launch menu", () => {
     await page.getByTestId("fly-button").click();
     await expect(page.locator("body")).toHaveClass(/flying/);
     if ((await page.evaluate(() => document.body.dataset.simReady)) !== "true") {
-      await page.keyboard.press("Enter");
+      await page.keyboard.press("Space");
       await expect(page.locator("body")).toContainText(/Loading… \d+%/);
     }
   });
@@ -97,7 +108,7 @@ test.describe("launch menu", () => {
   test("Esc pauses mid-flight and resume does not spike, and menu cross does not arm", async ({ page }) => {
     test.setTimeout(240_000);
     await page.goto("/");
-    await waitReady(page);
+    await waitMenu(page);
     await page.getByTestId("fly-button").click();
     await expect(page.locator("body")).toHaveClass(/flying/);
     await page.keyboard.press("Enter");

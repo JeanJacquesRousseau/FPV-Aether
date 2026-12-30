@@ -34,6 +34,7 @@ export function prepareCollisionRoot(root: THREE.Object3D): void {
 export function invalidateCollisionRoot(root: THREE.Object3D): void {
   root.userData.collisionReady = false;
   root.userData.collisionMeshes = undefined;
+  root.userData.sweepCandidates = undefined;
 }
 
 export function collisionMeshes(root: THREE.Object3D): THREE.Mesh[] {
@@ -112,7 +113,16 @@ export function raycastNedLocal(
   raycaster.set(rayOrigin, rayDirection);
   const previousFirstHitOnly = raycaster.firstHitOnly;
   if (options?.skipGround) raycaster.firstHitOnly = false;
-  const hits = raycaster.intersectObject(root, true);
+  const hits: THREE.Intersection[] = [];
+  const ray = raycaster.ray;
+  for (const mesh of collisionMeshes(root)) {
+    if (!mesh.visible) continue;
+    if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+    const bounds = mesh.geometry.boundingBox;
+    if (bounds && !ray.intersectsBox(bounds)) continue;
+    mesh.raycast(raycaster, hits);
+  }
+  hits.sort((a, b) => a.distance - b.distance);
   raycaster.firstHitOnly = previousFirstHitOnly;
   const hit = options?.skipGround
     ? hits.find((item) => {

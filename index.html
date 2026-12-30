@@ -4,11 +4,203 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Aether FPV</title>
+    <meta name="theme-color" content="#1f1f1f" />
+    <link rel="manifest" href="%BASE_URL%manifest.webmanifest" />
     <link rel="icon" href="%BASE_URL%favicon.svg" type="image/svg+xml" />
     <link rel="icon" href="%BASE_URL%favicon.ico" sizes="any" />
-    <link rel="stylesheet" href="/src/styles.css" />
+    <style>
+      html, body { margin: 0; height: 100%; background: #262626; color: #f2f2f2; }
+      #boot-loader {
+        position: fixed; inset: 0; z-index: 40;
+        display: flex; align-items: center; justify-content: center;
+        background: #262626;
+        font-family: "Segoe UI", sans-serif;
+        transition: opacity 400ms ease;
+      }
+      #boot-loader.boot-handoff { opacity: 0; pointer-events: none; }
+      #boot-loader[hidden] { display: none; }
+      .boot-card { width: min(440px, calc(100% - 32px)); text-align: center; }
+      .boot-kicker { margin: 0; letter-spacing: 0.18em; text-transform: uppercase; color: #39ff7a; font-size: 12px; }
+      .boot-card h1 { margin: 8px 0 4px; font-size: 48px; font-weight: 600; letter-spacing: 0.02em; color: #f2f2f2; }
+      .boot-sub { margin: 0 0 18px; color: #c4c4c4; font-size: 14px; }
+      .boot-drone { width: 168px; height: 92px; margin: 0 auto 16px; display: block; filter: drop-shadow(0 0 3px #39ff7a); }
+      .boot-prop { transform-box: fill-box; transform-origin: center; will-change: transform; animation: boot-spin 0.45s linear infinite; }
+      .boot-prop-rev { animation-direction: reverse; }
+      @keyframes boot-spin { to { transform: rotate(360deg); } }
+      .boot-meter { height: 6px; border-radius: 99px; background: #454545; overflow: hidden; }
+      #boot-bar { height: 100%; width: 0%; background: #39ff7a; transition: width 240ms ease; }
+      .boot-row { display: flex; justify-content: space-between; margin-top: 8px; color: #f2f2f2; font-size: 13px; }
+      .boot-tips { position: relative; height: 2.6em; margin: 16px 0 0; color: #c4c4c4; font-size: 13px; }
+      .boot-tips span { position: absolute; inset: 0; opacity: 0; animation: boot-tip 24s linear infinite; }
+      .boot-tips span:nth-child(1) { animation-delay: 0s; }
+      .boot-tips span:nth-child(2) { animation-delay: 4s; }
+      .boot-tips span:nth-child(3) { animation-delay: 8s; }
+      .boot-tips span:nth-child(4) { animation-delay: 12s; }
+      .boot-tips span:nth-child(5) { animation-delay: 16s; }
+      .boot-tips span:nth-child(6) { animation-delay: 20s; }
+      @keyframes boot-tip { 0%, 14% { opacity: 1; } 18%, 100% { opacity: 0; } }
+      #boot-start { margin-top: 16px; padding: 8px 18px; border-radius: 8px; border: 1px solid #767676; background: #333333; color: #f2f2f2; }
+      #boot-start:focus-visible { outline: 2px solid #39ff7a; outline-offset: 2px; }
+      @media (prefers-reduced-motion: reduce) {
+        .boot-prop, .boot-tips span { animation: none; }
+        .boot-tips span { opacity: 0; }
+        .boot-tips span:first-child { opacity: 1; }
+        #boot-bar, #boot-loader { transition: none; }
+      }
+    </style>
   </head>
   <body>
+    <div id="boot-loader" data-testid="boot-loader" role="status" aria-live="polite">
+      <div class="boot-card">
+        <svg class="boot-drone" viewBox="0 0 168 92" aria-hidden="true">
+          <g fill="none" stroke="#d8ffe4" stroke-width="2">
+            <rect x="62" y="34" width="44" height="24" rx="6"/>
+            <path d="M62 42 H28 M106 42 H140 M62 50 H34 M106 50 H134"/>
+            <circle cx="28" cy="28" r="16"/>
+            <circle cx="140" cy="28" r="16"/>
+            <circle cx="34" cy="66" r="16"/>
+            <circle cx="134" cy="66" r="16"/>
+          </g>
+          <g class="boot-prop" stroke="#39ff7a" stroke-width="2">
+            <path d="M16 28 H40 M28 16 V40"/>
+          </g>
+          <g class="boot-prop boot-prop-rev" stroke="#39ff7a" stroke-width="2">
+            <path d="M128 28 H152 M140 16 V40"/>
+          </g>
+          <g class="boot-prop boot-prop-rev" stroke="#39ff7a" stroke-width="2">
+            <path d="M22 66 H46 M34 54 V78"/>
+          </g>
+          <g class="boot-prop" stroke="#39ff7a" stroke-width="2">
+            <path d="M122 66 H146 M134 54 V78"/>
+          </g>
+        </svg>
+        <p class="boot-kicker">DJI Goggles</p>
+        <h1>Aether FPV</h1>
+        <p class="boot-sub">Puerto Plata Malecón</p>
+        <div class="boot-meter"><div id="boot-bar"></div></div>
+        <div class="boot-row"><span id="boot-stage" data-testid="boot-stage">Downloading map</span><span id="boot-percent" data-testid="boot-percent">0%</span></div>
+        <p class="boot-tips" data-testid="boot-tips">
+          <span>Space arms · Cross on the DualShock 4</span>
+          <span>R / F throttle · Left stick up and down</span>
+          <span>M changes flight mode · L1</span>
+          <span>C switches camera · the pad camera button</span>
+          <span>H toggles the HUD</span>
+          <span>Options opens the menu</span>
+        </p>
+        <button type="button" id="boot-start" data-testid="boot-start" hidden>Start</button>
+      </div>
+    </div>
+    <script>
+      (function () {
+        var base = "%BASE_URL%";
+        if (!base || base.charAt(base.length - 1) !== "/") base += "/";
+        var bar = document.getElementById("boot-bar");
+        var stageEl = document.getElementById("boot-stage");
+        var pctEl = document.getElementById("boot-percent");
+        var shown = 0;
+        var download = 0;
+        var preload = 0;
+        var finished = false;
+        function paint() {
+          var next = finished ? 100 : Math.min(99, download * 55 + preload * 44);
+          if (next < shown) next = shown;
+          shown = next;
+          if (bar) bar.style.width = shown.toFixed(2) + "%";
+          if (pctEl) pctEl.textContent = Math.round(shown) + "%";
+          document.body.dataset.bootPercent = String(Math.round(shown));
+        }
+        function scriptBytes() {
+          var entries = performance.getEntriesByType("resource");
+          var sum = 0;
+          for (var i = 0; i < entries.length; i++) {
+            var entry = entries[i];
+            if (entry.initiatorType === "script" || /\.m?js($|\?)/.test(entry.name) || entry.name.indexOf("/src/") >= 0) {
+              sum += entry.encodedBodySize || entry.transferSize || 0;
+            }
+          }
+          return sum;
+        }
+        window.__aetherBoot = {
+          setPreload: function (label, fraction) {
+            preload = Math.max(preload, Math.max(0, Math.min(1, fraction || 0)));
+            if (stageEl && label) stageEl.textContent = label;
+            paint();
+          },
+          ready: function () {
+            finished = true;
+            download = 1;
+            preload = 1;
+            if (stageEl) stageEl.textContent = "Ready";
+            paint();
+          },
+          hide: function () {
+            var root = document.getElementById("boot-loader");
+            if (!root) return;
+            root.classList.add("boot-handoff");
+            var done = function () { root.hidden = true; };
+            if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) done();
+            else window.setTimeout(done, 420);
+          },
+          onStart: function (handler) {
+            var button = document.getElementById("boot-start");
+            if (!button) return;
+            button.hidden = false;
+            button.addEventListener("click", handler);
+          }
+        };
+        paint();
+        var scriptBudget = 0;
+        var assetGot = 0;
+        var assetTotal = 0;
+        function refreshDownload() {
+          var scripts = scriptBytes();
+          var total = assetTotal + scriptBudget;
+          var got = assetGot + Math.min(scripts, scriptBudget || scripts);
+          download = total > 0 ? Math.max(download, Math.min(1, got / total)) : download;
+          paint();
+        }
+        function pull(path, fallback) {
+          return fetch(base + path).then(function (response) {
+            var length = Number(response.headers.get("content-length")) || fallback || 0;
+            if (!response.body || !response.body.getReader) {
+              assetGot += length;
+              refreshDownload();
+              return;
+            }
+            var reader = response.body.getReader();
+            var got = 0;
+            function step() {
+              return reader.read().then(function (chunk) {
+                if (chunk.done) {
+                  if (length > got) assetGot += length - got;
+                  refreshDownload();
+                  return;
+                }
+                got += chunk.value.byteLength;
+                assetGot += chunk.value.byteLength;
+                refreshDownload();
+                return step();
+              });
+            }
+            return step();
+          }).catch(function () {
+            assetGot += fallback || 0;
+            refreshDownload();
+          });
+        }
+        fetch(base + "data/load-manifest.json").then(function (response) { return response.json(); }).then(function (manifest) {
+          scriptBudget = manifest.scriptBytes || 0;
+          var assets = manifest.assets || [];
+          for (var i = 0; i < assets.length; i++) assetTotal += assets[i].bytes || 0;
+          refreshDownload();
+          return Promise.all(assets.map(function (asset) { return pull(asset.path, asset.bytes || 0); }));
+        }).catch(function () {}).then(function () {
+          download = Math.max(download, assetTotal > 0 ? Math.min(1, assetGot / Math.max(assetTotal, 1)) : download);
+          refreshDownload();
+        });
+        window.setInterval(refreshDownload, 200);
+      })();
+    </script>
     <div id="app">
       <canvas id="sim-canvas" data-testid="sim-canvas"></canvas>
 

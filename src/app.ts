@@ -63,10 +63,14 @@ import {
 import { PUERTO_PLATA_CALM_SUNNY } from "./environment/releasePreset";
 import { BUILD_SHA } from "./buildInfo";
 import { appBaseUrl, assetUrl } from "./assetUrl";
-import { PreloadSession, armingPrompt, type PreloadSnapshot } from "./preload/session";
+import { PreloadSession, armingPrompt, bootStageLabel, type PreloadSnapshot } from "./preload/session";
 import type { GameMenu } from "./ui/gameMenu";
 
 export async function startApp(): Promise<void> {
+  const skipMenuBoot = new URLSearchParams(window.location.search).get("skipMenu") === "1";
+  if (skipMenuBoot) {
+    (window as unknown as { __aetherBoot?: { hide: () => void } }).__aetherBoot?.hide();
+  }
   const canvas = requireElement<HTMLCanvasElement>("sim-canvas");
   const renderer = createRenderer(canvas);
   (window as unknown as { __aetherRendererInfo?: () => { programs: number; textures: number } }).__aetherRendererInfo = () => ({
@@ -382,7 +386,16 @@ export async function startApp(): Promise<void> {
   let resumeCatch = false;
   let osdHintOverride: string | null = null;
   input.setMenuCaptured(true);
+  const boot = (window as unknown as {
+    __aetherBoot?: {
+      setPreload: (label: string, fraction: number) => void;
+      ready: () => void;
+      hide: () => void;
+      onStart: (handler: () => void) => void;
+    };
+  }).__aetherBoot;
   const publishPreload = (snapshot: PreloadSnapshot) => {
+    boot?.setPreload(bootStageLabel(snapshot.stage), snapshot.percent / 100);
     gameMenu?.setProgress(snapshot, devCatalog);
     const startLabel = document.getElementById("preload-label-start");
     const startBar = document.getElementById("preload-bar-start");
@@ -400,6 +413,7 @@ export async function startApp(): Promise<void> {
     rig,
     world,
     aircraft,
+    quality: weatherSettings.quality,
     prepareLooks: async () => {
       osd.setVisible(true);
       await osd.preloadAnalog();
@@ -410,7 +424,13 @@ export async function startApp(): Promise<void> {
       preloadDone = snapshot.done;
       if (snapshot.done) {
         document.body.dataset.simReady = "true";
-        if (startWhenReady) setFlying(true);
+        boot?.ready();
+        if (startWhenReady || skipMenu) {
+          boot?.hide();
+          if (startWhenReady) setFlying(true);
+        } else {
+          boot?.hide();
+        }
       }
     },
   }).catch((error: unknown) => {
@@ -419,14 +439,17 @@ export async function startApp(): Promise<void> {
   void preloadTask;
   };
 
-  requireElement("fly-button").addEventListener("click", () => {
+  const requestStart = () => {
     if (preloadDone || skipMenu) {
+      boot?.hide();
       setFlying(true);
       return;
     }
     startWhenReady = true;
     gameMenu?.show("progress");
-  });
+  };
+  requireElement("fly-button").addEventListener("click", requestStart);
+  if (!skipMenu) boot?.onStart(requestStart);
   document.getElementById("menu-progress-cancel")?.addEventListener("click", () => {
     startWhenReady = false;
     gameMenu?.show("root");

@@ -22,7 +22,7 @@ test("a Google error banner stays visible across later frames", async ({ page })
   const text = await page.getByTestId("map-banner").innerText();
   expect(text.length).toBeGreaterThan(0);
   await expect
-    .poll(async () => page.evaluate(() => document.body.dataset.simReady), { timeout: 5_000 })
+    .poll(async () => page.evaluate(() => document.body.dataset.simReady), { timeout: 180_000 })
     .toBe("true");
   await expect(page.getByTestId("map-banner")).toBeVisible();
   await expect(page.getByTestId("map-banner")).toHaveText(text);

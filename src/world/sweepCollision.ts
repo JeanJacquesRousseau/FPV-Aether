@@ -30,6 +30,51 @@ function miss(): SweepCollisionHit {
   };
 }
 
+interface CachedTriangle {
+  mesh: THREE.Mesh;
+  tri: ExtendedTriangle;
+  box: Box3;
+}
+
+interface CandidateCache {
+  box: Box3;
+  tris: CachedTriangle[];
+}
+
+const candidateScratch = new THREE.Box3();
+
+/** Triangles whose bounds overlap the sweep box. Rebuilt only when the sweep leaves the cached box. */
+function candidateTriangles(root: THREE.Object3D, sweep: Box3): CachedTriangle[] {
+  const caches = (root.userData.sweepCandidates as CandidateCache[] | undefined) ?? [];
+  const cached = caches.find((item) => item.box.containsBox(sweep));
+  if (cached) return cached.tris.filter((item) => item.box.intersectsBox(sweep));
+  const box = sweep.clone().expandByScalar(0.08);
+  const tris: CachedTriangle[] = [];
+  for (const mesh of collisionMeshes(root)) {
+    const tree = mesh.geometry.boundsTree as MeshBVH | undefined;
+    if (!tree) continue;
+    if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+    const bounds = mesh.geometry.boundingBox;
+    if (bounds && !box.intersectsBox(bounds)) continue;
+    tree.shapecast({
+      intersectsBounds: (node: Box3) => node.intersectsBox(box),
+      intersectsTriangle: (triangle: ExtendedTriangle) => {
+        candidateScratch.makeEmpty();
+        candidateScratch.expandByPoint(triangle.a);
+        candidateScratch.expandByPoint(triangle.b);
+        candidateScratch.expandByPoint(triangle.c);
+        if (!candidateScratch.intersectsBox(box)) return false;
+        tris.push({ mesh, tri: triangle.clone(), box: candidateScratch.clone() });
+        return false;
+      },
+    });
+  }
+  caches.push({ box, tris });
+  if (caches.length > 16) caches.shift();
+  root.userData.sweepCandidates = caches;
+  return tris.filter((item) => item.box.intersectsBox(sweep));
+}
+
 function materialOf(object: THREE.Object3D): SurfaceMaterial {
   const tagged = object.userData.material as SurfaceMaterial | undefined;
   if (tagged) return tagged;
@@ -83,20 +128,16 @@ export function sweepNedLocal(root: THREE.Object3D, from: Vec3, to: Vec3, radius
 
   const closest = sweepClosest;
   const centre = sweepCentre;
+  const candidates = candidateTriangles(root, sweepBox);
 
-  for (const obj of collisionMeshes(root)) {
-    const tree = obj.geometry.boundsTree as MeshBVH | undefined;
-    if (!tree) continue;
-    if (!obj.geometry.boundingBox) obj.geometry.computeBoundingBox();
-    const bounds = obj.geometry.boundingBox;
-    if (bounds && !sweepBox.intersectsBox(bounds)) continue;
-    tree.shapecast({
-      intersectsBounds: (box: Box3) => box.intersectsBox(sweepBox),
-      intersectsTriangle: (triangle: ExtendedTriangle) => {
+  for (const candidate of candidates) {
+    const triangle = candidate.tri;
+    const obj = candidate.mesh;
+    {
         triangle.closestPointToPoint(start, closest);
         const startGap = closest.distanceTo(start);
         if (startGap <= radius + 1e-4) startedInside = true;
-        if (segmentDistance(triangle, start, end, closest, radius) > radius + 1e-4) return false;
+        if (segmentDistance(triangle, start, end, closest, radius) > radius + 1e-4) continue;
 
         let hitToi = startGap <= radius + 1e-4 ? 0 : 1;
         if (hitToi > 0) {
@@ -133,9 +174,7 @@ export function sweepNedLocal(root: THREE.Object3D, from: Vec3, to: Vec3, radius
           bestMaterial = materialOf(obj);
           hitAny = true;
         }
-        return false;
-      },
-    });
+    }
   }
 
   if (!hitAny && !startedInside) return miss();

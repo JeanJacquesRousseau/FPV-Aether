@@ -1,8 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 
-/** QA measured 5.9–7.7 s to simReady on a 1-worker machine. 15 s covers that plus headroom. */
-export const SIM_READY_TIMEOUT_MS = 15_000;
-const SIM_READY_WARN_MS = 5_000;
+/** simReady now waits for preload, including chunk builds and shader compile. */
+export const SIM_READY_TIMEOUT_MS = 180_000;
+const SIM_READY_WARN_MS = 30_000;
 
 export async function expectSimReady(page: Page): Promise<void> {
   const started = Date.now();

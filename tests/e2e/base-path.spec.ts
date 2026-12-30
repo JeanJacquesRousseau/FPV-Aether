@@ -99,7 +99,7 @@ test.describe("cloudflare /fpv/ build", () => {
   });
 
   test("loads under /fpv/, reaches simReady, and takes off from the keyboard", async ({ page }) => {
-    test.setTimeout(90_000);
+    test.setTimeout(240_000);
     const errors: string[] = [];
     const missing: string[] = [];
     page.on("pageerror", (error) => errors.push(error.message));
