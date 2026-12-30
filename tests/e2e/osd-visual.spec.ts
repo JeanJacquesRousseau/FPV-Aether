@@ -57,7 +57,7 @@ async function freezeScene(page: Page): Promise<void> {
     hook?.setRenderFrozen(false);
     hook?.setPaused(false);
   });
-  await page.waitForTimeout(350);
+  await page.waitForTimeout(220);
   await page.evaluate(() => {
     const hook = (window as unknown as { __AETHER_TEST__?: { setRenderFrozen: (next: boolean) => void; setPaused: (next: boolean) => void } }).__AETHER_TEST__;
     hook?.setPaused(true);
@@ -167,6 +167,7 @@ for (const viewport of VIEWPORTS) {
       ];
 
       for (const shot of shots) {
+        await osdCall(page, "resetPose");
         await shot.setup();
         await freezeScene(page);
         console.log("capturing", look, viewport.width, shot.name);

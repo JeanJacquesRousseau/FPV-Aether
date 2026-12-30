@@ -905,6 +905,7 @@ export async function startApp(): Promise<void> {
       setPaused: (next: boolean) => void;
       setRenderFrozen: (next: boolean) => void;
       setFlightMode: (mode: string) => void;
+      resetPose: () => void;
     };
   }).__AETHER_TEST__ = {
     advance(seconds: number): number {
@@ -935,6 +936,10 @@ export async function startApp(): Promise<void> {
     },
     setFlightMode(mode: string) {
       applyFlightMode(mode);
+    },
+    resetPose() {
+      respawn();
+      osd.resetTimer();
     },
     setBatterySoc(soc: number) {
       const detailed = model as FlightModel & { getSimulator?: AetherPhysicsV1Model["getSimulator"] };
