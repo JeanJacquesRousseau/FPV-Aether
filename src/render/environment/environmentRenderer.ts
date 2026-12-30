@@ -7,11 +7,15 @@ import type { EnvironmentConfig, EnvironmentLocation, QualityTier } from "../../
 import type { ReleasePreset } from "../../environment/releasePreset";
 import type { World } from "../../world/types";
 import { solarPositionForRender } from "./renderCoordinates";
-import { PUERTO_PLATA_CALM_SUNNY } from "../../environment/releasePreset";
+import { PUERTO_PLATA_CALM_SUNNY, RELEASE_EXPOSURE_COMP_EV } from "../../environment/releasePreset";
 import {
   AutoExposure, clearSkyLighting, toneMappingExposureForEv100, type ClearSkyInputs,
 } from "../../environment/clearSky";
-import { applyCalmSea, createSeaHorizonSkirt, seaHorizonSkirtY, setCalmSeaTime, type WaterDepthSampler } from "./calmSeaMaterial";
+import {
+  applyCalmSea, createSeaHorizonSkirt, seaHorizonSkirtY,
+  setCalmSeaEnvironment, setCalmSeaEnvironmentMix, setCalmSeaSun, setCalmSeaTime, type WaterDepthSampler,
+} from "./calmSeaMaterial";
+import { SkyEnvironment } from "./skyEnvironment";
 import { applyMapMaterialAlbedos, materialTableFromWorld, meanTableAlbedo } from "./materialAlbedo";
 import { clampSceneEvToDjiFpv, type DjiColourProfile } from "../../environment/djiFpvCamera";
 import { applyAerialPerspective, createReleaseSkyMaterial } from "./releaseSky";
@@ -123,6 +127,27 @@ export class EnvironmentRenderer {
   private legacySkyMaterial: THREE.Material | null = null;
   private seaMaterials: THREE.MeshStandardMaterial[] = [];
   private seaWorld: World | null = null;
+  /** Cheap change detector for late-streamed chunks: visual child count and descendant count are not
+   *  tracked per frame; the visual root child count plus the art/hero arrival is enough because chunks
+   *  are direct children of the visual root. */
+  private seaScanKey = "";
+  private skyEnvironment: SkyEnvironment | null = null;
+  private seaEnvMap: THREE.Texture | null = null;
+  private seaEnvPending: THREE.Texture | null = null;
+  /** Incremented whenever the sky environment is disposed, so a build in flight does not swap in afterwards. */
+  private seaEnvGeneration = 0;
+  /** Sky-env build state: deferred until after the first rendered frame (simReady), see scheduleSeaEnvironmentBuild. */
+  private seaEnvBuilt = false;
+  private seaEnvBuilding: Promise<void> | null = null;
+  private seaEnvScheduled = false;
+  private seaEnvTimer: ReturnType<typeof setTimeout> | null = null;
+  private seaEnvDisposed = false;
+  private seaEnvMix = 0;
+  private seaEnvFadeStartMs: number | null = null;
+  private seaEnvKey = "";
+  private lastRenderCamera: THREE.Camera | null = null;
+  private seaEnvWaiters: (() => void)[] = [];
+  private readonly seaSunIrradiance = new THREE.Vector3();
   private savedTone: { mapping: THREE.ToneMapping; exposure: number } | null = null;
   private lastReleaseSimTime = 0;
   private lastReleaseDt = 0;
@@ -175,15 +200,21 @@ export class EnvironmentRenderer {
 
   detachWorld(): void {
     this.world = null;
+    // World switch: drop the sky environment; the next release world rebuilds it after its first frame.
+    this.disposeSkyEnvironment();
+    this.seaWorld = null;
   }
 
   registerMaterials(root: THREE.Object3D): void {
     root.traverse((obj) => {
       if (!(obj instanceof THREE.Mesh)) return;
       const materials = Array.isArray(obj.material) ? obj.material : [obj.material];
+      // Only real water. A name match on "sea" also caught art-seawall and malecon-seawall
+      // (surface "landmark") and tagged them as water, which gave the seawall shore foam.
+      const surface = obj.userData.surface;
       const waterMesh =
-        obj.userData.surface === "water" ||
-        /water|sea/i.test(obj.name);
+        surface === "water" ||
+        ((surface === undefined || surface === null) && (/^water[-_]/i.test(obj.name) || materials.some((m) => m.name === "water")));
       for (const material of materials) {
         if (waterMesh || material.userData.surface === "water") {
           material.userData.surface = "water";
@@ -395,11 +426,23 @@ export class EnvironmentRenderer {
       }
       for (const m of this.seaMaterials) setCalmSeaTime(m, simTimeS);
       if (this.world && this.world !== this.seaWorld) this.attachReleaseSea();
+      else if (this.world) this.refreshStreamedSea();
+      this.updateSeaEnvironment();
+      this.updateSeaEnvironmentFade();
+      for (const m of this.seaMaterials) setCalmSeaSun(m, this.releaseSunDir, this.seaSunIrradiance);
     }
     this.frameMs = performance.now() - started;
   }
 
   render(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, fpv: boolean): void {
+    try {
+      this.renderFrame(renderer, scene, camera, fpv);
+    } finally {
+      this.afterFrame(camera);
+    }
+  }
+
+  private renderFrame(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, fpv: boolean): void {
     const useLens = this.lensEffects && QUALITY_BUDGETS[this.quality].lens && fpv && this.wetUniform.value > 0.05;
     if (!useLens) {
       renderer.render(scene, camera);
@@ -468,6 +511,8 @@ export class EnvironmentRenderer {
       (this.precip.material as THREE.Material).dispose();
       this.precip = null;
     }
+    this.seaEnvDisposed = true;
+    this.disposeSkyEnvironment();
     this.target?.dispose();
     this.lensQuad?.geometry.dispose();
     (this.lensQuad?.material as THREE.Material | undefined)?.dispose();
@@ -650,11 +695,18 @@ export class EnvironmentRenderer {
   }
 
 
-  /** Standard is the DJI FPV default. D-Cinelike uses the flatter Neutral curve as an approximation. */
+  /**
+   * Standard is the DJI FPV default and uses Khronos PBR Neutral, which keeps the clear-sky blue
+   * saturated. D-Cinelike uses AgX, the flatter curve.
+   */
   setColourProfile(profile: DjiColourProfile): void {
     this.colourProfile = profile;
     if (!this.releaseActive) return;
-    this.renderer.toneMapping = profile === "d-cinelike" ? THREE.NeutralToneMapping : THREE.AgXToneMapping;
+    this.renderer.toneMapping = this.releaseToneMapping();
+  }
+
+  private releaseToneMapping(): THREE.ToneMapping {
+    return this.colourProfile === "d-cinelike" ? THREE.AgXToneMapping : THREE.NeutralToneMapping;
   }
 
 
@@ -696,7 +748,7 @@ export class EnvironmentRenderer {
     this.releaseActive = active;
     if (active) {
       this.savedTone = { mapping: this.renderer.toneMapping, exposure: this.renderer.toneMappingExposure };
-      this.renderer.toneMapping = this.colourProfile === "d-cinelike" ? THREE.NeutralToneMapping : THREE.AgXToneMapping;
+      this.renderer.toneMapping = this.releaseToneMapping();
       // Exposure is not switched here. applyReleaseLook can run before the first update, while the
       // lights are still the legacy ~1.45 / ~1.05 units. Photometric exposure (~5e-5) with those
       // lights is the black-terrain bug. applyReleaseLighting sets the lux lights and the
@@ -724,8 +776,11 @@ export class EnvironmentRenderer {
     const sampler = waterDepthSampler(this.world);
     this.seaMaterials = applyCalmSea(this.world.getRoot(), {}, sampler);
     const table = materialTableFromWorld(this.world);
-    applyMapMaterialAlbedos(this.world.getRoot(), table);
-    this.mapGroundAlbedo = meanTableAlbedo(table);
+    applyMapMaterialAlbedos(this.world.getRoot(), table, this.world);
+    // Only a table supplied by the world changes the ground albedo used for lighting. The module
+    // MATERIAL_TABLE averages in snow and water, which would shift the sky and bounce lighting.
+    const w = this.world as unknown as { getMaterialTable?: unknown; materialTable?: unknown };
+    this.mapGroundAlbedo = typeof w.getMaterialTable === "function" || w.materialTable ? meanTableAlbedo(table) : null;
     if (!this.seaSkirt) {
       this.seaSkirt = createSeaHorizonSkirt(40000, this.location.origin.elevationM);
       this.scene.add(this.seaSkirt);
@@ -734,6 +789,230 @@ export class EnvironmentRenderer {
     }
     this.seaSkirt.visible = true;
     if (this.releaseSky) applyAerialPerspective(this.seaSkirt.material as THREE.Material, this.releaseSky.uniforms);
+    this.seaScanKey = this.streamKey();
+    this.applySeaEnvironment();
+  }
+
+  /**
+   * Preload hook for the menu preload (FPV Developer, PR #21): builds the sky environment ahead of
+   * time. Safe to call before the world or the release look exist; it then resolves once the
+   * deferred build after the first frame has finished.
+   */
+  getPreloadTasks(): { id: string; run: () => Promise<void> }[] {
+    return [{ id: "sky-env", run: () => this.preloadSkyEnvironment() }];
+  }
+
+  private preloadSkyEnvironment(): Promise<void> {
+    if (this.seaEnvBuilt || this.seaEnvDisposed) return Promise.resolve();
+    if (this.releaseActive && this.releaseSky && this.canCaptureSkyEnvironment()) {
+      return this.buildSeaEnvironment();
+    }
+    return new Promise<void>((resolve) => this.seaEnvWaiters.push(resolve));
+  }
+
+  private canCaptureSkyEnvironment(): boolean {
+    return typeof this.renderer.getRenderTarget === "function" && typeof document !== "undefined";
+  }
+
+  /** Cross-fade duration of the sky reflection after the capture, in ms. */
+  private static readonly SEA_ENV_FADE_MS = 500;
+
+  /**
+   * Called after each rendered frame. The first frame sets simReady, so the sky environment
+   * capture (PMREM shader compiles plus the cube and blur passes) starts after it, in a timer task.
+   */
+  private afterFrame(camera: THREE.Camera): void {
+    this.lastRenderCamera = camera;
+    if (this.seaEnvScheduled || this.seaEnvBuilt || this.seaEnvDisposed) return;
+    if (!this.releaseActive || !this.releaseSky) return;
+    this.seaEnvScheduled = true;
+    this.seaEnvTimer = setTimeout(() => {
+      this.seaEnvTimer = null;
+      if (this.seaEnvDisposed || this.seaEnvBuilt) return;
+      void this.buildSeaEnvironment();
+    }, 0);
+  }
+
+  private buildSeaEnvironment(): Promise<void> {
+    if (this.seaEnvBuilding) return this.seaEnvBuilding;
+    if (this.seaEnvBuilt || this.seaEnvDisposed) return Promise.resolve();
+    this.seaEnvBuilding = this.runSeaEnvironmentBuild().finally(() => {
+      this.seaEnvBuilding = null;
+    });
+    return this.seaEnvBuilding;
+  }
+
+  private async runSeaEnvironmentBuild(): Promise<void> {
+    if (!this.releaseSky || !this.canCaptureSkyEnvironment()) return;
+    const generation = this.seaEnvGeneration;
+    performance.mark?.("sky-env:build-start");
+    if (!this.skyEnvironment) this.skyEnvironment = new SkyEnvironment(this.renderer);
+    const key = this.skyEnvironmentKey();
+    const tex = this.skyEnvironment.update(this.releaseSky, key);
+    this.seaEnvKey = key;
+    if (!tex) return;
+    // Compile the env-map sea variants (and finish the PMREM programs) off the draw path.
+    this.seaEnvPending = tex;
+    await this.compileSeaPrograms();
+    this.seaEnvPending = null;
+    if (this.seaEnvDisposed || generation !== this.seaEnvGeneration) return;
+    this.seaEnvMap = tex;
+    this.seaEnvBuilt = true;
+    // Swap in at mix 0: the env-map program with mix 0 equals the fallback look, then fade to 1.
+    this.seaEnvMix = 0;
+    this.applySeaEnvironment();
+    this.seaEnvFadeStartMs = performance.now();
+    performance.mark?.("sky-env:swap");
+    performance.mark?.("sky-env:ready");
+    this.resolveSeaEnvWaiters();
+  }
+
+  private resolveSeaEnvWaiters(): void {
+    const waiters = this.seaEnvWaiters;
+    this.seaEnvWaiters = [];
+    for (const w of waiters) w();
+  }
+
+  /**
+   * Compile the sea programs with KHR_parallel_shader_compile when available. A proxy mesh shares
+   * the sea materials, so the programs are the ones the visible sea uses.
+   */
+  private async compileSeaPrograms(): Promise<void> {
+    const renderer = this.renderer as THREE.WebGLRenderer & {
+      compileAsync?: (scene: THREE.Object3D, camera: THREE.Camera, targetScene?: THREE.Scene | null) => Promise<unknown>;
+    };
+    const camera = this.lastRenderCamera;
+    if (!camera || this.seaMaterials.length === 0) return;
+    const holder = new THREE.Scene();
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.Float32BufferAttribute([0, 0, 0, 1, 0, 0, 0, 0, 1], 3));
+    geometry.setAttribute("normal", new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0], 3));
+    geometry.setAttribute("uv", new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1], 2));
+    geometry.setAttribute("waterDepthM", new THREE.Float32BufferAttribute([10, 10, 10], 1));
+    // Clones carry the env map, so the env-map variants compile here while the visible sea keeps
+    // drawing the no-envMap program. Material.clone() drops onBeforeCompile, so copy it and the key.
+    const clones: THREE.MeshStandardMaterial[] = [];
+    const meshes = this.seaMaterials.map((m) => {
+      const clone = m.clone();
+      clone.onBeforeCompile = m.onBeforeCompile;
+      clone.customProgramCacheKey = m.customProgramCacheKey;
+      clone.envMap = this.seaEnvPending;
+      clones.push(clone);
+      const mesh = new THREE.Mesh(geometry, clone);
+      mesh.frustumCulled = false;
+      holder.add(mesh);
+      return mesh;
+    });
+    try {
+      if (typeof renderer.compileAsync === "function") await renderer.compileAsync(holder, camera, this.scene);
+      else if (typeof renderer.compile === "function") renderer.compile(holder, camera, this.scene);
+    } catch {
+      // Compilation is an optimisation; the draw will compile if needed.
+    } finally {
+      for (const mesh of meshes) holder.remove(mesh);
+      for (const clone of clones) clone.dispose();
+      geometry.dispose();
+    }
+  }
+
+  private skyEnvironmentKey(): string {
+    const d = this.releaseSunDir;
+    const ill = this.releaseSky!.uniforms.uSunIlluminance!.value as THREE.Vector3;
+    return [d.x.toFixed(4), d.y.toFixed(4), d.z.toFixed(4), ill.x.toFixed(0), ill.y.toFixed(0), ill.z.toFixed(0)].join(",");
+  }
+
+  /** Advance the reflection cross-fade. Wall-clock based, independent of the physics step. */
+  private updateSeaEnvironmentFade(): void {
+    if (this.seaEnvFadeStartMs === null) return;
+    const t = Math.min(1, (performance.now() - this.seaEnvFadeStartMs) / EnvironmentRenderer.SEA_ENV_FADE_MS);
+    const mix = t * t * (3 - 2 * t);
+    this.seaEnvMix = mix;
+    for (const m of this.seaMaterials) setCalmSeaEnvironmentMix(m, mix);
+    if (t >= 1) this.seaEnvFadeStartMs = null;
+  }
+
+  private disposeSkyEnvironment(): void {
+    if (this.seaEnvTimer !== null) clearTimeout(this.seaEnvTimer);
+    this.seaEnvTimer = null;
+    for (const m of this.seaMaterials) {
+      if (m.envMap) {
+        m.envMap = null;
+        m.needsUpdate = true;
+      }
+    }
+    this.skyEnvironment?.dispose();
+    this.skyEnvironment = null;
+    this.seaEnvMap = null;
+    this.seaEnvBuilt = false;
+    this.seaEnvScheduled = false;
+    this.seaEnvMix = 0;
+    this.seaEnvFadeStartMs = null;
+    this.seaEnvGeneration += 1;
+    this.resolveSeaEnvWaiters();
+  }
+
+  /**
+   * Cheap signature of the streamed world: direct child counts of the root and its groups.
+   * Streamed chunks and the Malecón art are added as children, so a new chunk changes the key.
+   * No traversal.
+   */
+  private streamKey(): string {
+    if (!this.world) return "";
+    const root = this.world.getRoot();
+    let key = `${root.children.length}`;
+    for (const child of root.children) key += `,${child.children.length}`;
+    return key;
+  }
+
+  /** Apply the calm-sea material to water chunks that streamed in after the look was attached. */
+  private refreshStreamedSea(): void {
+    if (!this.world) return;
+    const key = this.streamKey();
+    if (key === this.seaScanKey) return;
+    this.seaScanKey = key;
+    const root = this.world.getRoot();
+    const added = applyCalmSea(root, {}, waterDepthSampler(this.world));
+    if (added.length > 0) {
+      this.seaMaterials.push(...added);
+      if (this.releaseSky) for (const m of added) applyAerialPerspective(m, this.releaseSky.uniforms);
+    }
+    const table = materialTableFromWorld(this.world);
+    applyMapMaterialAlbedos(root, table, this.world);
+    this.applySeaEnvironment();
+  }
+
+  /**
+   * PERF cost item: renders the release sky into a PMREM when the sun or sky illuminance changes.
+   * Assigned as envMap on the calm-sea materials only; scene.environment stays unset so terrain
+   * lighting is unchanged.
+   */
+  /**
+   * Before the deferred build, the sea has no envMap (fallback look).
+   * After it, re-render the PMREM when the sun or sky illuminance changes. Assigned as envMap on
+   * the calm-sea materials only; scene.environment stays unset so terrain lighting is unchanged.
+   */
+  private updateSeaEnvironment(): void {
+    if (!this.releaseSky || !this.seaEnvBuilt || !this.skyEnvironment) return;
+    if (!this.canCaptureSkyEnvironment()) return;
+    const key = this.skyEnvironmentKey();
+    if (key === this.seaEnvKey && this.skyEnvironment.texture) return;
+    const before = this.skyEnvironment.captures;
+    const tex = this.skyEnvironment.update(this.releaseSky, key);
+    this.seaEnvKey = key;
+    if (tex !== this.seaEnvMap || this.skyEnvironment.captures !== before) {
+      this.seaEnvMap = tex;
+      this.applySeaEnvironment();
+    }
+  }
+
+  private applySeaEnvironment(): void {
+    // Before the deferred build the sea has no envMap at all, so the first frames compile and draw
+    // the plain sea program (fallback look) and none of the PMREM programs.
+    const env = this.seaEnvBuilt ? this.seaEnvMap : null;
+    for (const m of this.seaMaterials) {
+      setCalmSeaEnvironment(m, env);
+      setCalmSeaEnvironmentMix(m, this.seaEnvBuilt ? this.seaEnvMix : 0);
+    }
   }
 
   private applyReleaseAerial(): void {
@@ -792,15 +1071,19 @@ export class EnvironmentRenderer {
     const dir = new THREE.Vector3(Math.cos(e) * Math.sin(az), Math.sin(e), -Math.cos(e) * Math.cos(az));
     if (this.releaseSky) {
       (this.releaseSky.uniforms.uSunDir!.value as THREE.Vector3).copy(dir);
-      // Top-of-atmosphere illuminance in the sun chromaticity is not needed; scale by transmittance ratio.
+      // The sky shader integrates atmospheric extinction itself. Using the ground-level direct
+      // sun colour here would apply the morning reddening twice and wash out the blue sky.
       const top = 128000;
-      (this.releaseSky.uniforms.uSunIlluminance!.value as THREE.Vector3).set(sun[0] * top, sun[1] * top, sun[2] * top);
+      (this.releaseSky.uniforms.uSunIlluminance!.value as THREE.Vector3).set(top, top, top);
     }
     this.releaseSunDir.copy(dir);
+    this.seaSunIrradiance.set(sun[0], sun[1], sun[2]).multiplyScalar(l.directNormalLux * direct);
     this.placeReleaseSun();
     const target = clampSceneEvToDjiFpv(clearSkyEv(l.ev100, r.exposure.defaultEv100));
     const ev = clampSceneEvToDjiFpv(this.autoExposure.update(target, this.lastReleaseDt));
-    this.renderer.toneMappingExposure = toneMappingExposureForEv100(ev);
+    // Neutral renders mid-tones darker than AgX; compensate so sunlit ground keeps its luminance.
+    const compEv = this.colourProfile === "d-cinelike" ? 0 : RELEASE_EXPOSURE_COMP_EV;
+    this.renderer.toneMappingExposure = toneMappingExposureForEv100(ev) * Math.pow(2, compEv);
   }
 
   private stripForeignLights(): void {
