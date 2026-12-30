@@ -38,7 +38,6 @@ async function waitFor(url: string, timeoutMs: number): Promise<void> {
 }
 
 test.describe("cloudflare wrangler /fpv/", () => {
-  test.describe.configure({ mode: "serial" });
   let server: ChildProcess | null = null;
 
   test.beforeAll(async () => {

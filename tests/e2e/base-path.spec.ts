@@ -78,7 +78,6 @@ async function nedDownM(page: Page): Promise<number> {
 }
 
 test.describe("cloudflare /fpv/ build", () => {
-  test.describe.configure({ mode: "serial" });
   let server: Server | null = null;
   let build: ChildProcess | null = null;
 

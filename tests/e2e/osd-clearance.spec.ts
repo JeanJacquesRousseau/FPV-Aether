@@ -123,6 +123,24 @@ test(`attribution and preview label stay clear of the OSD, controller=${controll
           found = await measure();
         }
         for (const item of found) problems.push(`${viewport.width}x${viewport.height} ${look} expanded=${expanded}: ${item}`);
+        if (viewport.width === 640 && viewport.height === 400 && look === "analog" && !expanded) {
+          const analogCase = await page.evaluate(() => {
+            const hook = (window as unknown as { __AETHER_TEST__?: { analogGlyphWidth: () => number; analogBoxes: () => { id: string; x: number; y: number; w: number; h: number }[] } }).__AETHER_TEST__;
+            const boxes = hook?.analogBoxes() ?? [];
+            const prompt = boxes.find((box) => box.id === "analog-prompt");
+            const speed = boxes.find((box) => box.id === "analog-speed");
+            const overlap = Boolean(prompt && speed && prompt.x < speed.x + speed.w && prompt.x + prompt.w > speed.x && prompt.y < speed.y + speed.h && prompt.y + prompt.h > speed.y);
+            return {
+              glyph: hook?.analogGlyphWidth() ?? 0,
+              toolbar: Boolean(document.getElementById("flight-bar") && !document.getElementById("flight-bar")!.classList.contains("hidden")),
+              prompt: document.querySelector(".osd-analog") ? (prompt ? "MOTORS" : "") : "",
+              overlap,
+            };
+          });
+          if (analogCase.glyph < 24) problems.push(`640x400 analog glyph ${analogCase.glyph} is below 2x`);
+          if (!analogCase.toolbar) problems.push("640x400 analog toolbar hidden");
+          if (analogCase.overlap) problems.push("640x400 MOTORS LOCKED overlaps speed");
+        }
       }
     }
   }
