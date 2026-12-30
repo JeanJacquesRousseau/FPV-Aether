@@ -159,7 +159,7 @@ function guide(phase: FailsafePhase, state: RigidBodyState, home: Vec3): FlightI
     return stick(climb, 0, 0.05, yaw, true);
   }
   const dist = homeDistanceM(state, home);
-  const pitch = dist > 50 ? 0.55 : 0.22;
+  const pitch = dist > 50 ? 0.28 : 0.16;
   const throttle = height < RTH_ALTITUDE_M - 2 ? 0.62 : hover;
   return stick(throttle, 0, pitch, yaw, true);
 }

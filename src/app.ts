@@ -392,17 +392,7 @@ export async function startApp(): Promise<void> {
         world.isCollisionReady(preview.position) &&
         world.getGroundDown(preview.position.x, preview.position.y) !== null;
       if (!paused && shouldAdvanceFlight(flying, worldReady)) {
-        loop.advance(frameDt, () => {
-          const command = input.sample(PHYSICS_DT);
-          return {
-            throttle: command.throttle,
-            roll: command.roll,
-            pitch: command.pitch,
-            yaw: command.yaw,
-            armed: input.isArmed(),
-            environment: envModel,
-          };
-        });
+        loop.advance(frameDt, sampleFlightInputs);
       } else {
         input.sample(PHYSICS_DT);
         if (flying && loop && !paused) beginFlight(loop);
