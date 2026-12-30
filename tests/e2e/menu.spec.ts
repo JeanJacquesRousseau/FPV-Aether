@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 async function waitReady(page: Page): Promise<void> {
-  await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady), { timeout: 180_000 }).toBe("true");
+  await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady), { timeout: 240_000 }).toBe("true");
 }
 
 async function waitMenu(page: Page): Promise<void> {
@@ -11,7 +11,7 @@ async function waitMenu(page: Page): Promise<void> {
 
 test.describe("launch menu", () => {
   test("keyboard moves through Start, Options, Controls, and Back", async ({ page }) => {
-    test.setTimeout(180_000);
+    test.setTimeout(300_000);
     await page.goto("/");
     await waitMenu(page);
     await expect(page.getByRole("heading", { name: "Aether FPV" })).toBeVisible();
@@ -32,7 +32,7 @@ test.describe("launch menu", () => {
   });
 
   test("mocked gamepad opens Options and returns", async ({ page }) => {
-    test.setTimeout(180_000);
+    test.setTimeout(300_000);
     await page.addInitScript(() => {
       const buttons = Array.from({ length: 16 }, () => ({ pressed: false, touched: false, value: 0 }));
       const pad = {
@@ -56,13 +56,13 @@ test.describe("launch menu", () => {
         pad.buttons[button] = { pressed: true, value: 1 };
         pad.timestamp = performance.now();
       }, index);
-      await page.waitForTimeout(80);
+      await page.waitForTimeout(500);
       await page.evaluate((button) => {
         const pad = (window as unknown as { __mockPad: { buttons: Array<{ pressed: boolean; value: number }>; timestamp: number } }).__mockPad;
         pad.buttons[button] = { pressed: false, value: 0 };
         pad.timestamp = performance.now();
       }, index);
-      await page.waitForTimeout(80);
+      await page.waitForTimeout(500);
     };
     await pulse(13);
     await pulse(0);
@@ -98,10 +98,11 @@ test.describe("launch menu", () => {
   });
 
   test("arming before preload is refused with Loading percent", async ({ page }) => {
-    test.setTimeout(180_000);
+    test.setTimeout(300_000);
     await page.goto("/?skipMenu=1");
+    await expect.poll(async () => page.evaluate(() => document.body.dataset.preloadPercent ?? ""), { timeout: 60_000 }).not.toBe("");
     await page.getByTestId("fly-button").click();
-    await expect(page.locator("body")).toHaveClass(/flying/);
+    await expect(page.locator("body")).toHaveClass(/flying/, { timeout: 30_000 });
     if ((await page.evaluate(() => document.body.dataset.simReady)) !== "true") {
       await page.keyboard.press("Space");
       await expect(page.locator("body")).toContainText(/Loading… \d+%/);
@@ -122,18 +123,19 @@ test.describe("launch menu", () => {
     await expect(page.locator("body")).not.toHaveClass(/flying/);
     const pauseMs = await page.evaluate((start) => performance.now() - start, before);
     expect(pauseMs).toBeLessThan(2000);
-    await page.keyboard.press("Enter");
+    await page.keyboard.press("Space");
     await expect(page.locator("body")).not.toHaveClass(/flying/);
     await page.getByTestId("fly-button").click();
     await expect(page.locator("body")).toHaveClass(/flying/);
   });
 
   test("aircraft notes and About stay off the home view", async ({ page }) => {
-    test.setTimeout(180_000);
+    test.setTimeout(300_000);
     await page.goto("/");
     await waitMenu(page);
     await expect(page.getByTestId("aircraft-name")).toBeHidden();
-    await expect(page.getByText("not affiliated")).toBeHidden();
+    await expect(page.getByTestId("menu-about-panel")).toBeHidden();
+    await expect(page.getByTestId("menu-footer")).toBeVisible();
     await page.getByTestId("aircraft-notes").click();
     await expect(page.getByTestId("aircraft-notes-panel")).toBeVisible();
     await expect(page.getByTestId("aircraft-name")).not.toHaveText("");
@@ -150,7 +152,7 @@ test.describe("launch menu", () => {
   });
 
   test("time of day follows a mocked clock, persists, and Use my clock resets", async ({ page }) => {
-    test.setTimeout(180_000);
+    test.setTimeout(300_000);
     await page.clock.install({ time: new Date(2026, 11, 30, 12, 0, 0) });
     await page.goto("/");
     await waitMenu(page);

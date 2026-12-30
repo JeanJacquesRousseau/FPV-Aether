@@ -246,9 +246,11 @@ export class InputManager {
   } {
     const pad = this.readPad();
     if (pad.connected) this.seenPad = true;
-    const keys = this.menuCaptured ? this.keyboard.consumeMenuEdges() : {
+    // Keyboard menu keys are handled on document by GameMenu. This poll is the Gamepad API path.
+    const keys = {
       up: false, down: false, left: false, right: false, select: false, cancel: false, reset: false, tabPrev: false, tabNext: false,
     };
+    if (this.menuCaptured) this.keyboard.consumeMenuEdges();
     const resolved = resolveInputConfig(this.settings, pad, this.store);
     const selectButton = resolved.buttons.arm;
     const cancelButton = resolved.buttons.reset;

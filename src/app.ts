@@ -448,6 +448,7 @@ export async function startApp(): Promise<void> {
       await osd.preloadAnalog();
       osd.setVisible(false);
     },
+    environmentTasks: () => environmentRenderer.getPreloadTasks(),
     onProgress: (snapshot) => {
       publishPreload(snapshot);
       preloadDone = snapshot.done;
@@ -1018,7 +1019,7 @@ export async function startApp(): Promise<void> {
         ? GOOGLE_MESSAGES.missingKey
         : !supported
           ? GOOGLE_MESSAGES.unsupported
-          : "Photorealistic 3D stays off until you turn it on. Collision always uses open data.";
+          : "Photorealistic 3D stays off until you turn it on.";
     }
   }
 

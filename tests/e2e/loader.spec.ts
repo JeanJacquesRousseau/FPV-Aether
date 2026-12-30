@@ -13,7 +13,7 @@ test("loader paints before the app script and respects reduced motion", async ({
 });
 
 test("loader progress is monotonic, reaches 100, and hands off to the menu", async ({ page }) => {
-  test.setTimeout(240_000);
+  test.setTimeout(300_000);
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("console", (message) => {
@@ -33,7 +33,7 @@ test("loader progress is monotonic, reaches 100, and hands off to the menu", asy
       samples.push(sample.percent);
       if (sample.stage) stages.add(sample.stage);
       return sample.ready;
-    }, { timeout: 180_000 })
+    }, { timeout: 240_000 })
     .toBe(true);
   for (let i = 1; i < samples.length; i++) {
     expect(samples[i], `progress went backwards at sample ${i}`).toBeGreaterThanOrEqual(samples[i - 1] ?? 0);

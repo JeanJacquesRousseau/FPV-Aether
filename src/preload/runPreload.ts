@@ -42,6 +42,7 @@ export interface PreloadHost {
   /** Active graphics tier. Environment work after this change can extend the variant list. */
   quality: QualityTier;
   onProgress: (snapshot: PreloadSnapshot) => void;
+  environmentTasks?: () => { id: string; run: () => Promise<void> }[];
 }
 
 export interface PreloadMaterialVariant {
@@ -212,6 +213,9 @@ export async function runPreload(host: PreloadHost): Promise<void> {
   host.renderer.shadowMap.enabled = QUALITY_BUDGETS[host.quality].shadows > 0;
   for (const task of getPreloadTasks()) {
     await task.run(host);
+  }
+  for (const task of host.environmentTasks?.() ?? []) {
+    await task.run();
   }
   const marks = ((globalThis as { __aetherLoadMarks?: Record<string, number> }).__aetherLoadMarks ??= {});
   marks["shader-compile"] = performance.now() - shaderT0;

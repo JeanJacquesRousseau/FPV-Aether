@@ -15,7 +15,38 @@ export class GameMenu {
     this.ensureChrome();
     const weather = document.querySelector("[data-testid='weather-locked']");
     if (weather && this.dev) weather.textContent = "Weather: open in the weather panel";
+    document.addEventListener("keydown", (event) => this.handleKey(event));
     this.show("root");
+  }
+
+  /** Keyboard path that does not wait for the next animation frame. */
+  handleKey(event: KeyboardEvent): boolean {
+    if (this.root.classList.contains("hidden")) return false;
+    const target = event.target;
+    const editing = target instanceof HTMLInputElement || target instanceof HTMLSelectElement || target instanceof HTMLTextAreaElement;
+    if (event.key === "Escape") {
+      if (this.screen === "root") return false;
+      event.preventDefault();
+      this.back();
+      return true;
+    }
+    if (editing && event.key !== "Enter") return false;
+    if (event.key === "ArrowDown" || event.key === "ArrowRight") {
+      event.preventDefault();
+      this.move(event.key === "ArrowRight" ? 1 : 0, event.key === "ArrowDown" ? 1 : 0);
+      return true;
+    }
+    if (event.key === "ArrowUp" || event.key === "ArrowLeft") {
+      event.preventDefault();
+      this.move(event.key === "ArrowLeft" ? -1 : 0, event.key === "ArrowUp" ? -1 : 0);
+      return true;
+    }
+    if (event.key === "Enter" && !editing) {
+      event.preventDefault();
+      this.activate();
+      return true;
+    }
+    return false;
   }
 
   show(screen: MenuScreen): void {
@@ -106,16 +137,19 @@ export class GameMenu {
   private focusables(): HTMLElement[] {
     const host = document.getElementById(`menu-${this.screen}`) ?? this.root;
     return [...host.querySelectorAll<HTMLElement>("button, select, input")].filter(
-      (el) => !el.classList.contains("hidden") && el.offsetParent !== null && !el.hasAttribute("disabled"),
+      (el) => !el.classList.contains("hidden") && !el.closest(".hidden") && !el.hasAttribute("disabled"),
     );
   }
 
   private paintFocus(): void {
     this.root.querySelectorAll(".menu-focus").forEach((el) => el.classList.remove("menu-focus"));
     const items = this.focusables();
+    for (const item of items) item.tabIndex = -1;
     const current = items[this.focusIndex];
-    current?.classList.add("menu-focus");
-    current?.focus();
+    if (!current) return;
+    current.tabIndex = 0;
+    current.classList.add("menu-focus");
+    current.focus();
   }
 
   private paintSetup(): void {
@@ -157,6 +191,7 @@ export class GameMenu {
         <button type="button" id="menu-notes-button" class="menu-quiet" data-testid="aircraft-notes">ⓘ Aircraft notes</button>
         <button type="button" id="menu-about-button" class="menu-quiet" data-testid="menu-about">About</button>
       </div>
+      <footer id="menu-footer" class="menu-footer" data-testid="menu-footer"></footer>
       <div class="preload-meter hidden" data-testid="preload-meter">
         <div id="preload-bar" class="preload-bar"></div>
       </div>
@@ -258,12 +293,14 @@ export class GameMenu {
     }
     const note = legacy.querySelector("#menu-aircraft-note");
     if (note) notes.querySelector("#menu-notes-body")?.append(note);
+    const footer = rootScreen.querySelector("#menu-footer");
     const aboutBody = about.querySelector("#menu-about-body");
     for (const selector of ["#wip-preview-menu", ".hint"]) {
       const node = [...legacy.querySelectorAll(selector)].find((el) => el.textContent?.includes("not affiliated"));
       if (selector === "#wip-preview-menu") {
         const wip = legacy.querySelector("#wip-preview-menu");
         if (wip && aboutBody) aboutBody.append(wip);
+        if (footer && wip) footer.textContent = `${wip.textContent}. Aether FPV is not affiliated with or endorsed by DJI or the other manufacturers named here.`;
       } else if (node && aboutBody) aboutBody.append(node);
     }
     legacy.querySelector("#slice-time-row")?.classList.add("hidden");
