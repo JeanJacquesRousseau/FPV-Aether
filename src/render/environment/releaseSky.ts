@@ -20,6 +20,7 @@ const vec3 BETA_O = vec3(0.650e-6, 1.881e-6, 0.085e-6);
 uniform float uAerosolScale; // AOD550 / 0.08
 uniform vec3 uSunDir;
 uniform vec3 uSunIlluminance; // direct normal illuminance, linear RGB lux, top of atmosphere
+uniform float uMsTwilight; // 1 in daylight; fades the isotropic multiple-scattering floor after sunset
 
 vec2 raySphere(vec3 o, vec3 d, float r) {
   float b = dot(o, d);
@@ -83,7 +84,7 @@ vec3 scatter(vec3 o, vec3 d, float maxDist, out vec3 viewT) {
     sumR += integ * Ts * BETA_R * dR;
     sumM += integ * Ts * BETA_M_S * uAerosolScale * dM;
     float sunUp = max(0.0, dot(normalize(p), uSunDir));
-    ms += integ * (BETA_R * dR + BETA_M_S * uAerosolScale * dM) * (0.08 + 0.25 * sunUp);
+    ms += integ * (BETA_R * dR + BETA_M_S * uAerosolScale * dM) * (0.08 * uMsTwilight + 0.25 * sunUp);
     T *= stepT;
   }
   viewT = T;
@@ -106,6 +107,7 @@ export function createReleaseSkyMaterial(): THREE.ShaderMaterial {
       uSunDir: { value: new THREE.Vector3(0, 1, 0) },
       uSunIlluminance: { value: new THREE.Vector3(128000, 128000, 128000) },
       uCameraAltM: { value: 12 },
+      uMsTwilight: { value: 1 },
     },
     vertexShader: /* glsl */ `
       varying vec3 vDir;

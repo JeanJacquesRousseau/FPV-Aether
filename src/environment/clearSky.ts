@@ -237,3 +237,14 @@ export function directSunBelowHorizonFactor(geometricElevationDeg: number): numb
   const t = Math.min(1, Math.max(0, (geometricElevationDeg + 0.833) / 0.833));
   return t * t * (3 - 2 * t);
 }
+
+/**
+ * Scale of the sky shader's isotropic multiple-scattering floor (0.08) below the horizon.
+ * That floor is a daylight fit and does not depend on the sun, so after sunset the sky stayed at
+ * daylight radiance and turned white once exposure opened. Scale it with the twilight skylight,
+ * relative to the diffuse skylight at sunset (~250 lx). 1 while the sun is up.
+ */
+export function twilightSkyScale(geometricElevationDeg: number): number {
+  if (geometricElevationDeg >= 0) return 1;
+  return Math.min(1, twilightDiffuseLux(geometricElevationDeg) / twilightDiffuseLux(0));
+}

@@ -9,7 +9,7 @@ import type { World } from "../../world/types";
 import { solarPositionForRender } from "./renderCoordinates";
 import { PUERTO_PLATA_CALM_SUNNY, RELEASE_EXPOSURE_COMP_EV } from "../../environment/releasePreset";
 import {
-  AutoExposure, clearSkyLighting, directSunBelowHorizonFactor, toneMappingExposureForEv100, twilightDiffuseLux,
+  AutoExposure, clearSkyLighting, directSunBelowHorizonFactor, toneMappingExposureForEv100, twilightDiffuseLux, twilightSkyScale,
   type ClearSkyInputs,
 } from "../../environment/clearSky";
 import {
@@ -1279,6 +1279,7 @@ export class EnvironmentRenderer {
     const e = this.sunApparentElevationDeg * Math.PI / 180;
     const dir = new THREE.Vector3(Math.cos(e) * Math.sin(az), Math.sin(e), -Math.cos(e) * Math.cos(az));
     if (this.releaseSky) {
+      this.releaseSky.uniforms.uMsTwilight!.value = twilightSkyScale(this.sunGeometricElevationDeg);
       (this.releaseSky.uniforms.uSunDir!.value as THREE.Vector3).copy(dir);
       // The sky shader integrates atmospheric extinction itself. Using the ground-level direct
       // sun colour here would apply the morning reddening twice and wash out the blue sky.
