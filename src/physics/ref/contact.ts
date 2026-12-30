@@ -107,21 +107,17 @@ interface BodyAccess { s: { p: Vec3; v: Vec3; q: Quat; w: Vec3 }; mass: number; 
 /** Started-inside penetration at or above which the body is pushed out along the normal, m. */
 const DEEP_INSIDE_M = 0.002;
 
-/**
- * Reuse a contact query when the sphere moved less than 0.05 mm.
- * A 1 ms slide at a few cm/s stays inside that band, and a faster contact is queried again.
- * This changes resting and sliding traces versus querying every step.
- */
+/** Reuse a contact query only when the sphere pose is unchanged, so the replay stays bit-identical. */
 function samePoint(a: Vec3, b: Vec3): boolean {
-  return Math.abs(a.x - b.x) <= 5e-5 && Math.abs(a.y - b.y) <= 5e-5 && Math.abs(a.z - b.z) <= 5e-5;
+  return a.x === b.x && a.y === b.y && a.z === b.z;
 }
 
 export class ContactSolver {
   spheres: ContactSphere[];
   private prev: Vec3[] = [];
+  last: ContactReport = { touching: false, contacts: 0, impactNormalSpeed: 0, normalForceN: 0, material: null, maxPenetration: 0 };
   private sweepCache: Array<{ from: Vec3; to: Vec3; r: number; hit: SweepHit | null } | null> = [];
   private queryCache: Array<{ p: Vec3; r: number; hit: ContactSample | null } | null> = [];
-  last: ContactReport = { touching: false, contacts: 0, impactNormalSpeed: 0, normalForceN: 0, material: null, maxPenetration: 0 };
 
   constructor(public body: RigidBody, spheres: ContactSphere[]) {
     this.spheres = spheres;
