@@ -438,7 +438,7 @@ export async function startApp(): Promise<void> {
       if (!state.armed) {
         homeArmed = false;
         tookOff = false;
-      } else if (homeArmed && !state.onGround && !tookOff) {
+      } else if (homeArmed && !tookOff && !state.onGround && homePoint.z - state.position.z > 0.4) {
         homePoint = { ...state.position };
         osd.setHome(homePoint);
         tookOff = true;

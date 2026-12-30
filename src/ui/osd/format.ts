@@ -61,6 +61,7 @@ export function formatAltitudeM(heightM: number): string {
  */
 export function displayHomeHeightM(heightM: number, onGround: boolean, tookOff: boolean): number {
   if (!tookOff) return 0;
+  if (heightM < 0 && heightM >= -HOME_HEIGHT_DEADBAND_M) return 0;
   if (onGround && heightM <= HOME_HEIGHT_DEADBAND_M) return 0;
   return heightM;
 }
