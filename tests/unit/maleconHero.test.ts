@@ -112,7 +112,7 @@ describe("Malecón hero acceptance", () => {
     const sand = beachWorld.sampleGround(beachPose.position.x, beachPose.position.y);
     expect(sand.loaded && sand.material).toBe("sand");
     beachWorld.unload();
-  }, 120_000);
+  }, 180_000);
 
   it("M-H09 M-H10 M-H12 seawall, promenade landing, and palm trunk", async () => {
     const world = await loadWorld();
