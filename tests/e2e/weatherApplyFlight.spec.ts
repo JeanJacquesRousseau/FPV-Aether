@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { expectSimReady } from "./simReady";
 
 async function mockPad(page: Page): Promise<void> {
   await page.addInitScript(() => {
@@ -59,7 +60,7 @@ const debug = (page: Page) =>
 test("F5-11: DS4 Apply keeps an armed flight and blends Rain over 3 s", async ({ page }) => {
   await mockPad(page);
   await page.goto("/?dev=1&test=1");
-  await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
+  await expectSimReady(page);
   await page.getByTestId("fly-button").click();
   await expect(page.getByTestId("flight-bar")).toBeVisible();
   await page.waitForTimeout(400);

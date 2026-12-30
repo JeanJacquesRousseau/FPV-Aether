@@ -49,6 +49,9 @@ export function resolvePrompt(input: PromptInput): OsdPrompt | null {
   if (input.weakSignal) return { text: "Weak signal", tone: "warn" };
   if (input.batteryBand === "critical") return { text: "Aircraft battery critically low", tone: "critical" };
   if (input.batteryBand === "low") return { text: "Aircraft battery low", tone: "warn" };
+  if (input.armHint === "Leaving the Malecón area" || input.armHint === "Map boundary") {
+    return { text: input.armHint, tone: "warn" };
+  }
   if (!input.armed) {
     if (input.armHint === "THROTTLE") return { text: "Lower the throttle to start motors", tone: "warn" };
     if (input.armHint === "BIND AXES") return { text: "Calibrate the controller to start motors", tone: "warn" };

@@ -3,6 +3,7 @@ import { defineConfig, devices } from "@playwright/test";
 export default defineConfig({
   testDir: "tests/e2e",
   testMatch: "osd-visual.spec.ts",
+  globalTeardown: "./tests/e2e/globalTeardown.ts",
   fullyParallel: false,
   retries: 0,
   reporter: "list",

@@ -82,6 +82,7 @@ export function analogCharset(): string[] {
 }
 
 export function analogGlyphMask(ch: string): readonly number[] | null {
+  if (ch === "Ó" || ch === "ó") return GLYPHS.O ?? null;
   return GLYPHS[ch] ?? null;
 }
 

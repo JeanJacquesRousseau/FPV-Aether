@@ -1,7 +1,9 @@
 import { spawn, type ChildProcess } from "node:child_process";
+import { startPreview, stopPreview } from "./previewProcess";
 import { createServer } from "node:net";
 import { expect, test, type Page } from "@playwright/test";
 import { OSD_LAYOUT } from "../../src/ui/osd/layout";
+import { expectSimReady } from "./simReady";
 
 let previewPort = 0;
 let previewUrl = "";
@@ -49,11 +51,7 @@ test.beforeAll(async () => {
   expect(buildCode).toBe(0);
   previewPort = await freePort();
   previewUrl = `http://127.0.0.1:${previewPort}`;
-  preview = spawn(
-    "npx",
-    ["vite", "preview", "--host", "127.0.0.1", "--port", String(previewPort), "--strictPort", "--bypass-lock"],
-    { cwd: process.cwd(), stdio: "pipe" },
-  );
+  preview = startPreview(["vite", "preview", "--host", "127.0.0.1", "--port", String(previewPort), "--strictPort", "--bypass-lock"]);
   let previewLog = "";
   preview.stderr?.on("data", (chunk) => {
     previewLog += String(chunk);
@@ -64,19 +62,19 @@ test.beforeAll(async () => {
   try {
     await waitForPreview(previewUrl, 60_000);
   } catch (error) {
-    preview.kill("SIGTERM");
+    stopPreview(preview);
     throw new Error(`${error instanceof Error ? error.message : error}\n${previewLog}`);
   }
 });
 
 test.afterAll(() => {
-  preview?.kill("SIGTERM");
+  stopPreview(preview);
 });
 
 async function openFlight(page: Page, width: number, height: number): Promise<void> {
   await page.setViewportSize({ width, height });
   await page.goto(`${previewUrl}/?test=1`);
-  await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady), { timeout: 20_000 }).toBe("true");
+  await expectSimReady(page);
   await page.getByTestId("fly-button").click();
   await expect(page.getByTestId("osd")).toBeVisible();
   await page.evaluate(() => document.body.classList.add("osd-capture"));

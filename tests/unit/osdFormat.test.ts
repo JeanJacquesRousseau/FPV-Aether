@@ -137,6 +137,7 @@ describe("OSD formatters", () => {
       resolvePromptForCharset({ armed: true, crashed: false, crashHint: null, signalLost: false, weakSignal: true, controllerDisconnected: false, batteryBand: "ok", armHint: null, rth: false, rthCancelHint: null, failsafeHover: false }),
       resolvePromptForCharset({ armed: true, crashed: false, crashHint: null, signalLost: false, weakSignal: false, controllerDisconnected: true, batteryBand: "ok", armHint: null, rth: false, rthCancelHint: null, failsafeHover: false }),
       resolvePromptForCharset({ armed: true, crashed: false, crashHint: null, signalLost: false, weakSignal: false, controllerDisconnected: false, batteryBand: "ok", armHint: null, rth: false, rthCancelHint: "RTH - PRESS G TO CANCEL", failsafeHover: false }),
+      resolvePromptForCharset({ armed: true, crashed: false, crashHint: null, signalLost: false, weakSignal: false, controllerDisconnected: false, batteryBand: "ok", armHint: "Leaving the Malecón area", rth: false, rthCancelHint: null, failsafeHover: false }),
     ]) {
       samples.push((prompt?.text ?? "").toUpperCase());
     }
