@@ -83,42 +83,32 @@ export const RELEASE_PROFILE: ReleaseProfile = {
     {
       id: "pp-malecon-promenade",
       name: "Malecón promenade",
-      lat: 19.798133,
-      lon: -70.686823,
+      lat: 19.79810309,
+      lon: -70.68682372,
       headingDeg: 305,
       aglM: 2.5,
       mapsTerrainElevationM: 12.5,
-      source: "FPV Maps hero spec, GLO-30 sample",
+      source: "Raw Copernicus GLO-30 reference at the promenade spawn",
     },
     {
       id: "pp-malecon-east",
       name: "Malecón east curve",
-      lat: 19.796862,
-      lon: -70.684991,
+      lat: 19.79684555,
+      lon: -70.68501788,
       headingDeg: 310,
       aglM: 3,
       mapsTerrainElevationM: 6.1,
-      source: "FPV Maps hero spec, GLO-30 sample",
+      source: "Raw Copernicus GLO-30 reference at the east spawn",
     },
     {
       id: "pp-malecon-west",
       name: "Malecón west, toward the fort",
-      lat: 19.798653,
-      lon: -70.688834,
+      lat: 19.79862818,
+      lon: -70.68884996,
       headingDeg: 300,
       aglM: 3,
-      mapsTerrainElevationM: 9.1,
-      source: "FPV Maps hero spec, GLO-30 sample",
-    },
-    {
-      id: "pp-fortaleza-san-felipe",
-      name: "Fortaleza San Felipe",
-      lat: 19.804147,
-      lon: -70.695883,
-      headingDeg: 125,
-      aglM: 30,
-      mapsTerrainElevationM: 9.5,
-      source: "https://www.openstreetmap.org/way/254282388",
+      mapsTerrainElevationM: 7.394,
+      source: "Raw Copernicus GLO-30 sample at the west spawn",
     },
   ],
   bounds: {
@@ -174,12 +164,47 @@ export function releaseSpawnToLocationSpawn(spawn: ReleaseSpawn): LocationSpawn 
   };
 }
 
-export function applyReleaseSpawns(location: LocationDefinition): LocationDefinition {
+/** Extra Malecón spawns. Shown only when the dev catalog is on. */
+export const DEV_MALECON_SPAWNS: ReleaseSpawn[] = [
+  {
+    id: "pp-fortaleza-approach",
+    name: "Fortaleza San Felipe, from the Puntilla",
+    lat: 19.803359,
+    lon: -70.695094,
+    headingDeg: 330,
+    aglM: 12,
+    mapsTerrainElevationM: 14.343,
+    source: "Malecón hero build, conditioned GLO-30 grid",
+  },
+  {
+    id: "pp-puntilla-overlook",
+    name: "Puntilla Malecón footway by the fort",
+    lat: 19.804367,
+    lon: -70.695615,
+    headingDeg: 125,
+    aglM: 6,
+    mapsTerrainElevationM: 6.997,
+    source: "Malecón hero build, conditioned GLO-30 grid",
+  },
+  {
+    id: "pp-long-beach",
+    name: "Beach east of the Malecón",
+    lat: 19.794372,
+    lon: -70.67881,
+    headingDeg: 290,
+    aglM: 3,
+    mapsTerrainElevationM: 2.952,
+    source: "Malecón hero build, conditioned GLO-30 grid",
+  },
+];
+
+export function applyReleaseSpawns(location: LocationDefinition, dev = false): LocationDefinition {
   if (location.id !== RELEASE_PROFILE.locationId) return location;
+  const spawns = dev ? [...RELEASE_PROFILE.spawns, ...DEV_MALECON_SPAWNS] : RELEASE_PROFILE.spawns;
   return {
     ...location,
     defaultSpawnId: RELEASE_PROFILE.defaultSpawnId,
-    spawns: RELEASE_PROFILE.spawns.map(releaseSpawnToLocationSpawn),
+    spawns: spawns.map(releaseSpawnToLocationSpawn),
   };
 }
 
@@ -194,7 +219,7 @@ export function visibleLocations(catalog: LocationsCatalog, dev: boolean): Locat
     : catalog.locations.filter((item) => item.id === RELEASE_PROFILE.locationId);
   return locations.map((item) => {
     if (item.id !== RELEASE_PROFILE.locationId) return item;
-    const sliced = applyReleaseSpawns(item);
+    const sliced = applyReleaseSpawns(item, dev);
     if (dev) return sliced;
     return {
       ...sliced,
@@ -232,5 +257,5 @@ export function sliceEnvironmentConfig(): EnvironmentConfig {
 
 export function sliceSpawnChoices(dev: boolean): string[] | null {
   if (dev) return null;
-  return [RELEASE_PROFILE.defaultSpawnId];
+  return RELEASE_PROFILE.spawns.map((spawn) => spawn.id);
 }

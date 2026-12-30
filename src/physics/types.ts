@@ -17,6 +17,9 @@ export interface FlightInputs {
 
 export type SurfaceKind = "terrain" | "building" | "landmark" | "water" | "vegetation" | "prop";
 
+/** Contact material mapped from OSM tags, water, and landmark surfaces. */
+export type SurfaceMaterial = "grass" | "asphalt" | "concrete" | "wood" | "snow" | "sand" | "rock" | "building" | "landmark" | "water";
+
 export interface NativeSweepHit {
   hit: boolean;
   /** Fraction of the motion, 0..1. */
@@ -36,6 +39,17 @@ export interface CollisionHit {
   distance: number;
   /** Present once a world tags hits. PR #3 uses `water` for sea and inland water. */
   surface?: SurfaceKind;
+  material?: SurfaceMaterial;
+}
+
+export interface SweepCollisionHit {
+  hit: boolean;
+  /** Time of impact along the sweep, 0 at `from` and 1 at `to`. */
+  toi: number;
+  point: Vec3;
+  normal: Vec3;
+  material: SurfaceMaterial;
+  startedInside: boolean;
 }
 
 export type GroundSample =
@@ -44,6 +58,7 @@ export type GroundSample =
       down: number;
       surface: SurfaceKind;
       water: boolean;
+      material?: SurfaceMaterial;
     }
   | { loaded: false; down: null; surface: null; water: false };
 
@@ -59,8 +74,15 @@ export interface CollisionWorld {
     direction: Vec3,
     maxDistance: number,
   ): CollisionHit | null;
-  /** Optional swept-sphere query in local NED. Used by the v1.3.2 contact solver. */
-  sweepCollision?(from: Vec3, to: Vec3, radius: number): CollisionHit | NativeSweepHit | null;
+  /**
+   * Optional sphere sweep in NED. Physics uses this when the world provides it.
+   * A miss may return null or `{ hit: false, toi: 1 }`.
+   */
+  sweepCollision?(
+    from: Vec3,
+    to: Vec3,
+    radius: number,
+  ): CollisionHit | NativeSweepHit | SweepCollisionHit | null;
   /**
    * Optional water-surface altitude in meters, up-positive.
    */

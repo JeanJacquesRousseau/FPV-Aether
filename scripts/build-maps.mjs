@@ -8,6 +8,8 @@ import { mkdirSync, writeFileSync, readFileSync, existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { inflateSync } from "node:zlib";
+import { buildWaterPolygonsFromOsm, projectWaterPolygons } from "./osmWater.mjs";
+import { highwayWidthM, materialFromOsmTags } from "./osmMaterials.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const catalog = JSON.parse(readFileSync(join(root, "public/data/locations.json"), "utf8"));
@@ -233,37 +235,16 @@ function ecefToGeodetic(x, y, z) {
   return { lat: (lat * 180) / Math.PI, lon: (lon * 180) / Math.PI };
 }
 
-async function fetchOsmWater(bbox) {
-  const query = `[out:json][timeout:90];(way["natural"="water"](${bbox.south},${bbox.west},${bbox.north},${bbox.east});way["natural"="coastline"](${bbox.south},${bbox.west},${bbox.north},${bbox.east});relation["natural"="water"](${bbox.south},${bbox.west},${bbox.north},${bbox.east}););out tags geom;`;
-  const endpoints = [
-    "https://overpass.kumi.systems/api/interpreter",
-    "https://overpass.private.coffee/api/interpreter",
-  ];
-  for (const endpoint of endpoints) {
-    try {
-      const response = await fetch(endpoint, {
-        method: "POST",
-        headers: { "User-Agent": USER_AGENT, "Content-Type": "application/x-www-form-urlencoded" },
-        body: `data=${encodeURIComponent(query)}`,
-      });
-      if (!response.ok) continue;
-      const json = await response.json();
-      return json.elements ?? [];
-    } catch {
-      // Try the next mirror. Sea-level detection still works without polygons.
-    }
-  }
-  return [];
-}
+const OVERPASS_ENDPOINTS = [
+  "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+  "https://overpass-api.de/api/interpreter",
+  "https://overpass.kumi.systems/api/interpreter",
+  "https://overpass.private.coffee/api/interpreter",
+];
 
-async function fetchOsmBuildings(bbox) {
-  const query = `[out:json][timeout:90];(way["building"](${bbox.south},${bbox.west},${bbox.north},${bbox.east});relation["building"](${bbox.south},${bbox.west},${bbox.north},${bbox.east}););out tags geom;`;
-  const endpoints = [
-    "https://overpass.kumi.systems/api/interpreter",
-    "https://overpass.private.coffee/api/interpreter",
-  ];
+async function fetchOverpass(query, label) {
   let lastError = null;
-  for (const endpoint of endpoints) {
+  for (const endpoint of OVERPASS_ENDPOINTS) {
     for (let attempt = 0; attempt < 3; attempt++) {
       try {
         const response = await fetch(endpoint, {
@@ -276,14 +257,52 @@ async function fetchOsmBuildings(bbox) {
         });
         if (!response.ok) throw new Error(`${endpoint} ${response.status}`);
         const json = await response.json();
-        return json.elements ?? [];
+        if (json.remark) throw new Error(`${endpoint} remark: ${json.remark}`);
+        if (!Array.isArray(json.elements)) throw new Error(`${endpoint} returned no elements array`);
+        return json.elements;
       } catch (error) {
         lastError = error;
         await new Promise((r) => setTimeout(r, 1500 * (attempt + 1)));
       }
     }
   }
-  throw lastError ?? new Error("Overpass failed");
+  throw new Error(`${label} Overpass fetch failed: ${lastError instanceof Error ? lastError.message : lastError}`);
+}
+
+async function fetchOsmWater(bbox) {
+  const box = `${bbox.south},${bbox.west},${bbox.north},${bbox.east}`;
+  const query = `[out:json][timeout:180];
+(
+  way["natural"="water"](${box});
+  relation["natural"="water"](${box});
+  way["waterway"="riverbank"](${box});
+  relation["waterway"="riverbank"](${box});
+  way["water"="river"](${box});
+  relation["water"="river"](${box});
+  way["natural"="coastline"](${box});
+);
+(._;>;);
+out tags geom;`;
+  return fetchOverpass(query, "water");
+}
+
+async function fetchOsmSurfaces(bbox) {
+  const box = `${bbox.south},${bbox.west},${bbox.north},${bbox.east}`;
+  const query = `[out:json][timeout:180];
+(
+  way["highway"](${box});
+  way["landuse"](${box});
+  relation["landuse"](${box});
+  way["leisure"](${box});
+  way["natural"~"wood|scrub|grassland|beach|sand|snow|glacier"](${box});
+);
+out tags geom;`;
+  return fetchOverpass(query, "surfaces");
+}
+
+async function fetchOsmBuildings(bbox) {
+  const query = `[out:json][timeout:90];(way["building"](${bbox.south},${bbox.west},${bbox.north},${bbox.east});relation["building"](${bbox.south},${bbox.west},${bbox.north},${bbox.east}););out tags geom;`;
+  return fetchOverpass(query, "buildings");
 }
 
 function parseHeight(tags, fallback) {
@@ -313,6 +332,8 @@ function buildingsFromOsm(elements, origin, defaultHeight) {
       buildings.push({
         id: `way/${el.id}`,
         heightM: parseHeight(el.tags, defaultHeight),
+        material: materialFromOsmTags(el.tags, "building"),
+        tags: el.tags ?? {},
         ring: ring.map(([lat, lon]) => {
           const ned = geoToNed(origin, lat, lon, origin.elevationM);
           return [round2(ned.north), round2(ned.east)];
@@ -326,6 +347,8 @@ function buildingsFromOsm(elements, origin, defaultHeight) {
         buildings.push({
           id: `relation/${el.id}/${member.ref ?? buildings.length}`,
           heightM: parseHeight(el.tags, defaultHeight),
+          material: materialFromOsmTags(el.tags, "building"),
+          tags: el.tags ?? {},
           ring: ring.map(([lat, lon]) => {
             const ned = geoToNed(origin, lat, lon, origin.elevationM);
             return [round2(ned.north), round2(ned.east)];
@@ -339,6 +362,40 @@ function buildingsFromOsm(elements, origin, defaultHeight) {
 
 function round2(n) {
   return Math.round(n * 100) / 100;
+}
+
+function surfacesFromOsm(elements, origin) {
+  const polygons = [];
+  const ways = [];
+  for (const el of elements) {
+    if (el.type === "way" && el.tags?.highway) {
+      const geom = ringFromGeometry(el.geometry) ?? (Array.isArray(el.geometry) ? el.geometry.map((p) => [p.lat, p.lon]) : null);
+      if (!geom || geom.length < 2) continue;
+      ways.push({
+        material: materialFromOsmTags(el.tags),
+        widthM: highwayWidthM(el.tags),
+        line: geom.map(([lat, lon]) => {
+          const ned = geoToNed(origin, lat, lon, origin.elevationM);
+          return [round2(ned.north), round2(ned.east)];
+        }),
+      });
+      continue;
+    }
+    const landTagged = el.tags?.landuse || el.tags?.leisure || el.tags?.natural;
+    if (!landTagged) continue;
+    if (el.type === "way") {
+      const ring = ringFromGeometry(el.geometry);
+      if (!ring) continue;
+      polygons.push({
+        material: materialFromOsmTags(el.tags),
+        outer: ring.map(([lat, lon]) => {
+          const ned = geoToNed(origin, lat, lon, origin.elevationM);
+          return [round2(ned.north), round2(ned.east)];
+        }),
+      });
+    }
+  }
+  return { polygons, ways };
 }
 
 function writeTerrainBin(path, grid) {
@@ -420,6 +477,7 @@ async function buildLocation(location) {
   console.log(`  OSM buildings for ${location.id}`);
   const osm = await fetchOsmBuildings(bbox);
   const water = await fetchOsmWater(bbox);
+  const surfaceElements = await fetchOsmSurfaces(bbox);
   const defaultHeight = location.id.startsWith("mtl") || location.id === "montreal" ? 10 : 6;
   const buildings = buildingsFromOsm(osm, origin, defaultHeight);
 
@@ -503,31 +561,27 @@ async function buildLocation(location) {
   if (water.length === 0) {
     throw new Error(`OSM water fetch returned no elements for ${location.id}`);
   }
-  const waterPolygons = [];
-  for (const el of water) {
-    const waterTagged = el.tags?.natural === "water" || el.tags?.waterway === "riverbank" || Boolean(el.tags?.water);
-    if (!waterTagged) continue;
-    const rings = [];
-    if (el.type === "way") {
-      const ring = ringFromGeometry(el.geometry);
-      if (ring) rings.push(ring);
-    } else if (el.type === "relation" && Array.isArray(el.members)) {
-      for (const member of el.members) {
-        if (member.role && member.role !== "outer") continue;
-        const ring = ringFromGeometry(member.geometry);
-        if (ring) rings.push(ring);
-      }
-    }
-    for (const ring of rings) {
-      waterPolygons.push({
-        ring: ring.map(([lat, lon]) => {
-          const ned = geoToNed(origin, lat, lon, origin.elevationM);
-          return [round2(ned.north), round2(ned.east)];
-        }),
-      });
-    }
+  const coastal = location.id === "cabarete" || location.id === "puerto-plata";
+  let assembled;
+  try {
+    assembled = buildWaterPolygonsFromOsm(water, bbox, { coastal });
+  } catch (error) {
+    throw new Error(`OSM water parse failed for ${location.id}: ${error instanceof Error ? error.message : error}`);
+  }
+  const waterPolygons = projectWaterPolygons(assembled, (lat, lon) => {
+    const ned = geoToNed(origin, lat, lon, origin.elevationM);
+    return [round2(ned.north), round2(ned.east)];
+  }).map((poly) => ({
+    outer: poly.outer,
+    inners: poly.inners,
+    ring: poly.outer,
+  }));
+  if (waterPolygons.length === 0) {
+    throw new Error(`OSM water parse produced no polygons for ${location.id}`);
   }
   writeFileSync(join(dir, "water.json"), JSON.stringify({ polygons: waterPolygons }));
+  const surfaces = surfacesFromOsm(surfaceElements, origin);
+  writeFileSync(join(dir, "surfaces.json"), JSON.stringify(surfaces));
   const manifest = {
     locationId: location.id,
     version: 1,
@@ -544,6 +598,7 @@ async function buildLocation(location) {
     },
     buildingsUrl: `/maps/${location.id}/buildings.json`,
     waterUrl: `/maps/${location.id}/water.json`,
+    surfacesUrl: `/maps/${location.id}/surfaces.json`,
     chunks,
     landmarks,
     spawns: location.spawns,
@@ -563,7 +618,9 @@ async function buildLocation(location) {
 
 async function main() {
   mkdirSync(OUT, { recursive: true });
+  const only = new Set(process.argv.slice(2));
   for (const location of catalog.locations) {
+    if (only.size > 0 && !only.has(location.id)) continue;
     await buildLocation(location);
   }
   writeFileSync(

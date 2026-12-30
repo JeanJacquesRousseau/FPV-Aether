@@ -38,9 +38,15 @@ describe("release profile", () => {
       "pp-malecon-east",
       "pp-malecon-west",
     ]);
-    expect(visibleLocations(locations, true).find((item) => item.id === "puerto-plata")!.spawns.map((item) => item.id)).toContain(
-      "pp-fortaleza-san-felipe",
-    );
+    expect(visibleLocations(locations, true).find((item) => item.id === "puerto-plata")!.spawns.map((item) => item.id)).toEqual([
+      "pp-malecon-promenade",
+      "pp-malecon-east",
+      "pp-malecon-west",
+      "pp-fortaleza-approach",
+      "pp-puntilla-overlook",
+      "pp-long-beach",
+    ]);
+    expect(slice.spawns.some((item) => item.id === "pp-fortaleza-san-felipe")).toBe(false);
     expect(releaseFlightModelOverride("?flightModel=placeholder-quad", false)).toBeNull();
     expect(releaseFlightModelOverride("?dev=1&flightModel=placeholder-quad", true)).toBe("placeholder-quad");
     expect(RELEASE_PROFILE.summary).toBe("DJI FPV · Puerto Plata Malecón · Calm & sunny");
@@ -61,33 +67,28 @@ describe("release profile", () => {
   it("keeps the Maps hero Malecón and Fortaleza coordinates", () => {
     expect(RELEASE_PROFILE.spawns[0]).toMatchObject({
       id: "pp-malecon-promenade",
-      lat: 19.798133,
-      lon: -70.686823,
+      lat: 19.79810309,
+      lon: -70.68682372,
       headingDeg: 305,
       aglM: 2.5,
       mapsTerrainElevationM: 12.5,
     });
     expect(RELEASE_PROFILE.spawns[1]).toMatchObject({
       id: "pp-malecon-east",
-      lat: 19.796862,
-      lon: -70.684991,
+      lat: 19.79684555,
+      lon: -70.68501788,
       headingDeg: 310,
       aglM: 3,
     });
     expect(RELEASE_PROFILE.spawns[2]).toMatchObject({
       id: "pp-malecon-west",
-      lat: 19.798653,
-      lon: -70.688834,
+      lat: 19.79862818,
+      lon: -70.68884996,
       headingDeg: 300,
       aglM: 3,
     });
-    expect(RELEASE_PROFILE.spawns[3]).toMatchObject({
-      id: "pp-fortaleza-san-felipe",
-      lat: 19.804147,
-      lon: -70.695883,
-      headingDeg: 125,
-      aglM: 30,
-    });
+    expect(RELEASE_PROFILE.spawns.some((spawn) => spawn.id === "pp-fortaleza-san-felipe")).toBe(false);
+    expect(RELEASE_PROFILE.defaultSpawnId).toBe("pp-malecon-promenade");
     expect(headingDegToYawRad(90)).toBeCloseTo(Math.PI / 2, 12);
     expect(headingDegToYawRad(305)).toBeCloseTo((305 * Math.PI) / 180, 12);
   });
@@ -109,8 +110,9 @@ describe("release profile", () => {
     expect(aircraft.aircraft.some((item) => item.id === "dji-avata-2")).toBe(true);
     expect(locations.locations.some((item) => item.id === "cabarete")).toBe(true);
     const puerto = locations.locations.find((item) => item.id === "puerto-plata")!;
+    expect(applyReleaseSpawns(puerto).spawns).toHaveLength(3);
+    expect(applyReleaseSpawns(puerto, true).spawns).toHaveLength(6);
     expect(visibleLocations(locations, false)[0]!.spawns).toHaveLength(3);
-    expect(applyReleaseSpawns(puerto).spawns.map((spawn) => spawn.id)).toContain("pp-fortaleza-san-felipe");
     expect(puerto.spawns.length).toBeGreaterThan(2);
   });
 

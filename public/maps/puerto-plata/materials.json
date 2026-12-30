@@ -1,0 +1,12 @@
+{
+  "grass": { "id": 1, "albedoLinear": [0.12, 0.18, 0.07], "roughness": 0.92, "texture": "cc0/grass" },
+  "asphalt": { "id": 2, "albedoLinear": [0.04, 0.04, 0.045], "roughness": 0.78, "texture": "cc0/asphalt" },
+  "concrete": { "id": 3, "albedoLinear": [0.42, 0.4, 0.36], "roughness": 0.7, "texture": "cc0/concrete" },
+  "wood": { "id": 4, "albedoLinear": [0.18, 0.1, 0.05], "roughness": 0.74, "texture": "cc0/wood" },
+  "snow": { "id": 5, "albedoLinear": [0.82, 0.84, 0.88], "roughness": 0.55, "texture": "cc0/snow" },
+  "sand": { "id": 6, "albedoLinear": [0.55, 0.46, 0.28], "roughness": 0.88, "texture": "cc0/sand" },
+  "rock": { "id": 7, "albedoLinear": [0.28, 0.26, 0.22], "roughness": 0.84, "texture": "cc0/rock" },
+  "building": { "id": 8, "albedoLinear": [0.62, 0.52, 0.4], "roughness": 0.8, "texture": "procedural/facade" },
+  "landmark": { "id": 9, "albedoLinear": [0.58, 0.5, 0.38], "roughness": 0.76, "texture": "procedural/limestone" },
+  "water": { "id": 10, "albedoLinear": [0.02, 0.08, 0.12], "roughness": 0.12, "texture": "procedural/water" }
+}

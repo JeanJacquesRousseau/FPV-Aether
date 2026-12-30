@@ -36,6 +36,7 @@ const locationSchema = z.object({
   manifestUrl: z.string().min(1).optional(),
   googleHeightOffsetM: z.number().optional(),
   landmark: z.string().min(1).optional(),
+  hidden: z.boolean().optional(),
 });
 
 export const locationsCatalogSchema = z.object({
