@@ -1,0 +1,39 @@
+export interface PromptInput {
+  armed: boolean;
+  crashed: boolean;
+  crashHint: string | null;
+  signalLost: boolean;
+  batteryBand: "ok" | "low" | "critical";
+  armHint: string | null;
+  rth: boolean;
+}
+
+export interface OsdPrompt {
+  text: string;
+  tone: "info" | "warn" | "critical";
+}
+
+export function resolvePrompt(input: PromptInput): OsdPrompt | null {
+  if (input.armHint?.startsWith("NOT LEVEL")) {
+    return { text: input.armHint.slice("NOT LEVEL|".length), tone: "warn" };
+  }
+  if (input.crashed) {
+    // The DJI FPV UM lists goggle warnings such as "Warning: Height limit reached"
+    // and does not print a crash or tip-over prompt. These two lines keep those cases distinct.
+    if (input.crashHint?.includes("TIP")) return { text: "Aircraft tipped over", tone: "critical" };
+    const water = input.crashHint?.includes("WATER");
+    return { text: water ? "Aircraft crashed in water" : "Aircraft crashed", tone: "critical" };
+  }
+  if (input.signalLost) return { text: "RC signal lost", tone: "critical" };
+  if (input.rth) return { text: "Low battery RTH", tone: "critical" };
+  if (input.batteryBand === "critical") return { text: "Aircraft battery critically low", tone: "critical" };
+  if (input.batteryBand === "low") return { text: "Aircraft battery low", tone: "warn" };
+  if (!input.armed) {
+    if (input.armHint === "THROTTLE") return { text: "Lower the throttle to start motors", tone: "warn" };
+    if (input.armHint === "BIND AXES") return { text: "Calibrate the controller to start motors", tone: "warn" };
+    // The DJI FPV manual describes starting the motors, and does not print a lock prompt.
+    // "Motors locked" is the short disarmed prompt used on this HUD.
+    return { text: "Motors locked", tone: "info" };
+  }
+  return null;
+}

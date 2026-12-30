@@ -12,6 +12,7 @@ Aether FPV may be used commercially. Non-commercial, evaluation-only, and unknow
 | Olympic Stadium model | Project-owned | Procedural geometry placed on OSM footprints and verified against Ville de Montréal MNS 2015. |
 | Google Photorealistic 3D Tiles | Google Maps Platform Terms | Shown only when the optional layer is visible: official Google Maps logo from the Map Tiles API attribution assets (`GoogleMaps_Logo_WithLightOutline_2x.png`, downloaded from https://developers.google.com/static/maps/documentation/images/Google_Maps_Attribution_Assets.zip) and tile copyright strings. |
 | Three.js, three-mesh-bvh | MIT | Keep upstream notices. |
+| Barlow font | [SIL OFL 1.1](https://openfontlicense.org) | Barlow Medium and SemiBold, © The Barlow Project Authors. Bundled in `public/fonts/`. |
 | 3d-tiles-renderer | Apache-2.0 | Keep upstream notices. |
 
 Derived OSM building extracts in `public/maps/*/buildings.json` are offered under ODbL.

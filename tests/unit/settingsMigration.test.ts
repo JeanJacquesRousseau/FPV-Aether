@@ -46,6 +46,19 @@ describe("F24 settings migration", () => {
     expect(store.getItem(SETTINGS_KEY_V1)).toContain("dji-mini-3");
   });
 
+  it("defaults a fresh profile to remaining flight time and keeps a saved elapsed choice", () => {
+    const fresh = loadSettings(memoryStore());
+    expect(fresh.osdFlightTime).toBe("remaining");
+    const saved = memoryStore({
+      [SETTINGS_KEY]: JSON.stringify({ osdFlightTime: "elapsed" }),
+    });
+    expect(loadSettings(saved).osdFlightTime).toBe("elapsed");
+    const missing = memoryStore({
+      [SETTINGS_KEY]: JSON.stringify({ osdLook: "dji" }),
+    });
+    expect(loadSettings(missing).osdFlightTime).toBe("remaining");
+  });
+
   it("keeps v1 when the v2 write fails", () => {
     const data: Record<string, string> = {
       [SETTINGS_KEY_V1]: JSON.stringify({ selectedAircraftId: "dji-mini-3" }),

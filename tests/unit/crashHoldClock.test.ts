@@ -117,8 +117,8 @@ function crashIntoGround(model: AetherPhysicsV1Model, world: GroundHitWorld, env
 }
 
 function liftOff(model: AetherPhysicsV1Model, world: GroundHitWorld, env: EnvironmentModel): void {
+  model.placeOnGround(world, { position: { x: 0, y: 0, z: -0.2 }, yawRad: 0 });
   const sim = model.getSimulator();
-  sim.placeOnGround(0, 0, 0);
   sim.body.s.w = { x: 0, y: 0, z: 0 };
   sim.crash.reset();
   const z0 = model.getState().position.z;
@@ -142,6 +142,11 @@ describe("F13-6 crash hold keeps the environment clock", () => {
           input.setFlightMode(mode);
           arm();
           expect(input.isArmed()).toBe(true);
+          const sim = model.getSimulator();
+          sim.world = model.getContactModel().collisionQuery?.(world) ?? null;
+          sim.placeOnGround(0, 0, 0);
+          model.step(command(true, 0, env), PHYSICS_DT, world);
+          expect(model.getState().armed).toBe(true);
 
           crashIntoGround(model, world, env);
           input.setArmed(false);
@@ -159,6 +164,7 @@ describe("F13-6 crash hold keeps the environment clock", () => {
           arm();
           expect(input.isArmed()).toBe(true);
           model.step(command(true, 0, env), PHYSICS_DT, world);
+          expect(model.getState().armed).toBe(false);
           expectClocksMatch(model, env);
           liftOff(model, world, env);
         }, 60_000);

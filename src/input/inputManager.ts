@@ -32,6 +32,7 @@ export interface PilotCommand {
   cameraToggle: boolean;
   debugToggle: boolean;
   modeToggle: boolean;
+  hudToggle: boolean;
 }
 
 export const ARM_THROTTLE_MAX = 0.05;
@@ -53,7 +54,7 @@ export class InputManager {
   private prevButtons: boolean[] = [];
   private lastProcessed: ProcessedInput | null = null;
   private lastCommand: PilotCommand | null = null;
-  private latchedEvents = { reset: false, cameraToggle: false, debugToggle: false, modeToggle: false, tiltDeltaDeg: 0 };
+  private latchedEvents = { reset: false, cameraToggle: false, debugToggle: false, modeToggle: false, hudToggle: false, tiltDeltaDeg: 0 };
   private readonly store: KeyValueStore | null;
   private readonly readPad: () => RawGamepadSnapshot;
   private readonly now: () => number;
@@ -335,6 +336,7 @@ export class InputManager {
         cameraToggle: false,
         debugToggle: false,
         modeToggle: false,
+        hudToggle: false,
       };
     }
 
@@ -353,6 +355,7 @@ export class InputManager {
           cameraToggle: false,
           debugToggle: false,
           modeToggle: false,
+          hudToggle: false,
         };
       }
       this.waitRelease = false;
@@ -506,6 +509,7 @@ export class InputManager {
     const debugToggle = this.buttonEdge(pad, resolved.buttons.debug) || keys.debugPressed;
     // DualShock 4 L1 cycles flight mode. Keyboard M does the same.
     const modeToggle = this.buttonEdge(pad, 4) || keys.modePressed;
+    const hudToggle = keys.hudPressed;
     // DualShock 4 D-pad up/down and keyboard [ ] adjust camera tilt while flying.
     const tiltDeltaDeg =
       keys.tiltDeltaDeg + (this.buttonEdge(pad, 12) ? 1 : 0) + (this.buttonEdge(pad, 13) ? -1 : 0);
@@ -531,6 +535,7 @@ export class InputManager {
     if (cameraToggle) this.latchedEvents.cameraToggle = true;
     if (debugToggle) this.latchedEvents.debugToggle = true;
     if (modeToggle) this.latchedEvents.modeToggle = true;
+    if (hudToggle) this.latchedEvents.hudToggle = true;
     if (tiltDeltaDeg) this.latchedEvents.tiltDeltaDeg += tiltDeltaDeg;
 
     this.lastProcessed = {
@@ -555,6 +560,7 @@ export class InputManager {
       cameraToggle,
       debugToggle,
       modeToggle,
+      hudToggle,
     };
     this.lastCommand = command;
     return command;
@@ -564,10 +570,26 @@ export class InputManager {
     return this.readPad();
   }
 
-  consumeLatchedEvents(): { reset: boolean; cameraToggle: boolean; debugToggle: boolean; modeToggle: boolean; tiltDeltaDeg: number } {
+  consumeLatchedEvents(): { reset: boolean; cameraToggle: boolean; debugToggle: boolean; modeToggle: boolean; hudToggle: boolean; tiltDeltaDeg: number } {
     const events = { ...this.latchedEvents };
-    this.latchedEvents = { reset: false, cameraToggle: false, debugToggle: false, modeToggle: false, tiltDeltaDeg: 0 };
+    this.latchedEvents = { reset: false, cameraToggle: false, debugToggle: false, modeToggle: false, hudToggle: false, tiltDeltaDeg: 0 };
     return events;
+  }
+
+  forceArm(): void {
+    this.armed = true;
+    this.failsafe = false;
+    this.failsafeStage = 0;
+  }
+
+  forceFailsafe(): void {
+    this.failsafe = true;
+    this.armed = false;
+  }
+
+  clearFailsafe(): void {
+    this.failsafe = false;
+    this.failsafeStage = 0;
   }
 
   persistCurrentBindings(): void {
@@ -654,7 +676,7 @@ export class InputManager {
       keyboardActive: false,
       source: "gamepad",
     };
-    return { ...held, armToggle: false, reset: false, cameraToggle: false, debugToggle: false, modeToggle: false };
+    return { ...held, armToggle: false, reset: false, cameraToggle: false, debugToggle: false, modeToggle: false, hudToggle: false };
   }
 
   private syncBindings(pad: RawGamepadSnapshot): void {

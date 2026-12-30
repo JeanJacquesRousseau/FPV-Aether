@@ -14,6 +14,7 @@ import { loadSettings, saveSettings } from "./input/settings";
 import { createSettingsStore } from "./input/storage";
 import type { InputSettings } from "./input/types";
 import { createFlightModel } from "./physics/registry";
+import type { AetherPhysicsV1Model } from "./physics/aetherPhysicsV1";
 import type { FlightModel } from "./physics/types";
 import { CameraRig, cameraConfigFromMount, cameraMountOf, clampCameraTilt } from "./render/cameras";
 import { nedToRender } from "./coords/nedRender";
@@ -37,8 +38,11 @@ import { beginFlight, shouldAdvanceFlight } from "./sim/flightGate";
 import { PHYSICS_DT, SimulationLoop } from "./sim/loop";
 import { requireElement } from "./ui/dom";
 import { DebugOverlay } from "./ui/debugOverlay";
-import { flightModeLabel, nextFlightMode, selectableFlightModes } from "./ui/flightModes";
+import { nextFlightMode, selectableFlightModes } from "./ui/flightModes";
 import { Osd } from "./ui/osd";
+import { attitudeFromQuat } from "./ui/osd/attitude";
+import { qFromEuler } from "./physics/ref/math";
+import { projectHorizon } from "./ui/osd/horizon";
 import { SettingsPanel } from "./ui/settingsPanel";
 import type { WeatherPanel } from "./ui/weatherPanel";
 import { GOOGLE_MESSAGES, googleSupported } from "./world/googleMessages";
@@ -122,8 +126,19 @@ export async function startApp(): Promise<void> {
   const menu = requireElement("menu");
   const flightBar = requireElement("flight-bar");
   const osdRoot = requireElement("osd");
+  const stickDisplay = requireElement("stick-display");
+  let homePoint = { x: 0, y: 0, z: 0 };
+  let homeArmed = false;
+  let tookOff = false;
+  let keyboardActive = false;
+  let lastPointerMs = performance.now();
+  let pointerY = window.innerHeight;
+  let chromeRevealedUntil = 0;
+  let forcedSignalLoss = false;
+  let renderFrozen = false;
   let flying = false;
   let paused = false;
+  let notLevelPrompt = false;
   let boundaryHint: string | null = null;
   let weatherSettings = loadWeatherSettings(store);
   if (!weatherSettings.quality) weatherSettings = defaultWeatherSettings();
@@ -168,6 +183,7 @@ export async function startApp(): Promise<void> {
     store,
     (next) => {
       settings = next;
+      syncOsdVisibility();
       if (settings.cameraUptiltDeg !== null) {
         const mount = cameraMountOf(aircraft);
         settings.cameraUptiltDeg = clampCameraTilt(
@@ -310,12 +326,27 @@ export async function startApp(): Promise<void> {
     }
   });
 
+  window.addEventListener("pointermove", (event) => {
+    pointerY = event.clientY;
+    lastPointerMs = performance.now();
+  });
+  window.addEventListener("keydown", (event) => {
+    if (event.code === "Escape") revealFlightChrome();
+    if (event.code !== "Escape") keyboardActive = true;
+  });
+
   await reloadWorld();
   setFlying(false);
   syncGoogleToggle();
 
   let last = performance.now();
   const tick = (now: number) => {
+    if (renderFrozen) {
+      // Keep the input sample clock alive so a screenshot freeze is not treated as RX loss.
+      input.sample(PHYSICS_DT);
+      requestAnimationFrame(tick);
+      return;
+    }
     try {
     // A stall or hidden tab must not dump seconds of physics into one frame.
     const frameDt = Math.min(0.25, (now - last) / 1000);
@@ -326,6 +357,7 @@ export async function startApp(): Promise<void> {
     syncOsdSafeTop(flying);
 
     const menuNav = input.pollMenu(now);
+    if (menuNav.openWeather) revealFlightChrome();
     if (menuNav.openWeather && devCatalog) {
       if (weatherOpen()) closeWeather(false);
       else void openWeather();
@@ -375,6 +407,12 @@ export async function startApp(): Promise<void> {
         syncCameraButton();
       }
       if (events.debugToggle) debug.toggle();
+      if (events.hudToggle) {
+        settings.osdVisible = !settings.osdVisible;
+        saveSettings(store, settings);
+        settingsPanel.setSettings(settings);
+        syncOsdVisibility();
+      }
       if (events.modeToggle) {
         const modes = selectableFlightModes(aircraft);
         const current = model.getFlightMode?.() ?? aircraft.physics.control.defaultMode;
@@ -392,11 +430,31 @@ export async function startApp(): Promise<void> {
         rig.setConfig(cameraConfig(aircraft, settings));
         syncCameraTiltLimits(aircraft, settings);
       }
-      if (model.getCrashHint?.()?.startsWith("CRASH")) {
+      const tiltNow = (model as FlightModel & { bodyTiltDeg?: () => number }).bodyTiltDeg?.() ?? 0;
+      const crashed = Boolean(model.getCrashHint?.()?.startsWith("CRASH"));
+      if (crashed) input.setArmed(false);
+      if ((model as FlightModel & { refusedArmNotLevel?: () => boolean }).refusedArmNotLevel?.()) {
         input.setArmed(false);
+        notLevelPrompt = true;
+      } else if (tiltNow <= 25) {
+        notLevelPrompt = false;
       }
 
       const state = loop.getInterpolatedState();
+      if (state.armed && !homeArmed) {
+        homePoint = { ...state.position };
+        osd.setHome(homePoint);
+        homeArmed = true;
+        tookOff = false;
+      }
+      if (!state.armed) {
+        homeArmed = false;
+        tookOff = false;
+      } else if (homeArmed && !tookOff && !state.onGround && homePoint.z - state.position.z > 0.4) {
+        homePoint = { ...state.position };
+        osd.setHome(homePoint);
+        tookOff = true;
+      }
       visual.root.visible = rig.mode === "chase";
       updateAircraftVisual(
         visual,
@@ -432,18 +490,32 @@ export async function startApp(): Promise<void> {
         document.body.dataset.openDataVisible = "true";
         document.body.dataset.openDataMeshes = "";
       }
-      const ground = world.getGroundDown?.(state.position.x, state.position.y) ?? 0;
       const telemetry = model.getTelemetry?.();
       if (flying) {
-        osd.update(
+        osd.update({
           state,
-          ground,
-          aircraft.cellCount,
-          frameDt,
-          osdHint(model.getCrashHint?.() ?? boundaryHint ?? input.getOsdHint()),
+          home: homePoint,
           telemetry,
-          flightModeLabel(telemetry?.mode ?? model.getFlightMode?.() ?? aircraft.physics.control.defaultMode, aircraft.physics.control.firmware),
-        );
+          mode: telemetry?.mode ?? model.getFlightMode?.() ?? aircraft.physics.control.defaultMode,
+          dt: paused ? 0 : frameDt,
+          hint: notLevelPrompt
+            ? notLevelHint(input)
+            : osdHint(model.getCrashHint?.() ?? boundaryHint ?? input.getOsdHint()),
+          horizon: cameraHorizon(rig, osdFrame()),
+          signalLost: forcedSignalLoss || input.isFailsafe(),
+          tookOff,
+          settings: {
+            visible: settings.osdVisible,
+            look: settings.osdLook,
+            speedUnit: settings.osdSpeedUnit,
+            flightTime: settings.osdFlightTime,
+            trainingOverlays: settings.trainingOverlays,
+            capacityMah: aircraft.physics.battery.capacityMah,
+            usableFraction: aircraft.physics.battery.usableFraction,
+            hoverCurrentA: catalogHoverCurrentA(aircraft),
+          },
+        });
+        syncTrainingOverlay();
       }
       settingsPanel.refreshCalibrationStatus();
       const settingsOpen = settingsPanel.isOpen();
@@ -451,13 +523,25 @@ export async function startApp(): Promise<void> {
       const hideBanners = settingsOpen || !flying || weatherMenuOpen;
       const inputHint = requireElement("input-hint");
       const hint = input.getOsdHint();
+      const processed = input.getLastProcessed();
+      if (processed?.keyboardActive) keyboardActive = true;
       const reconnectPrompt = hint === "CONNECT CONTROLLER / PRESS ANY BUTTON";
-      if (hint && (!hideBanners || (reconnectPrompt && flying && !settingsOpen))) {
+      const showConnect =
+        reconnectPrompt &&
+        flying &&
+        !settingsOpen &&
+        !input.isArmed() &&
+        !keyboardActive;
+      if (showConnect) {
+        inputHint.textContent = "Connect controller";
+        inputHint.classList.remove("hidden");
+      } else if (hint && !reconnectPrompt && !hideBanners) {
         inputHint.textContent = hint;
         inputHint.classList.remove("hidden");
       } else {
         inputHint.classList.add("hidden");
       }
+      syncFlightChrome();
       const storageNotice = requireElement("storage-notice");
       if (!storage.persistent && !hideBanners) {
         storageNotice.textContent = "Settings won't be saved";
@@ -486,7 +570,7 @@ export async function startApp(): Promise<void> {
       status.textContent = flying
         ? `${aircraft.name} · ${location.name} · ${rig.mode === "fpv" ? "FPV" : "Chase"}`
         : "";
-      status.classList.toggle("hidden", !flying);
+      status.classList.add("hidden");
       renderAttributions(attributionItems, googleLayer?.attributions() ?? []);
     }
 
@@ -606,6 +690,10 @@ export async function startApp(): Promise<void> {
       yawRad: spawn.yawRad,
     };
     model.init(aircraft, pose);
+    homePoint = { ...pose.position };
+    homeArmed = false;
+    tookOff = false;
+    osd.setHome(homePoint);
     envModel.reset(currentLocationWeather().seed);
     const weather = currentLocationWeather();
     environmentRenderer.setClock(weather.localDate, weather.localHour);
@@ -722,7 +810,8 @@ export async function startApp(): Promise<void> {
     document.body.classList.toggle("flying", flying);
     menu.classList.toggle("hidden", flying);
     flightBar.classList.toggle("hidden", !flying);
-    osdRoot.classList.toggle("hidden", !flying);
+    syncFlightChrome();
+    syncOsdVisibility();
     document.getElementById("wip-preview-hud")?.classList.toggle("hidden", !flying);
     rig.setMode(flying ? "fpv" : "chase");
     syncCameraButton();
@@ -734,18 +823,71 @@ export async function startApp(): Promise<void> {
     }
   }
 
+  function syncOsdVisibility(): void {
+    const show = flying && settings.osdVisible;
+    osd.setVisible(show);
+    osdRoot.classList.toggle("hidden", !show);
+  }
+
+  function syncTrainingOverlay(): void {
+    const show = flying && settings.trainingOverlays;
+    stickDisplay.classList.toggle("hidden", !show);
+    stickDisplay.setAttribute("aria-hidden", show ? "false" : "true");
+    if (!show) return;
+    const processed = input.getLastProcessed();
+    const left = requireElement("stick-left");
+    const right = requireElement("stick-right");
+    left.style.left = `${50 + (processed?.yaw ?? 0) * 40}%`;
+    left.style.top = `${50 - (processed?.throttle ?? 0) * 40}%`;
+    right.style.left = `${50 + (processed?.roll ?? 0) * 40}%`;
+    right.style.top = `${50 - (processed?.pitch ?? 0) * 40}%`;
+  }
+
+  function osdFrame(): HTMLElement {
+    return requireElement("goggle-frame");
+  }
+
+  function cameraHorizon(cameraRig: CameraRig, frame: HTMLElement): { rollDeg: number; offsetPx: number } {
+    const camera = cameraRig.fpv;
+    const world = new THREE.Quaternion();
+    camera.getWorldQuaternion(world);
+    return projectHorizon(world, camera.fov, frame.clientWidth || 1, frame.clientHeight || 1);
+  }
+
+  function notLevelHint(manager: InputManager): string {
+    const pad = manager.getLastProcessed()?.source === "gamepad";
+    const resetName = pad ? "○" : "Backspace";
+    return `NOT LEVEL|Aircraft not level — press ${resetName} to reset`;
+  }
+
   function osdHint(hint: string | null): string | null {
     if (hint === "CONNECT CONTROLLER / PRESS ANY BUTTON" || hint === "GAMEPAD API UNAVAILABLE") return null;
     return hint;
   }
 
-  function syncOsdSafeTop(flying: boolean): void {
-    if (!flying) {
-      document.documentElement.style.setProperty("--osd-safe-top", "96px");
+  function revealFlightChrome(): void {
+    chromeRevealedUntil = performance.now() + 2000;
+    lastPointerMs = performance.now();
+    syncFlightChrome();
+  }
+
+  function syncFlightChrome(): void {
+    const fpv = flying && rig.mode === "fpv";
+    const armed = input.isArmed();
+    const idle = performance.now() - lastPointerMs >= 2000 && performance.now() >= chromeRevealedUntil;
+    const hide = fpv && armed && idle && pointerY > 40;
+    flightBar.classList.toggle("hidden", !flying || hide);
+    document.body.classList.toggle("fpv-chrome-hidden", hide);
+    document.body.classList.toggle("fpv-view", fpv);
+  }
+
+  function syncOsdSafeTop(flyingNow: boolean): void {
+    if (!flyingNow || document.body.classList.contains("fpv-chrome-hidden")) {
+      document.documentElement.style.setProperty("--osd-safe-top", "12px");
       return;
     }
     const bar = requireElement("flight-bar");
-    const bottom = bar.getBoundingClientRect().bottom;
+    const bottom = bar.classList.contains("hidden") ? 12 : bar.getBoundingClientRect().bottom;
     document.documentElement.style.setProperty("--osd-safe-top", `${Math.ceil(bottom + 10)}px`);
   }
 
@@ -885,7 +1027,27 @@ export async function startApp(): Promise<void> {
       environment: envModel,
     };
   };
-  (window as unknown as { __AETHER_TEST__?: { advance: (seconds: number) => number } }).__AETHER_TEST__ = {
+  (window as unknown as {
+    __AETHER_TEST__?: {
+      advance: (seconds: number) => number;
+      setArmed: (armed: boolean) => void;
+      setFailsafe: (lost: boolean) => void;
+      setBatterySoc: (soc: number) => void;
+      setOsdLook: (look: "dji" | "analog") => void;
+      setPaused: (next: boolean) => void;
+      setRenderFrozen: (next: boolean) => void;
+      setFlightMode: (mode: string) => void;
+      resetPose: () => void;
+      analogBoxes: () => { id: string; x: number; y: number; w: number; h: number }[];
+      analogGlyphWidth: () => number;
+      analogGridShown: () => boolean;
+      setAnalogGrid: (visible: boolean) => void;
+      attitude: () => { pitchDeg: number; rollDeg: number } | null;
+      setBodyAttitude: (pitchDeg: number, rollDeg: number) => void;
+      osdHorizon: () => { offsetPx: number; rollDeg: number };
+      cameraHorizon: () => { offsetPx: number; rollDeg: number };
+    };
+  }).__AETHER_TEST__ = {
     advance(seconds: number): number {
       if (!loop || !world || !flying || paused) return envModel.state.timeS;
       let left = Math.max(0, seconds);
@@ -895,6 +1057,76 @@ export async function startApp(): Promise<void> {
         left -= slice;
       }
       return envModel.state.timeS;
+    },
+    setArmed(armed: boolean) {
+      if (armed) input.forceArm();
+      else input.setArmed(false);
+    },
+    setFailsafe(lost: boolean) {
+      forcedSignalLoss = lost;
+      if (lost) input.forceFailsafe();
+      else input.clearFailsafe();
+    },
+    setPaused(next: boolean) {
+      paused = next;
+      input.setPaused(next);
+    },
+    setRenderFrozen(next: boolean) {
+      renderFrozen = next;
+    },
+    setFlightMode(mode: string) {
+      applyFlightMode(mode);
+    },
+    setBodyAttitude(pitchDeg: number, rollDeg: number) {
+      const sim = (model as FlightModel & { getSimulator?: AetherPhysicsV1Model["getSimulator"] }).getSimulator?.();
+      if (!sim) return;
+      const yaw = attitudeFromQuat(sim.body.s.q).yawRad;
+      sim.body.s.q = qFromEuler((rollDeg * Math.PI) / 180, (pitchDeg * Math.PI) / 180, yaw);
+      sim.body.s.w = { x: 0, y: 0, z: 0 };
+      loop?.syncFromModel();
+    },
+    osdHorizon() {
+      const horizon = document.getElementById("osd-horizon");
+      const transform = horizon?.style.transform ?? "";
+      return {
+        offsetPx: Number((transform.match(/translateY\(([-\d.]+)px\)/) || [])[1] ?? NaN),
+        rollDeg: Number((transform.match(/rotate\(([-\d.]+)deg\)/) || [])[1] ?? NaN),
+      };
+    },
+    cameraHorizon() {
+      return cameraHorizon(rig, osdFrame());
+    },
+    resetPose() {
+      respawn();
+      osd.resetTimer();
+    },
+    setBatterySoc(soc: number) {
+      const detailed = model as FlightModel & { getSimulator?: AetherPhysicsV1Model["getSimulator"] };
+      const sim = detailed.getSimulator?.();
+      if (sim) sim.battery.soc = Math.min(1, Math.max(0, soc));
+    },
+    analogBoxes() {
+      return osd.analogBoxes();
+    },
+    analogGlyphWidth() {
+      return osd.analogGlyphWidth();
+    },
+    analogGridShown() {
+      return osd.analogGridShown();
+    },
+    setAnalogGrid(visible: boolean) {
+      osd.setAnalogGrid(visible);
+    },
+    attitude() {
+      if (!loop) return null;
+      const q = loop.getInterpolatedState().orientation;
+      const attitude = attitudeFromQuat(q);
+      return { pitchDeg: attitude.pitchDeg, rollDeg: attitude.rollDeg };
+    },
+    setOsdLook(look: "dji" | "analog") {
+      settings.osdLook = look;
+      saveSettings(store, settings);
+      settingsPanel.setSettings(settings);
     },
   };
 
@@ -935,26 +1167,45 @@ function renderAttributions(open: Attribution[], google: Attribution[]): void {
   const key = attributionKey(items);
   if (key === renderedAttributionKey) return;
   renderedAttributionKey = key;
+  const wasOpen = host.classList.contains("open");
   host.replaceChildren();
   if (items.length === 0) {
     host.classList.add("hidden");
+    host.classList.remove("open");
     return;
   }
   host.classList.remove("hidden");
+  host.classList.toggle("open", wasOpen);
+  const toggle = document.createElement("button");
+  toggle.type = "button";
+  toggle.className = "attribution-toggle";
+  toggle.dataset.testid = "attribution-toggle";
+  toggle.setAttribute("aria-label", "Map attribution");
+  toggle.setAttribute("aria-expanded", wasOpen ? "true" : "false");
+  toggle.textContent = "i";
+  toggle.addEventListener("click", (event) => {
+    event.stopPropagation();
+    const open = host.classList.toggle("open");
+    toggle.setAttribute("aria-expanded", open ? "true" : "false");
+  });
+  const detail = document.createElement("div");
+  detail.className = "attribution-detail";
   for (const item of items) {
     if (item.type === "image") {
       const img = document.createElement("img");
       img.src = item.url;
       img.alt = item.alt;
       img.height = 18;
-      host.append(img);
+      detail.append(img);
+      host.append(img.cloneNode(true));
     } else {
       const span = document.createElement("span");
       span.textContent = item.text;
-      host.append(span);
-      host.append(document.createTextNode(" · "));
+      detail.append(span);
+      detail.append(document.createTextNode(" · "));
     }
   }
+  host.append(toggle, detail);
 }
 
 function fillSelectors(
@@ -1034,6 +1285,21 @@ function fillLensSelector(aircraft: AircraftDefinition, selectedIndex: number): 
 function showAircraftNote(aircraft: AircraftDefinition): void {
   requireElement("menu-aircraft-note").textContent = `${aircraft.name}. ${aircraft.notes}`;
   requireElement("flight-craft-label").textContent = aircraft.name;
+}
+
+function catalogHoverCurrentA(aircraft: AircraftDefinition): number {
+  const derived = aircraft as AircraftDefinition & {
+    derived?: { hoverCalibration?: { hoverElectricalPowerW?: number } };
+    specs?: { battery?: { nominalVoltageV?: number } };
+    referenceSpecs?: { hoverTimeMin?: { value?: number | null } };
+  };
+  const powerW = derived.derived?.hoverCalibration?.hoverElectricalPowerW;
+  const volts = derived.specs?.battery?.nominalVoltageV ?? aircraft.physics.battery.cells * 3.7;
+  if (powerW && powerW > 0 && volts > 0) return powerW / volts;
+  const hoverMin = derived.referenceSpecs?.hoverTimeMin?.value;
+  const usableMah = aircraft.physics.battery.capacityMah * aircraft.physics.battery.usableFraction;
+  if (hoverMin && hoverMin > 0) return usableMah / (hoverMin / 60) / 1000;
+  return usableMah / (16 / 60) / 1000;
 }
 
 function findAircraft(catalog: AircraftCatalog, id: string): AircraftDefinition {

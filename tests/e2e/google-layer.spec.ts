@@ -93,7 +93,7 @@ test("Google logo loads once and stays loaded while the layer is visible", async
   await enableMockKey(page);
   await page.getByTestId("fly-button").click();
   await page.getByTestId("google-toggle").click();
-  const logo = page.locator("[data-testid=attribution] img");
+  const logo = page.locator("[data-testid=attribution] > img");
   await expect(logo).toBeVisible({ timeout: 15_000 });
   await expect(logo).toHaveAttribute("alt", "Google Maps");
   await expect.poll(async () => logo.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
@@ -112,7 +112,7 @@ test("hiding Google restores every open-data mesh and switching worlds disposes 
   await page.getByTestId("fly-button").click();
   await page.getByTestId("google-toggle").click();
   await expect.poll(async () => page.evaluate(() => document.body.dataset.googleVisible)).toBe("true");
-  await expect(page.locator("[data-testid=attribution] img")).toBeVisible();
+  await expect(page.locator("[data-testid=attribution] > img")).toBeVisible();
 
   await page.getByTestId("google-toggle").click();
   await expect.poll(async () => page.evaluate(() => document.body.dataset.googleVisible)).toBe("false");

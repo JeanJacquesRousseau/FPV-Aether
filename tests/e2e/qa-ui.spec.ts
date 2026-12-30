@@ -68,11 +68,11 @@ for (const viewport of [
     await expect(page.getByTestId("input-hint")).toBeVisible();
 
     const osdParts = [
-      page.locator(".osd-top"),
-      page.locator(".osd-bottom"),
       page.getByTestId("osd-armed"),
       page.locator("#osd-mode"),
       page.locator("#osd-timer"),
+      page.locator("#osd-alt"),
+      page.locator("#osd-battery"),
     ];
     const blockers = [
       page.getByTestId("flight-bar"),
@@ -107,7 +107,7 @@ test("F8: prompts to connect a controller when none is present", async ({ page }
   await page.goto("/?dev=1");
   await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
   await page.getByTestId("fly-button").click();
-  await expect(page.getByTestId("input-hint")).toContainText("CONNECT CONTROLLER / PRESS ANY BUTTON");
+  await expect(page.getByTestId("input-hint")).toContainText("Connect controller");
 });
 
 for (const viewport of [
