@@ -50,7 +50,7 @@ test.describe("cloudflare wrangler /fpv/", () => {
       if (message.type() === "error") errors.push(message.text());
     });
 
-    await page.goto(`${origin}/fpv/`);
+    await page.goto(`${origin}/fpv/?skipMenu=1`);
     await expect(page.getByTestId("main-menu")).toBeVisible();
     await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady), { timeout: 30_000 }).toBe("true");
     await expect(page.getByTestId("spawn-selector")).toHaveValue("pp-malecon-promenade");

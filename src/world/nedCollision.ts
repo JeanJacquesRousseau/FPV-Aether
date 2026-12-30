@@ -23,11 +23,24 @@ function prepareCollisionMaterials(root: THREE.Object3D): void {
 export function prepareCollisionRoot(root: THREE.Object3D): void {
   root.updateMatrixWorld(true);
   prepareCollisionMaterials(root);
+  const meshes: THREE.Mesh[] = [];
+  root.traverse((obj) => {
+    if (obj instanceof THREE.Mesh) meshes.push(obj);
+  });
+  root.userData.collisionMeshes = meshes;
   root.userData.collisionReady = true;
 }
 
 export function invalidateCollisionRoot(root: THREE.Object3D): void {
   root.userData.collisionReady = false;
+  root.userData.collisionMeshes = undefined;
+}
+
+export function collisionMeshes(root: THREE.Object3D): THREE.Mesh[] {
+  const cached = root.userData.collisionMeshes;
+  if (Array.isArray(cached)) return cached as THREE.Mesh[];
+  prepareCollisionRoot(root);
+  return root.userData.collisionMeshes as THREE.Mesh[];
 }
 
 function ensureCollisionRoot(root: THREE.Object3D): void {

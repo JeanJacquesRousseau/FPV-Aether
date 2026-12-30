@@ -147,4 +147,10 @@ const catalog = {
 };
 
 writeFileSync(join(root, "public/data/aircraft.json"), `${JSON.stringify(catalog, null, 2)}\n`);
+const sliceCraft = aircraft.find((item) => item.id === "dji-fpv");
+if (!sliceCraft) throw new Error("dji-fpv missing from the built catalog");
+writeFileSync(
+  join(root, "public/data/aircraft-slice.json"),
+  `${JSON.stringify({ version: 2, aircraft: [sliceCraft], mainLineup: ["dji-fpv"] }, null, 2)}\n`,
+);
 console.log(`Wrote ${aircraft.length} aircraft to public/data/aircraft.json`);

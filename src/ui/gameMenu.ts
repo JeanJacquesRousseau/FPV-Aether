@@ -102,6 +102,12 @@ export class GameMenu {
     options.innerHTML = `
       <h2>Options</h2>
       <p class="hint">Flight mode, HUD, camera, graphics, weather, and link.</p>
+      <label>HUD style
+        <select id="menu-osd-look" data-testid="menu-osd-look">
+          <option value="dji">DJI</option>
+          <option value="analog">Analog</option>
+        </select>
+      </label>
       <label>Graphics quality
         <select id="graphics-quality" data-testid="graphics-quality">
           <option value="low">Low · pixel ratio 1, shadows off</option>

@@ -258,6 +258,11 @@ export class Osd {
     }
   }
 
+  /** Load the analog HUD chunk and draw once so the first in-flight switch does not stall. */
+  preloadAnalog(): Promise<void> {
+    return this.ensureAnalog();
+  }
+
   private ensureAnalog(): Promise<void> {
     if (this.analog) return Promise.resolve();
     if (!this.analogLoad) {

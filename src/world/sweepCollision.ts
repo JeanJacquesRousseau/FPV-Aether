@@ -1,9 +1,9 @@
 import * as THREE from "three";
 import type { Box3 } from "three";
-import type { ExtendedTriangle } from "three-mesh-bvh";
+import type { ExtendedTriangle, MeshBVH } from "three-mesh-bvh";
 import type { SurfaceMaterial, SweepCollisionHit } from "../physics/types";
 import type { Vec3 } from "../physics/types";
-import { prepareCollisionRoot } from "./nedCollision";
+import { collisionMeshes, prepareCollisionRoot } from "./nedCollision";
 
 const sweepStart = new THREE.Vector3();
 const sweepEnd = new THREE.Vector3();
@@ -47,7 +47,9 @@ function segmentDistance(
   radius: number,
 ): number {
   const step = Math.max(0.005, Math.min(0.05, radius || 0.05));
-  const samples = Math.max(8, Math.ceil(start.distanceTo(end) / step));
+  const length = start.distanceTo(end);
+  // A step shorter than the sample spacing only needs the two ends. Longer sweeps keep the old density.
+  const samples = length < step ? 1 : Math.max(8, Math.ceil(length / step));
   let best = Infinity;
   for (let i = 0; i <= samples; i++) {
     sweepCentre.copy(start).lerp(end, i / samples);
@@ -82,11 +84,13 @@ export function sweepNedLocal(root: THREE.Object3D, from: Vec3, to: Vec3, radius
   const closest = sweepClosest;
   const centre = sweepCentre;
 
-  root.traverse((obj) => {
-    if (!(obj instanceof THREE.Mesh) || !obj.geometry.boundsTree) {
-      return;
-    }
-    obj.geometry.boundsTree.shapecast({
+  for (const obj of collisionMeshes(root)) {
+    const tree = obj.geometry.boundsTree as MeshBVH | undefined;
+    if (!tree) continue;
+    if (!obj.geometry.boundingBox) obj.geometry.computeBoundingBox();
+    const bounds = obj.geometry.boundingBox;
+    if (bounds && !sweepBox.intersectsBox(bounds)) continue;
+    tree.shapecast({
       intersectsBounds: (box: Box3) => box.intersectsBox(sweepBox),
       intersectsTriangle: (triangle: ExtendedTriangle) => {
         triangle.closestPointToPoint(start, closest);
@@ -132,7 +136,7 @@ export function sweepNedLocal(root: THREE.Object3D, from: Vec3, to: Vec3, radius
         return false;
       },
     });
-  });
+  }
 
   if (!hitAny && !startedInside) return miss();
   if (!hitAny && startedInside) {

@@ -43,6 +43,7 @@ export class AnalogOsd {
   private readonly ctx: CanvasRenderingContext2D;
   private boxes: AnalogBox[] = [];
   private glyphW = 12;
+  private lastKey = "";
 
   elementBoxes(): AnalogBox[] {
     return this.boxes.map((box) => ({ ...box }));
@@ -60,6 +61,9 @@ export class AnalogOsd {
   }
 
   draw(frame: AnalogFrame, cssWidth: number, cssHeight: number): void {
+    const key = `${cssWidth}x${cssHeight}|${frame.mode}|${frame.speed}|${frame.alt}|${frame.homeDist}|${frame.battery}|${frame.voltage}|${frame.timer}|${frame.gps}|${frame.signalBars}|${frame.bitrate}|${frame.latency}|${frame.rec}|${frame.prompt}|${frame.armed}|${frame.homeArrowDeg}|${frame.pal}|${frame.topInsetPx ?? 0}|${frame.showGrid ? 1 : 0}`;
+    if (key === this.lastKey && this.canvas.width > 0) return;
+    this.lastKey = key;
     const grid = chooseAnalogGrid(cssWidth, cssHeight, frame.topInsetPx ?? 0);
     const rows = grid.rows;
     const cols = grid.cols;

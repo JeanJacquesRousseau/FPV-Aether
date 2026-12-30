@@ -1,0 +1,116 @@
+import { expect, test, type Page } from "@playwright/test";
+
+async function waitReady(page: Page): Promise<void> {
+  await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady), { timeout: 180_000 }).toBe("true");
+}
+
+test.describe("launch menu", () => {
+  test("keyboard moves through Start, Options, Controls, and Back", async ({ page }) => {
+    test.setTimeout(180_000);
+    await page.goto("/");
+    await expect(page.getByTestId("fly-button")).toBeVisible();
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("heading", { name: "Options" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("menu-controls")).toBeVisible();
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
+    await expect(page.getByTestId("ds4-diagram")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("fly-button")).toBeVisible();
+  });
+
+  test("mocked gamepad opens Options and returns", async ({ page }) => {
+    test.setTimeout(180_000);
+    await page.addInitScript(() => {
+      const buttons = Array.from({ length: 16 }, () => ({ pressed: false, touched: false, value: 0 }));
+      const pad = {
+        id: "Mock DualShock 4",
+        index: 0,
+        connected: true,
+        mapping: "standard",
+        axes: [0, 0, 0, 0],
+        buttons,
+        timestamp: 0,
+      };
+      (window as unknown as { __mockPad: typeof pad }).__mockPad = pad;
+      navigator.getGamepads = () => [pad as unknown as Gamepad];
+    });
+    await page.goto("/");
+    await expect(page.getByTestId("fly-button")).toBeVisible();
+    const pulse = async (index: number) => {
+      await page.evaluate((button) => {
+        const pad = (window as unknown as { __mockPad: { buttons: Array<{ pressed: boolean; value: number }>; timestamp: number } }).__mockPad;
+        pad.buttons[button] = { pressed: true, value: 1 };
+        pad.timestamp = performance.now();
+      }, index);
+      await page.waitForTimeout(80);
+      await page.evaluate((button) => {
+        const pad = (window as unknown as { __mockPad: { buttons: Array<{ pressed: boolean; value: number }>; timestamp: number } }).__mockPad;
+        pad.buttons[button] = { pressed: false, value: 0 };
+        pad.timestamp = performance.now();
+      }, index);
+      await page.waitForTimeout(80);
+    };
+    await pulse(13);
+    await pulse(0);
+    await expect(page.getByRole("heading", { name: "Options" })).toBeVisible();
+    await pulse(1);
+    await expect(page.getByTestId("fly-button")).toBeVisible();
+  });
+
+  test("Options HUD choice persists across reload", async ({ page }) => {
+    test.setTimeout(240_000);
+    await page.goto("/");
+    await page.getByTestId("menu-options").click();
+    await page.getByTestId("menu-osd-look").selectOption("analog");
+    await page.reload();
+    await page.getByTestId("menu-options").click();
+    await expect(page.getByTestId("menu-osd-look")).toHaveValue("analog");
+  });
+
+  test("Start during preload shows progress, then flies", async ({ page }) => {
+    test.setTimeout(240_000);
+    await page.goto("/");
+    await page.getByTestId("fly-button").click();
+    const ready = await page.evaluate(() => document.body.dataset.simReady);
+    if (ready !== "true") {
+      await expect(page.getByTestId("preload-start-label")).toContainText("Loading");
+    }
+    await waitReady(page);
+    await expect(page.locator("body")).toHaveClass(/flying/);
+  });
+
+  test("arming before preload is refused with Loading percent", async ({ page }) => {
+    test.setTimeout(180_000);
+    await page.goto("/?skipMenu=1");
+    await page.getByTestId("fly-button").click();
+    await expect(page.locator("body")).toHaveClass(/flying/);
+    if ((await page.evaluate(() => document.body.dataset.simReady)) !== "true") {
+      await page.keyboard.press("Enter");
+      await expect(page.locator("body")).toContainText(/Loading… \d+%/);
+    }
+  });
+
+  test("Esc pauses mid-flight and resume does not spike, and menu cross does not arm", async ({ page }) => {
+    test.setTimeout(240_000);
+    await page.goto("/");
+    await waitReady(page);
+    await page.getByTestId("fly-button").click();
+    await expect(page.locator("body")).toHaveClass(/flying/);
+    await page.keyboard.press("Enter");
+    await page.waitForTimeout(400);
+    const before = await page.evaluate(() => performance.now());
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("main-menu")).toBeVisible();
+    await expect(page.locator("body")).not.toHaveClass(/flying/);
+    const pauseMs = await page.evaluate((start) => performance.now() - start, before);
+    expect(pauseMs).toBeLessThan(2000);
+    await page.keyboard.press("Enter");
+    await expect(page.locator("body")).not.toHaveClass(/flying/);
+    await page.getByTestId("fly-button").click();
+    await expect(page.locator("body")).toHaveClass(/flying/);
+  });
+});

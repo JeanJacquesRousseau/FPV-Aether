@@ -109,7 +109,7 @@ test.describe("cloudflare /fpv/ build", () => {
       if (response.status() === 404) missing.push(response.url());
     });
 
-    await page.goto(`${previewOrigin}/fpv/`);
+    await page.goto(`${previewOrigin}/fpv/?skipMenu=1`);
     await expect(page.getByTestId("main-menu")).toBeVisible();
     await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady), { timeout: 30_000 }).toBe("true");
     expect(errors, errors.join("\n")).toEqual([]);

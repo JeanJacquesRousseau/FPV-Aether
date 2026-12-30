@@ -91,6 +91,10 @@ Top assets on the critical path: `terrain.bin` (2.1 MB), `terrain-backdrop.bin`,
 
 GC: thousands of minor collections. Minor GC total about 7.9 s. Nine major collections, about 1.6 s. The physics loop clones rigid-body state every 1 ms step (`cloneState` in `src/sim/loop.ts`) and the contact solver allocates per sphere.
 
+## On-ground idle
+
+A later pass on this same host measured `release/slice-1` `408376c` with the craft left on the promenade, motors locked, altitude `H 0.0m`. Over 20 s the page produced 2 animation frames. Frame p50 was 14.5 s and the max was 17.6 s. The craft did not take off during the throttle hold, because each frame was longer than the hold. Node resting contact on that build was 62.4 ms per 1 ms step.
+
 ## Collision physics (F20-2)
 
 Headless Node profile of the Malecón world at the promenade spawn, DJI FPV, 1 kHz steps, craft resting then armed at low throttle. 200 steps took 9396 ms: **47.0 ms per 1 ms step**, about 21 steps per second.

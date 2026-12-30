@@ -102,13 +102,15 @@ export class AetherPhysicsV1Model implements FlightModel {
       sim.armed = false;
     }
     sim.step(toPilotInput(inputs));
-    this.contact.resolve(
-      sim.body.s.p,
-      { position: sim.body.s.p, velocity: sim.body.s.v },
-      this.collisionRadius(),
-      world,
-      { lowThrust: !sim.armed || inputs.throttle <= 0.05 },
-    );
+    if (!sim.resting) {
+      this.contact.resolve(
+        sim.body.s.p,
+        { position: sim.body.s.p, velocity: sim.body.s.v },
+        this.collisionRadius(),
+        world,
+        { lowThrust: !sim.armed || inputs.throttle <= 0.05 },
+      );
+    }
     this.lastArmed = sim.armed;
     this.lastThrottle = sim.armed ? inputs.throttle : 0;
     this.onGround = sim.onGround;
@@ -278,7 +280,7 @@ export class AetherPhysicsV1Model implements FlightModel {
   private applyCrashClass(world: CollisionWorld): void {
     const sim = this.requireSim();
     const waterHit = sim.lastContact?.material === "water" || sim.disarmReason === "water";
-    if (waterHit || hitIsWater(null, world, sim.body.s.p, this.collisionRadius())) {
+    if (waterHit || (!sim.resting && hitIsWater(null, world, sim.body.s.p, this.collisionRadius()))) {
       this.beginWaterCrash(world);
       return;
     }

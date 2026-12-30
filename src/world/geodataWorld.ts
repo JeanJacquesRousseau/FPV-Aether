@@ -110,6 +110,11 @@ export class GeodataWorld implements World {
   async load(context: WorldLoadContext): Promise<WorldLoadResult> {
     installBvh();
     this.unload();
+    const loadT0 = performance.now();
+    const mark = (name: string) => {
+      const marks = ((globalThis as { __aetherLoadMarks?: Record<string, number> }).__aetherLoadMarks ??= {});
+      marks[name] = performance.now() - loadT0;
+    };
     if (this.location.kind !== "geodata" || this.location.origin.lat === null || this.location.origin.lon === null) {
       return { ok: false, fallbackReason: `${this.location.name} is missing a geodata origin.`, attributions: [] };
     }
@@ -120,6 +125,7 @@ export class GeodataWorld implements World {
       const buildingsJson = (await fetchJson(manifest.buildingsUrl)) as { buildings: BuildingFootprint[] };
       this.manifest = manifest;
       this.grid = decodeTerrainBin(terrainBuf);
+      mark("terrain-decode");
       this.buildings = buildingsJson.buildings ?? [];
       this.indexBuildings();
       this.waterPolygons = [];
@@ -187,6 +193,7 @@ export class GeodataWorld implements World {
     const spawn = this.spawnNed(resolveSpawn(this.location, this.spawnId));
     this.focus = spawn;
     this.ensureChunksAround(spawn, 0.2, true);
+    mark("spawn-chunks");
     if (this.hero && this.grid) {
       let backdrop = null;
       if (this.manifest?.terrain.backdropUrl) {
@@ -217,12 +224,15 @@ export class GeodataWorld implements World {
         this.addNedCollider(child);
       }
       this.collisionRoot.visible = false;
+      mark("hero-art");
       buildBvh(this.collisionRoot);
       buildBvh(this.collisionNed);
       buildBvh(this.collisionStructures);
+      mark("hero-bvh");
       prepareCollisionRoot(this.collisionStructures);
       prepareCollisionRoot(this.collisionNed);
     }
+    mark("load-done");
 
     const items = openDataAttributions(this.location.id);
     return {
@@ -292,11 +302,14 @@ export class GeodataWorld implements World {
   /** Build every map chunk now so flight never streams terrain or buildings. */
   preloadAllChunks(): void {
     if (!this.grid || !this.manifest) return;
+    const t0 = performance.now();
     for (const chunk of this.manifest.chunks) {
       if (!this.chunkIntersectsMap(chunk.id)) continue;
       this.buildChunk(chunk.id);
     }
     this.chunksFullyLoaded = true;
+    const marks = ((globalThis as { __aetherLoadMarks?: Record<string, number> }).__aetherLoadMarks ??= {});
+    marks["all-chunks"] = performance.now() - t0;
   }
 
   setStreamingFocus(position: Vec3, _velocity: Vec3): void {

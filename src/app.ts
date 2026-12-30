@@ -15,7 +15,7 @@ import { createSettingsStore } from "./input/storage";
 import type { InputSettings } from "./input/types";
 import { createFlightModel } from "./physics/registry";
 import type { AetherPhysicsV1Model } from "./physics/aetherPhysicsV1";
-import type { CollisionWorld, FlightModel, SpawnPose } from "./physics/types";
+import { copyState, emptyState, type CollisionWorld, type FlightModel, type SpawnPose } from "./physics/types";
 import { CameraRig, cameraConfigFromMount, cameraMountOf, clampCameraTilt } from "./render/cameras";
 import { nedToRender } from "./coords/nedRender";
 import { disposeAircraftVisual, loadAircraftVisual, updateAircraftVisual } from "./render/aircraftVisual";
@@ -43,7 +43,6 @@ import { Osd } from "./ui/osd";
 import { attitudeFromQuat } from "./ui/osd/attitude";
 import { qFromEuler } from "./physics/ref/math";
 import { projectHorizon } from "./ui/osd/horizon";
-import { SettingsPanel } from "./ui/settingsPanel";
 import type { WeatherPanel } from "./ui/weatherPanel";
 import { GOOGLE_MESSAGES, googleSupported } from "./world/googleMessages";
 import type { GoogleSessionGuard } from "./world/googleGuard";
@@ -65,21 +64,24 @@ import { PUERTO_PLATA_CALM_SUNNY } from "./environment/releasePreset";
 import { BUILD_SHA } from "./buildInfo";
 import { appBaseUrl, assetUrl } from "./assetUrl";
 import { PreloadSession, armingPrompt, type PreloadSnapshot } from "./preload/session";
-import { runPreload } from "./preload/runPreload";
-import { GameMenu } from "./ui/gameMenu";
+import type { GameMenu } from "./ui/gameMenu";
 
 export async function startApp(): Promise<void> {
   const canvas = requireElement<HTMLCanvasElement>("sim-canvas");
   const renderer = createRenderer(canvas);
+  (window as unknown as { __aetherRendererInfo?: () => { programs: number; textures: number } }).__aetherRendererInfo = () => ({
+    programs: renderer.info.programs?.length ?? 0,
+    textures: renderer.info.memory.textures,
+  });
   const scene = new THREE.Scene();
   const { EnvironmentRenderer } = await import("./render/environment/environmentRenderer");
   const environmentRenderer = new EnvironmentRenderer({ scene, renderer });
 
+  const devCatalog = isDevCatalogEnabled();
   const [aircraftCatalog, locationsCatalog] = await Promise.all([
-    loadAircraftCatalog(),
+    loadAircraftCatalog(devCatalog ? "/data/aircraft.json" : "/data/aircraft-slice.json"),
     loadLocationsCatalog(),
   ]);
-  const devCatalog = isDevCatalogEnabled();
   const sliceLocations = visibleLocations(locationsCatalog, devCatalog);
 
   const storage = createSettingsStore();
@@ -182,6 +184,7 @@ export async function startApp(): Promise<void> {
   syncCameraTiltLimits(aircraft, settings);
   showAircraftNote(aircraft);
 
+  const { SettingsPanel } = await import("./ui/settingsPanel");
   const settingsPanel = new SettingsPanel(
     settings,
     store,
@@ -279,6 +282,7 @@ export async function startApp(): Promise<void> {
     return weatherPanelLoad;
   };
   environmentRenderer.setQuality(weatherSettings.quality);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   environmentRenderer.setLensEffects(weatherSettings.lensEffects);
   requireElement("google-toggle").addEventListener("click", () => {
     void toggleGoogle();
@@ -342,20 +346,36 @@ export async function startApp(): Promise<void> {
         input.setPaused(true);
         input.setMenuCaptured(true);
         setFlying(false);
-        gameMenu.show("root");
-      } else if (gameMenu.current() !== "root") {
+        gameMenu?.show("root");
+      } else if (gameMenu && gameMenu.current() !== "root") {
         gameMenu.back();
       }
     }
     if (event.code !== "Escape") keyboardActive = true;
   });
 
-  await reloadWorld();
-  setFlying(false);
-  syncGoogleToggle();
-
   const skipMenu = new URLSearchParams(window.location.search).get("skipMenu") === "1";
-  const gameMenu = new GameMenu(devCatalog);
+  const menuModule = skipMenu ? null : await import("./ui/gameMenu");
+  const gameMenu: GameMenu | null = menuModule ? new menuModule.GameMenu(devCatalog) : null;
+  const hudSelect = document.getElementById("menu-osd-look");
+  if (hudSelect instanceof HTMLSelectElement) {
+    hudSelect.value = settings.osdLook;
+    hudSelect.addEventListener("change", () => {
+      settings.osdLook = hudSelect.value === "analog" ? "analog" : "dji";
+      saveSettings(store, settings);
+    });
+  }
+  const qualitySelect = document.getElementById("graphics-quality");
+  if (qualitySelect instanceof HTMLSelectElement) {
+    qualitySelect.value = weatherSettings.quality;
+    qualitySelect.addEventListener("change", () => {
+      const quality = qualitySelect.value === "high" || qualitySelect.value === "medium" ? qualitySelect.value : "low";
+      weatherSettings.quality = quality;
+      environmentRenderer.setQuality(quality);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      saveWeatherSettings(store, weatherSettings);
+    });
+  }
   const preloadSession = new PreloadSession();
   let preloadDone = false;
   let startWhenReady = false;
@@ -363,7 +383,7 @@ export async function startApp(): Promise<void> {
   let osdHintOverride: string | null = null;
   input.setMenuCaptured(true);
   const publishPreload = (snapshot: PreloadSnapshot) => {
-    gameMenu.setProgress(snapshot, devCatalog);
+    gameMenu?.setProgress(snapshot, devCatalog);
     const startLabel = document.getElementById("preload-label-start");
     const startBar = document.getElementById("preload-bar-start");
     if (startLabel) startLabel.textContent = snapshot.done ? "Ready" : `Loading… ${Math.round(snapshot.percent)}%`;
@@ -372,36 +392,44 @@ export async function startApp(): Promise<void> {
   };
   publishPreload(preloadSession.snapshot());
   document.body.dataset.simReady = "false";
+  const startPreload = async () => {
+  const { runPreload } = await import("./preload/runPreload");
   const preloadTask = runPreload({
     renderer,
     scene,
-    camera: rig.active(),
+    rig,
     world,
     aircraft,
+    prepareLooks: async () => {
+      osd.setVisible(true);
+      await osd.preloadAnalog();
+      osd.setVisible(false);
+    },
     onProgress: (snapshot) => {
       publishPreload(snapshot);
       preloadDone = snapshot.done;
       if (snapshot.done) {
         document.body.dataset.simReady = "true";
-        if (startWhenReady || skipMenu) setFlying(true);
+        if (startWhenReady) setFlying(true);
       }
     },
   }).catch((error: unknown) => {
     console.error("Preload failed", error);
   });
   void preloadTask;
+  };
 
   requireElement("fly-button").addEventListener("click", () => {
-    if (preloadDone) {
+    if (preloadDone || skipMenu) {
       setFlying(true);
       return;
     }
     startWhenReady = true;
-    gameMenu.show("progress");
+    gameMenu?.show("progress");
   });
   document.getElementById("menu-progress-cancel")?.addEventListener("click", () => {
     startWhenReady = false;
-    gameMenu.show("root");
+    gameMenu?.show("root");
   });
 
   let last = performance.now();
@@ -423,15 +451,15 @@ export async function startApp(): Promise<void> {
 
     const menuNav = input.pollMenu(now);
     if (!flying) {
-      if (menuNav.moveX || menuNav.moveY) gameMenu.move(menuNav.moveX, menuNav.moveY);
-      if (menuNav.select) gameMenu.activate();
-      if (menuNav.cancel) gameMenu.back();
+      if (gameMenu && (menuNav.moveX || menuNav.moveY)) gameMenu.move(menuNav.moveX, menuNav.moveY);
+      if (gameMenu && menuNav.select) gameMenu.activate();
+      if (gameMenu && menuNav.cancel) gameMenu.back();
     } else if (menuNav.openWeather) {
       paused = true;
       input.setPaused(true);
       input.setMenuCaptured(true);
       setFlying(false);
-      gameMenu.show("root");
+      gameMenu?.show("root");
     }
     if (menuNav.openWeather) revealFlightChrome();
     if (menuNav.openWeather && devCatalog) {
@@ -453,7 +481,7 @@ export async function startApp(): Promise<void> {
     if (worldLoading) {
       requireElement("loading-map").classList.remove("hidden");
     } else if (loop && world) {
-      const preview = loop.getInterpolatedState();
+      const preview = loop.interpolatedPose();
       const worldReady =
         world.isCollisionReady(preview.position) &&
         world.getGroundDown(preview.position.x, preview.position.y) !== null;
@@ -526,7 +554,7 @@ export async function startApp(): Promise<void> {
         notLevelPrompt = false;
       }
 
-      const state = loop.getInterpolatedState();
+      const state = loop.interpolatedPose();
       if (state.armed && !homeArmed) {
         homePoint = { ...state.position };
         osd.setHome(homePoint);
@@ -659,7 +687,7 @@ export async function startApp(): Promise<void> {
       renderAttributions(attributionItems, googleLayer?.attributions() ?? []);
     }
 
-    const pose = loop ? loop.getInterpolatedState() : null;
+    const pose = loop ? loop.interpolatedPose() : null;
     if (pose) {
       envModel.sampleInto(
         pose.position,
@@ -695,7 +723,14 @@ export async function startApp(): Promise<void> {
       requestAnimationFrame(tick);
     }
   };
+  window.addEventListener("resize", fitSettingsPanel);
+  fitSettingsPanel();
   requestAnimationFrame(tick);
+
+  await reloadWorld();
+  setFlying(false);
+  syncGoogleToggle();
+  await startPreload();
 
   async function selectAircraft(id: string): Promise<void> {
     aircraft = findAircraft(aircraftCatalog, id);
@@ -786,6 +821,7 @@ export async function startApp(): Promise<void> {
     const weather = currentLocationWeather();
     environmentRenderer.setClock(weather.localDate, weather.localHour);
     input.resetFlightState();
+    const stepScratch = emptyState();
     loop = new SimulationLoop(model, world, {
       // Match the 0.25 s frame clamp so a slow headless frame still advances real time,
       // while a multi-second stall still drops the excess instead of exploding.
@@ -799,14 +835,28 @@ export async function startApp(): Promise<void> {
           velocity: state.velocity,
           radiusM: radius,
         });
-        const next = clamped.clamped
-          ? { ...state, position: clamped.position, velocity: clamped.velocity }
-          : state;
-        if (location.id !== RELEASE_PROFILE.locationId || usedFallback) return next;
-        const bounded = applyFlightBounds(next.position, next.velocity);
+        copyState(stepScratch, state);
+        if (clamped.clamped) {
+          stepScratch.position.x = clamped.position.x;
+          stepScratch.position.y = clamped.position.y;
+          stepScratch.position.z = clamped.position.z;
+          stepScratch.velocity.x = clamped.velocity.x;
+          stepScratch.velocity.y = clamped.velocity.y;
+          stepScratch.velocity.z = clamped.velocity.z;
+        }
+        if (location.id !== RELEASE_PROFILE.locationId || usedFallback) {
+          return clamped.clamped ? stepScratch : state;
+        }
+        const bounded = applyFlightBounds(stepScratch.position, stepScratch.velocity);
         boundaryHint = bounded.warning;
-        if (!bounded.clamped) return next;
-        return { ...next, position: bounded.position, velocity: bounded.velocity };
+        if (!bounded.clamped) return clamped.clamped ? stepScratch : state;
+        stepScratch.position.x = bounded.position.x;
+        stepScratch.position.y = bounded.position.y;
+        stepScratch.position.z = bounded.position.z;
+        stepScratch.velocity.x = bounded.velocity.x;
+        stepScratch.velocity.y = bounded.velocity.y;
+        stepScratch.velocity.z = bounded.velocity.z;
+        return stepScratch;
       },
     });
     loop.syncFromModel();
@@ -1277,8 +1327,6 @@ export async function startApp(): Promise<void> {
     panel.style.top = "0px";
   }
 
-  window.addEventListener("resize", fitSettingsPanel);
-  fitSettingsPanel();
 }
 
 let renderedAttributionKey = "";

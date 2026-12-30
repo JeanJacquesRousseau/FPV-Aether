@@ -53,7 +53,7 @@ async function reconnect(page: Page): Promise<void> {
 
 test("paused disconnect and reconnect keep physics time frozen", async ({ page }) => {
   await mockPad(page);
-  await page.goto("/?dev=1");
+  await page.goto("/?dev=1&skipMenu=1");
   await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
   await page.getByTestId("fly-button").click();
   await page.waitForTimeout(400);
@@ -77,7 +77,7 @@ test("paused disconnect and reconnect keep physics time frozen", async ({ page }
 
 test("unarmed disconnect shows the reconnect prompt", async ({ page }) => {
   await mockPad(page);
-  await page.goto("/?dev=1");
+  await page.goto("/?dev=1&skipMenu=1");
   await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
   await page.getByTestId("fly-button").click();
   await page.waitForTimeout(500);

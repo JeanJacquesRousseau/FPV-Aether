@@ -29,6 +29,7 @@ export function resolvePrompt(input: PromptInput): OsdPrompt | null {
   if (input.batteryBand === "critical") return { text: "Aircraft battery critically low", tone: "critical" };
   if (input.batteryBand === "low") return { text: "Aircraft battery low", tone: "warn" };
   if (!input.armed) {
+    if (input.armHint?.startsWith("Loading")) return { text: input.armHint, tone: "warn" };
     if (input.armHint === "THROTTLE") return { text: "Lower the throttle to start motors", tone: "warn" };
     if (input.armHint === "BIND AXES") return { text: "Calibrate the controller to start motors", tone: "warn" };
     // The DJI FPV manual describes starting the motors, and does not print a lock prompt.

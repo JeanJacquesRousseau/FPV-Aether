@@ -8,7 +8,7 @@ for (const loc of ["cabarete", "puerto-plata", "montreal", "mtl-olympic-stadium"
     page.on("pageerror", (e) => errors.push(e.message));
     page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
     await page.setViewportSize({ width: 1280, height: 800 });
-    await page.goto("/?dev=1");
+    await page.goto("/?dev=1&skipMenu=1");
     await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
     await page.getByTestId("location-selector").selectOption(loc);
     await page.waitForTimeout(4000);

@@ -183,6 +183,9 @@ describe("OSD formatters", () => {
       armed: false, crashed: false, crashHint: null, signalLost: false, batteryBand: "ok", armHint: null, rth: false,
     })?.text).toBe("Motors locked");
     expect(resolvePrompt({
+      armed: false, crashed: false, crashHint: null, signalLost: false, batteryBand: "ok", armHint: "Loading… 42%", rth: false,
+    })?.text).toBe("Loading… 42%");
+    expect(resolvePrompt({
       armed: true, crashed: false, crashHint: null, signalLost: false, batteryBand: "low", armHint: null, rth: false,
     })?.text).toBe("Aircraft battery low");
     expect(resolvePrompt({

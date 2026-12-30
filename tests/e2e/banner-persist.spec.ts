@@ -4,7 +4,7 @@ test("a Google error banner stays visible across later frames", async ({ page })
   await page.route(/googleapis\.com|google\.com\/maps/, async (route) => {
     await route.fulfill({ status: 403, body: "mocked google failure" });
   });
-  await page.goto("/?dev=1");
+  await page.goto("/?dev=1&skipMenu=1");
   await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
   await page.getByTestId("location-selector").selectOption("mtl-olympic-stadium");
   await page.getByTestId("settings-toggle").click();

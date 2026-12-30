@@ -3,11 +3,22 @@ import { assetUrl } from "../assetUrl";
 import { CALM_ENVIRONMENT } from "../environment/calm";
 import { createFlightModel } from "../physics/registry";
 import type { AircraftDefinition } from "../data/aircraftCatalog";
+import type { CameraRig } from "../render/cameras";
 import type { GeodataWorld } from "../world/geodataWorld";
 import type { World } from "../world/types";
 import { PreloadSession, type PreloadSnapshot } from "./session";
 
 const MALECON_EXTRAS = [
+  "/maps/puerto-plata/manifest.json",
+  "/maps/puerto-plata/terrain.bin",
+  "/maps/puerto-plata/terrain-backdrop.bin",
+  "/maps/puerto-plata/buildings.json",
+  "/maps/puerto-plata/water.json",
+  "/maps/puerto-plata/hero.json",
+  "/maps/puerto-plata/water-depth.json",
+  "/maps/puerto-plata/water-depth.bin",
+  "/maps/puerto-plata/surface-material.json",
+  "/maps/puerto-plata/surface-material.bin",
   "/maps/puerto-plata/surfaces.json",
   "/maps/puerto-plata/materials.json",
   "/maps/puerto-plata/textures/asphalt_03.webp",
@@ -22,9 +33,10 @@ const MALECON_EXTRAS = [
 export interface PreloadHost {
   renderer: THREE.WebGLRenderer;
   scene: THREE.Scene;
-  camera: THREE.PerspectiveCamera;
+  rig: CameraRig;
   world: World | null;
   aircraft: AircraftDefinition;
+  prepareLooks: () => Promise<void>;
   onProgress: (snapshot: PreloadSnapshot) => void;
 }
 
@@ -32,11 +44,21 @@ function isGeodata(world: World | null): world is GeodataWorld {
   return world?.kind === "geodata";
 }
 
+async function preloadOsdFonts(): Promise<void> {
+  if (typeof FontFace !== "function" || typeof document === "undefined") return;
+  const faces = [
+    new FontFace("Aether Barlow", `url("${assetUrl("/fonts/Barlow-Medium.ttf")}")`, { weight: "500" }),
+    new FontFace("Aether Barlow", `url("${assetUrl("/fonts/Barlow-SemiBold.ttf")}")`, { weight: "600" }),
+  ];
+  await Promise.all(faces.map((face) => face.load()));
+  for (const face of faces) document.fonts.add(face);
+  await document.fonts.ready;
+}
+
 async function fetchAndDecode(url: string): Promise<void> {
   const response = await fetch(assetUrl(url));
   if (!response.ok) return;
-  const type = response.headers.get("content-type") ?? "";
-  if (url.endsWith(".webp") || type.includes("image")) {
+  if (url.endsWith(".webp") || (response.headers.get("content-type") ?? "").includes("image")) {
     const blob = await response.blob();
     if (typeof createImageBitmap === "function") await createImageBitmap(blob);
     return;
@@ -45,17 +67,32 @@ async function fetchAndDecode(url: string): Promise<void> {
   else await response.arrayBuffer();
 }
 
-function uploadTextures(renderer: THREE.WebGLRenderer, root: THREE.Object3D): void {
+function uploadTextures(renderer: THREE.WebGLRenderer, root: THREE.Object3D): number {
+  let uploaded = 0;
+  const seen = new Set<THREE.Texture>();
+  const consider = (value: unknown) => {
+    if (value instanceof THREE.Texture && !seen.has(value)) {
+      seen.add(value);
+      renderer.initTexture(value);
+      uploaded += 1;
+    }
+  };
   root.traverse((obj) => {
-    if (!(obj instanceof THREE.Mesh)) return;
+    if (!(obj instanceof THREE.Mesh) && !(obj instanceof THREE.Points) && !(obj instanceof THREE.Line)) return;
     const materials = Array.isArray(obj.material) ? obj.material : [obj.material];
     for (const material of materials) {
       if (!material) continue;
-      for (const value of Object.values(material)) {
-        if (value instanceof THREE.Texture) renderer.initTexture(value);
-      }
+      for (const value of Object.values(material)) consider(value);
+      const uniforms = (material as THREE.ShaderMaterial).uniforms;
+      if (!uniforms) continue;
+      for (const uniform of Object.values(uniforms)) consider(uniform?.value);
     }
   });
+  if (root instanceof THREE.Scene) {
+    consider(root.background);
+    consider(root.environment);
+  }
+  return uploaded;
 }
 
 async function warmPhysics(aircraft: AircraftDefinition, world: World): Promise<void> {
@@ -72,6 +109,17 @@ async function warmPhysics(aircraft: AircraftDefinition, world: World): Promise<
   }
 }
 
+function warmFrames(renderer: THREE.WebGLRenderer, scene: THREE.Scene, cameras: THREE.Camera[]): void {
+  const target = new THREE.WebGLRenderTarget(96, 54);
+  const previous = renderer.getRenderTarget();
+  renderer.setRenderTarget(target);
+  for (const camera of cameras) {
+    for (let i = 0; i < 2; i++) renderer.render(scene, camera);
+  }
+  renderer.setRenderTarget(previous);
+  target.dispose();
+}
+
 export async function runPreload(host: PreloadHost): Promise<void> {
   const session = new PreloadSession();
   const publish = () => host.onProgress(session.snapshot());
@@ -84,9 +132,11 @@ export async function runPreload(host: PreloadHost): Promise<void> {
 
   session.begin("art");
   publish();
-  if (host.world?.id === "puerto-plata" || host.world?.kind === "geodata") {
+  if (host.world?.kind === "geodata") {
     await Promise.all(MALECON_EXTRAS.map((url) => fetchAndDecode(url)));
   }
+  await preloadOsdFonts();
+  await host.prepareLooks();
   session.advance(1);
   publish();
 
@@ -102,30 +152,30 @@ export async function runPreload(host: PreloadHost): Promise<void> {
   session.advance(1);
   publish();
 
+  const shaderT0 = performance.now();
   session.begin("shaders");
   publish();
-  const variants: Array<{ camera: THREE.PerspectiveCamera; shadows: boolean }> = [
-    { camera: host.camera, shadows: false },
-  ];
-  const chase = host.scene.getObjectByProperty("type", "PerspectiveCamera");
-  void chase;
+  const cameras = [host.rig.fpv, host.rig.chase];
   for (const shadows of [false, true]) {
     host.renderer.shadowMap.enabled = shadows;
-    await host.renderer.compileAsync(host.scene, host.camera);
+    for (const camera of cameras) {
+      await host.renderer.compileAsync(host.scene, camera);
+    }
   }
   host.renderer.shadowMap.enabled = false;
-  void variants;
+  const marks = ((globalThis as { __aetherLoadMarks?: Record<string, number> }).__aetherLoadMarks ??= {});
+  marks["shader-compile"] = performance.now() - shaderT0;
   session.advance(1);
   publish();
 
   session.begin("warmup");
   publish();
-  const target = new THREE.WebGLRenderTarget(64, 64);
-  const previous = host.renderer.getRenderTarget();
-  host.renderer.setRenderTarget(target);
-  for (let i = 0; i < 3; i++) host.renderer.render(host.scene, host.camera);
-  host.renderer.setRenderTarget(previous);
-  target.dispose();
+  const spawnCam = host.rig.fpv;
+  const sea = host.rig.fpv.clone();
+  const city = host.rig.fpv.clone();
+  sea.rotateY(Math.PI * 0.5);
+  city.rotateY(-Math.PI * 0.5);
+  warmFrames(host.renderer, host.scene, [spawnCam, host.rig.chase, sea, city]);
   session.advance(1);
   publish();
 
