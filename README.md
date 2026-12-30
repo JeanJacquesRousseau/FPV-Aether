@@ -17,6 +17,7 @@ Open the local URL Vite prints. `npm install` and `npm run build` copy Draco and
 | `npm run build` | Typecheck and production build |
 | `npm test` | Vitest unit tests |
 | `npm run e2e` | Playwright smoke test |
+| `npm run e2e:osd` | Production-build OSD visual tests |
 | `npm run preview` | Preview the production build |
 
 Playwright uses Chromium. If the browser is missing: `npx playwright install chromium`.

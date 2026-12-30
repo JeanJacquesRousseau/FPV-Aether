@@ -40,6 +40,10 @@ export function defaultSettings(): InputSettings {
     cesiumIonToken: "",
     selectedAircraftId: "generic-5-freestyle",
     selectedLocationId: "test-field",
+    osdVisible: true,
+    osdLook: "dji",
+    osdSpeedUnit: "kmh",
+    trainingOverlays: false,
   };
 }
 
@@ -116,6 +120,10 @@ function mergeSettings(defaults: InputSettings, parsed: Record<string, unknown>)
   if (parsed.cameraUptiltDeg === null) next.cameraUptiltDeg = null;
   if (typeof parsed.cameraFovHorizontalDeg === "number") next.cameraFovHorizontalDeg = parsed.cameraFovHorizontalDeg;
   if (parsed.cameraFovHorizontalDeg === null) next.cameraFovHorizontalDeg = null;
+  if (typeof parsed.osdVisible === "boolean") next.osdVisible = parsed.osdVisible;
+  if (parsed.osdLook === "dji" || parsed.osdLook === "analog") next.osdLook = parsed.osdLook;
+  if (parsed.osdSpeedUnit === "kmh" || parsed.osdSpeedUnit === "mps") next.osdSpeedUnit = parsed.osdSpeedUnit;
+  if (typeof parsed.trainingOverlays === "boolean") next.trainingOverlays = parsed.trainingOverlays;
 
   if (isRecord(parsed.buttons)) {
     for (const key of ["arm", "reset", "camera", "debug"] as const) {

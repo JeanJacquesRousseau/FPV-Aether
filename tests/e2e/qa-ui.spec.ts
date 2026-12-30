@@ -68,11 +68,11 @@ for (const viewport of [
     await expect(page.getByTestId("input-hint")).toBeVisible();
 
     const osdParts = [
-      page.locator(".osd-top"),
-      page.locator(".osd-bottom"),
       page.getByTestId("osd-armed"),
       page.locator("#osd-mode"),
       page.locator("#osd-timer"),
+      page.locator("#osd-alt"),
+      page.locator("#osd-battery"),
     ];
     const blockers = [
       page.getByTestId("flight-bar"),

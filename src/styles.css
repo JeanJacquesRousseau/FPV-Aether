@@ -85,10 +85,12 @@ button:hover { border-color: var(--accent); }
 
 .wip-preview-hud {
   position: absolute;
-  left: 12px;
-  bottom: 8px;
+  right: 12px;
+  bottom: 4px;
+  left: auto;
   z-index: 4;
   pointer-events: none;
+  font-size: 10px;
   text-shadow: 0 1px 2px #000;
 }
 
@@ -125,70 +127,7 @@ button:hover { border-color: var(--accent); }
   z-index: 3;
 }
 
-.osd {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  z-index: 2;
-  font-family: "IBM Plex Mono", ui-monospace, monospace;
-  text-shadow: 0 1px 2px #000;
-}
-
-.osd-top, .osd-bottom {
-  position: absolute;
-  left: 24px;
-  right: 24px;
-  display: flex;
-  justify-content: space-between;
-  gap: 16px;
-  font-size: 18px;
-}
-
-.osd-top { top: var(--osd-safe-top, 96px); }
-.osd-craft { top: calc(var(--osd-safe-top, 96px) + 34px); }
-.osd-bottom { bottom: 36px; }
-
-.osd-craft {
-  position: absolute;
-  top: 112px;
-  left: 24px;
-  color: var(--muted);
-  font-size: 13px;
-}
-
-.crosshair {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 18px;
-  height: 18px;
-  transform: translate(-50%, -50%);
-  border: 2px solid rgba(255, 255, 255, 0.9);
-  border-radius: 50%;
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6);
-}
-
-.crosshair::before, .crosshair::after {
-  content: "";
-  position: absolute;
-  background: rgba(255, 255, 255, 0.9);
-}
-
-.crosshair::before {
-  left: 50%;
-  top: -8px;
-  width: 2px;
-  height: 30px;
-  transform: translateX(-50%);
-}
-
-.crosshair::after {
-  top: 50%;
-  left: -8px;
-  height: 2px;
-  width: 30px;
-  transform: translateY(-50%);
-}
+/* DJI / analog OSD rules live in src/ui/osd/osd.css so the overlay can scale with the goggle frame. */
 
 .debug {
   position: absolute;
@@ -365,9 +304,9 @@ body:not(.flying) .attribution {
 .attribution {
   position: absolute;
   right: 12px;
-  bottom: 72px;
+  bottom: auto;
+  top: calc(var(--osd-safe-top, 96px) + 8px);
   left: auto;
-  top: auto;
   max-width: min(360px, calc(100% - 24px));
   color: #f4f7f6;
   font-size: 11px;
@@ -440,7 +379,6 @@ body.weather-open:not(.flying) .weather {
     max-width: none;
     text-align: left;
   }
-  .osd-top, .osd-bottom { font-size: 14px; left: 12px; right: 12px; }
   .topbar { align-items: stretch; }
   .menu-card h1 { font-size: 34px; }
 }

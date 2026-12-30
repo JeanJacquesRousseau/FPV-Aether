@@ -14,6 +14,7 @@ import { loadSettings, saveSettings } from "./input/settings";
 import { createSettingsStore } from "./input/storage";
 import type { InputSettings } from "./input/types";
 import { createFlightModel } from "./physics/registry";
+import type { AetherPhysicsV1Model } from "./physics/aetherPhysicsV1";
 import type { FlightModel } from "./physics/types";
 import { CameraRig, cameraConfigFromMount, cameraMountOf, clampCameraTilt } from "./render/cameras";
 import { disposeAircraftVisual, loadAircraftVisual, updateAircraftVisual } from "./render/aircraftVisual";
@@ -36,7 +37,7 @@ import { beginFlight, shouldAdvanceFlight } from "./sim/flightGate";
 import { PHYSICS_DT, SimulationLoop } from "./sim/loop";
 import { requireElement } from "./ui/dom";
 import { DebugOverlay } from "./ui/debugOverlay";
-import { flightModeLabel, nextFlightMode, selectableFlightModes } from "./ui/flightModes";
+import { nextFlightMode, selectableFlightModes } from "./ui/flightModes";
 import { Osd } from "./ui/osd";
 import { SettingsPanel } from "./ui/settingsPanel";
 import type { WeatherPanel } from "./ui/weatherPanel";
@@ -120,6 +121,10 @@ export async function startApp(): Promise<void> {
   const menu = requireElement("menu");
   const flightBar = requireElement("flight-bar");
   const osdRoot = requireElement("osd");
+  const stickDisplay = requireElement("stick-display");
+  let homePoint = { x: 0, y: 0, z: 0 };
+  let forcedSignalLoss = false;
+  let renderFrozen = false;
   let flying = false;
   let paused = false;
   let boundaryHint: string | null = null;
@@ -166,6 +171,7 @@ export async function startApp(): Promise<void> {
     store,
     (next) => {
       settings = next;
+      syncOsdVisibility();
       if (settings.cameraUptiltDeg !== null) {
         const mount = cameraMountOf(aircraft);
         settings.cameraUptiltDeg = clampCameraTilt(
@@ -314,6 +320,12 @@ export async function startApp(): Promise<void> {
 
   let last = performance.now();
   const tick = (now: number) => {
+    if (renderFrozen) {
+      // Keep the input sample clock alive so a screenshot freeze is not treated as RX loss.
+      input.sample(PHYSICS_DT);
+      requestAnimationFrame(tick);
+      return;
+    }
     const frameDt = Math.min(0.05, (now - last) / 1000);
     last = now;
     const size = resizeRenderer(renderer, canvas);
@@ -371,6 +383,12 @@ export async function startApp(): Promise<void> {
         syncCameraButton();
       }
       if (events.debugToggle) debug.toggle();
+      if (events.hudToggle) {
+        settings.osdVisible = !settings.osdVisible;
+        saveSettings(store, settings);
+        settingsPanel.setSettings(settings);
+        syncOsdVisibility();
+      }
       if (events.modeToggle) {
         const modes = selectableFlightModes(aircraft);
         const current = model.getFlightMode?.() ?? aircraft.physics.control.defaultMode;
@@ -427,18 +445,24 @@ export async function startApp(): Promise<void> {
         document.body.dataset.openDataVisible = "true";
         document.body.dataset.openDataMeshes = "";
       }
-      const ground = world.getGroundDown?.(state.position.x, state.position.y) ?? 0;
       const telemetry = model.getTelemetry?.();
       if (flying) {
-        osd.update(
+        osd.update({
           state,
-          ground,
-          aircraft.cellCount,
-          frameDt,
-          osdHint(model.getCrashHint?.() ?? boundaryHint ?? input.getOsdHint()),
+          home: homePoint,
           telemetry,
-          flightModeLabel(telemetry?.mode ?? model.getFlightMode?.() ?? aircraft.physics.control.defaultMode, aircraft.physics.control.firmware),
-        );
+          mode: telemetry?.mode ?? model.getFlightMode?.() ?? aircraft.physics.control.defaultMode,
+          dt: paused ? 0 : frameDt,
+          hint: osdHint(model.getCrashHint?.() ?? boundaryHint ?? input.getOsdHint()),
+          signalLost: forcedSignalLoss || input.isFailsafe(),
+          settings: {
+            visible: settings.osdVisible,
+            look: settings.osdLook,
+            speedUnit: settings.osdSpeedUnit,
+            trainingOverlays: settings.trainingOverlays,
+          },
+        });
+        syncTrainingOverlay();
       }
       settingsPanel.refreshCalibrationStatus();
       const settingsOpen = settingsPanel.isOpen();
@@ -481,7 +505,7 @@ export async function startApp(): Promise<void> {
       status.textContent = flying
         ? `${aircraft.name} · ${location.name} · ${rig.mode === "fpv" ? "FPV" : "Chase"}`
         : "";
-      status.classList.toggle("hidden", !flying);
+      status.classList.add("hidden");
       renderAttributions(attributionItems, googleLayer?.attributions() ?? []);
     }
 
@@ -577,6 +601,8 @@ export async function startApp(): Promise<void> {
       yawRad: spawn.yawRad,
     };
     model.init(aircraft, pose);
+    homePoint = { ...pose.position };
+    osd.setHome(homePoint);
     envModel.reset(currentLocationWeather().seed);
     const weather = currentLocationWeather();
     environmentRenderer.setClock(weather.localDate, weather.localHour);
@@ -690,7 +716,7 @@ export async function startApp(): Promise<void> {
     document.body.classList.toggle("flying", flying);
     menu.classList.toggle("hidden", flying);
     flightBar.classList.toggle("hidden", !flying);
-    osdRoot.classList.toggle("hidden", !flying);
+    syncOsdVisibility();
     document.getElementById("wip-preview-hud")?.classList.toggle("hidden", !flying);
     rig.setMode(flying ? "fpv" : "chase");
     syncCameraButton();
@@ -700,6 +726,26 @@ export async function startApp(): Promise<void> {
       beginFlight(loop);
       last = performance.now();
     }
+  }
+
+  function syncOsdVisibility(): void {
+    const show = flying && settings.osdVisible;
+    osd.setVisible(show);
+    osdRoot.classList.toggle("hidden", !show);
+  }
+
+  function syncTrainingOverlay(): void {
+    const show = flying && settings.trainingOverlays;
+    stickDisplay.classList.toggle("hidden", !show);
+    stickDisplay.setAttribute("aria-hidden", show ? "false" : "true");
+    if (!show) return;
+    const processed = input.getLastProcessed();
+    const left = requireElement("stick-left");
+    const right = requireElement("stick-right");
+    left.style.left = `${50 + (processed?.yaw ?? 0) * 40}%`;
+    left.style.top = `${50 - (processed?.throttle ?? 0) * 40}%`;
+    right.style.left = `${50 + (processed?.roll ?? 0) * 40}%`;
+    right.style.top = `${50 - (processed?.pitch ?? 0) * 40}%`;
   }
 
   function osdHint(hint: string | null): string | null {
@@ -849,7 +895,18 @@ export async function startApp(): Promise<void> {
       environment: envModel,
     };
   };
-  (window as unknown as { __AETHER_TEST__?: { advance: (seconds: number) => number } }).__AETHER_TEST__ = {
+  (window as unknown as {
+    __AETHER_TEST__?: {
+      advance: (seconds: number) => number;
+      setArmed: (armed: boolean) => void;
+      setFailsafe: (lost: boolean) => void;
+      setBatterySoc: (soc: number) => void;
+      setOsdLook: (look: "dji" | "analog") => void;
+      setPaused: (next: boolean) => void;
+      setRenderFrozen: (next: boolean) => void;
+      setFlightMode: (mode: string) => void;
+    };
+  }).__AETHER_TEST__ = {
     advance(seconds: number): number {
       if (!loop || !world || !flying || paused) return envModel.state.timeS;
       let left = Math.max(0, seconds);
@@ -859,6 +916,35 @@ export async function startApp(): Promise<void> {
         left -= slice;
       }
       return envModel.state.timeS;
+    },
+    setArmed(armed: boolean) {
+      if (armed) input.forceArm();
+      else input.setArmed(false);
+    },
+    setFailsafe(lost: boolean) {
+      forcedSignalLoss = lost;
+      if (lost) input.forceFailsafe();
+      else input.clearFailsafe();
+    },
+    setPaused(next: boolean) {
+      paused = next;
+      input.setPaused(next);
+    },
+    setRenderFrozen(next: boolean) {
+      renderFrozen = next;
+    },
+    setFlightMode(mode: string) {
+      applyFlightMode(mode);
+    },
+    setBatterySoc(soc: number) {
+      const detailed = model as FlightModel & { getSimulator?: AetherPhysicsV1Model["getSimulator"] };
+      const sim = detailed.getSimulator?.();
+      if (sim) sim.battery.soc = Math.min(1, Math.max(0, soc));
+    },
+    setOsdLook(look: "dji" | "analog") {
+      settings.osdLook = look;
+      saveSettings(store, settings);
+      settingsPanel.setSettings(settings);
     },
   };
 

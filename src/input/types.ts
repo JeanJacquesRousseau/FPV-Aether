@@ -33,6 +33,10 @@ export interface InputSettings {
   cesiumIonToken: string;
   selectedAircraftId: string;
   selectedLocationId: string;
+  osdVisible: boolean;
+  osdLook: "dji" | "analog";
+  osdSpeedUnit: "kmh" | "mps";
+  trainingOverlays: boolean;
 }
 
 export interface RawGamepadSnapshot {

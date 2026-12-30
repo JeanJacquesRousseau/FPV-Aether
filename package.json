@@ -12,6 +12,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "e2e": "playwright test",
+    "e2e:osd": "playwright test -c playwright.osd.config.ts",
     "typecheck": "tsc --noEmit",
     "maps:build": "node scripts/build-maps.mjs",
     "postinstall": "node scripts/copy-decoders.mjs",

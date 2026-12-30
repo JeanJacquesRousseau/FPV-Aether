@@ -1,0 +1,210 @@
+import { spawn, type ChildProcess } from "node:child_process";
+import { expect, test, type Page } from "@playwright/test";
+import { OSD_LAYOUT } from "../../src/ui/osd/layout";
+
+const previewPort = 4179;
+const previewUrl = `http://127.0.0.1:${previewPort}`;
+
+async function waitForPreview(url: string, timeoutMs: number): Promise<void> {
+  const start = Date.now();
+  while (Date.now() - start < timeoutMs) {
+    try {
+      const response = await fetch(url);
+      if (response.ok) return;
+    } catch {
+      // Preview is still starting.
+    }
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+  throw new Error(`Production preview did not start at ${url}`);
+}
+
+let preview: ChildProcess | null = null;
+
+test.beforeAll(async () => {
+  test.setTimeout(180_000);
+  const build = spawn("npm", ["run", "build"], { cwd: process.cwd(), stdio: "pipe" });
+  const buildCode: number = await new Promise((resolve, reject) => {
+    build.on("error", reject);
+    build.on("exit", (code) => resolve(code ?? 1));
+  });
+  expect(buildCode).toBe(0);
+  preview = spawn(
+    "npx",
+    ["vite", "preview", "--host", "127.0.0.1", "--port", String(previewPort), "--strictPort"],
+    { cwd: process.cwd(), stdio: "pipe" },
+  );
+  await waitForPreview(previewUrl, 30_000);
+});
+
+test.afterAll(() => {
+  preview?.kill("SIGTERM");
+});
+
+async function openFlight(page: Page, width: number, height: number): Promise<void> {
+  await page.setViewportSize({ width, height });
+  await page.goto(`${previewUrl}/`);
+  await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
+  await page.getByTestId("fly-button").click();
+  await expect(page.getByTestId("osd")).toBeVisible();
+  await page.evaluate(() => document.body.classList.add("osd-capture"));
+  await page.waitForTimeout(400);
+}
+
+async function freezeScene(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const hook = (window as unknown as { __AETHER_TEST__?: { setRenderFrozen: (next: boolean) => void; setPaused: (next: boolean) => void } }).__AETHER_TEST__;
+    hook?.setRenderFrozen(false);
+    hook?.setPaused(false);
+  });
+  await page.waitForTimeout(350);
+  await page.evaluate(() => {
+    const hook = (window as unknown as { __AETHER_TEST__?: { setRenderFrozen: (next: boolean) => void; setPaused: (next: boolean) => void } }).__AETHER_TEST__;
+    hook?.setPaused(true);
+    const canvas = document.querySelector("#sim-canvas") as HTMLCanvasElement | null;
+    if (!canvas) return;
+    let frozen = document.getElementById("osd-frozen-scene") as HTMLImageElement | null;
+    if (!frozen) {
+      frozen = document.createElement("img");
+      frozen.id = "osd-frozen-scene";
+      frozen.alt = "";
+      frozen.style.cssText = "position:absolute;inset:0;width:100%;height:100%;z-index:0;pointer-events:none;";
+      canvas.parentElement?.append(frozen);
+    }
+    frozen.src = canvas.toDataURL("image/png");
+    canvas.style.visibility = "hidden";
+    hook?.setRenderFrozen(true);
+  });
+  await page.waitForTimeout(100);
+}
+
+async function setMode(page: Page, mode: "normal" | "sport" | "acro"): Promise<void> {
+  await osdCall(page, "setFlightMode", mode);
+  await page.waitForTimeout(200);
+}
+
+async function osdCall(page: Page, fn: string, arg?: unknown): Promise<void> {
+  await page.evaluate(
+    ({ fn, arg }) => {
+      const hook = (window as unknown as { __AETHER_TEST__?: Record<string, (value?: unknown) => void> }).__AETHER_TEST__;
+      hook?.[fn]?.(arg);
+    },
+    { fn, arg },
+  );
+  await page.waitForTimeout(250);
+}
+
+const VIEWPORTS = [
+  { width: 1920, height: 1080 },
+  { width: 1440, height: 810 },
+] as const;
+
+const LOOKS = ["dji", "analog"] as const;
+
+for (const viewport of VIEWPORTS) {
+  for (const look of LOOKS) {
+    test(`OSD ${look} ${viewport.width}x${viewport.height} N S M armed disarmed low battery signal loss`, async ({ page }) => {
+      test.setTimeout(180_000);
+      await openFlight(page, viewport.width, viewport.height);
+      await osdCall(page, "setOsdLook", look);
+      await page.waitForTimeout(look === "analog" ? 800 : 200);
+
+      const shots: Array<{ name: string; setup: () => Promise<void> }> = [
+        {
+          name: "n-disarmed",
+          setup: async () => {
+            await osdCall(page, "setFailsafe", false);
+            await osdCall(page, "setArmed", false);
+            await osdCall(page, "setBatterySoc", 1);
+            await setMode(page, "normal");
+          },
+        },
+        {
+          name: "n-armed",
+          setup: async () => {
+            await osdCall(page, "setFailsafe", false);
+            await setMode(page, "normal");
+            await osdCall(page, "setArmed", true);
+          },
+        },
+        {
+          name: "s-armed",
+          setup: async () => {
+            await setMode(page, "sport");
+            await osdCall(page, "setArmed", true);
+          },
+        },
+        {
+          name: "m-armed",
+          setup: async () => {
+            await setMode(page, "acro");
+            await osdCall(page, "setArmed", true);
+          },
+        },
+        {
+          name: "m-disarmed",
+          setup: async () => {
+            await setMode(page, "acro");
+            await osdCall(page, "setArmed", false);
+          },
+        },
+        {
+          name: "low-battery",
+          setup: async () => {
+            await setMode(page, "normal");
+            await osdCall(page, "setArmed", true);
+            await osdCall(page, "setBatterySoc", 0.12);
+          },
+        },
+        {
+          name: "signal-loss",
+          setup: async () => {
+            await osdCall(page, "setBatterySoc", 1);
+            await osdCall(page, "setArmed", true);
+            await osdCall(page, "setFailsafe", true);
+          },
+        },
+      ];
+
+      for (const shot of shots) {
+        await shot.setup();
+        await freezeScene(page);
+        console.log("capturing", look, viewport.width, shot.name);
+        const frame = page.getByTestId("goggle-frame");
+        const box = await frame.boundingBox();
+        expect(box).not.toBeNull();
+        const image = await page.screenshot({
+          clip: { x: box!.x, y: box!.y, width: box!.width, height: box!.height },
+          animations: "disabled",
+        });
+        expect(image).toMatchSnapshot(`${look}-${viewport.width}x${viewport.height}-${shot.name}.png`, {
+          maxDiffPixelRatio: 0.03,
+        });
+      }
+    });
+  }
+}
+
+test("digital OSD anchors sit on the reference layout at 1920x1080", async ({ page }) => {
+  await openFlight(page, 1920, 1080);
+  await osdCall(page, "setOsdLook", "dji");
+  await osdCall(page, "setArmed", true);
+  await setMode(page, "normal");
+  await freezeScene(page);
+  await page.waitForTimeout(300);
+
+  const frame = await page.getByTestId("goggle-frame").boundingBox();
+  expect(frame).not.toBeNull();
+  for (const anchor of OSD_LAYOUT) {
+    if (anchor.id === "osd-rec" || anchor.id === "osd-prompt" || anchor.id === "osd-armed") continue;
+    const box = await page.locator(`[data-osd-el="${anchor.id}"]`).boundingBox();
+    expect(box, anchor.id).not.toBeNull();
+    const cx = ((box!.x + box!.width / 2 - frame!.x) / frame!.width) * 100;
+    const cy = ((box!.y + box!.height / 2 - frame!.y) / frame!.height) * 100;
+    // Left-anchored labels are checked at their left edge; centered marks use the center.
+    const leftAnchored = !["osd-mode", "osd-home-arrow", "osd-attitude", "osd-armed", "osd-prompt"].includes(anchor.id);
+    const x = leftAnchored ? ((box!.x - frame!.x) / frame!.width) * 100 : cx;
+    expect(Math.abs(x - anchor.xPct), `${anchor.id} x ${x.toFixed(2)} vs ${anchor.xPct}`).toBeLessThanOrEqual(anchor.tolerancePct);
+    expect(Math.abs(cy - anchor.yPct), `${anchor.id} y ${cy.toFixed(2)} vs ${anchor.yPct}`).toBeLessThanOrEqual(anchor.tolerancePct);
+  }
+});

@@ -1,0 +1,31 @@
+export interface PromptInput {
+  armed: boolean;
+  crashed: boolean;
+  crashHint: string | null;
+  signalLost: boolean;
+  batteryBand: "ok" | "low" | "critical";
+  armHint: string | null;
+  rth: boolean;
+}
+
+export interface OsdPrompt {
+  text: string;
+  tone: "info" | "warn" | "critical";
+}
+
+export function resolvePrompt(input: PromptInput): OsdPrompt | null {
+  if (input.crashed) {
+    const water = input.crashHint?.includes("WATER");
+    return { text: water ? "Aircraft crashed in water" : "Aircraft crashed", tone: "critical" };
+  }
+  if (input.signalLost) return { text: "RC signal lost", tone: "critical" };
+  if (input.rth) return { text: "Low battery RTH", tone: "critical" };
+  if (input.batteryBand === "critical") return { text: "Aircraft battery critically low", tone: "critical" };
+  if (input.batteryBand === "low") return { text: "Aircraft battery low", tone: "warn" };
+  if (!input.armed) {
+    if (input.armHint === "THROTTLE") return { text: "Lower the throttle to start motors", tone: "warn" };
+    if (input.armHint === "BIND AXES") return { text: "Calibrate the controller to start motors", tone: "warn" };
+    return { text: "Motors locked", tone: "info" };
+  }
+  return null;
+}

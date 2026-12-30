@@ -181,6 +181,25 @@ export class SettingsPanel {
     });
 
     requireElement("settings-close").addEventListener("click", () => this.hide());
+
+    requireElement<HTMLInputElement>("osd-visible").addEventListener("change", (event) => {
+      this.settings.osdVisible = (event.target as HTMLInputElement).checked;
+      this.persist();
+    });
+    requireElement<HTMLSelectElement>("osd-look").addEventListener("change", (event) => {
+      const value = (event.target as HTMLSelectElement).value;
+      if (value === "dji" || value === "analog") this.settings.osdLook = value;
+      this.persist();
+    });
+    requireElement<HTMLSelectElement>("osd-speed-unit").addEventListener("change", (event) => {
+      const value = (event.target as HTMLSelectElement).value;
+      if (value === "kmh" || value === "mps") this.settings.osdSpeedUnit = value;
+      this.persist();
+    });
+    requireElement<HTMLInputElement>("training-overlays").addEventListener("change", (event) => {
+      this.settings.trainingOverlays = (event.target as HTMLInputElement).checked;
+      this.persist();
+    });
   }
 
   private syncFromSettings(): void {
@@ -205,6 +224,10 @@ export class SettingsPanel {
       this.settings.cameraFovHorizontalDeg === null ? "" : String(this.settings.cameraFovHorizontalDeg);
     requireElement<HTMLInputElement>("google-key").value = this.settings.googleMapsApiKey;
     requireElement<HTMLInputElement>("cesium-token").value = this.settings.cesiumIonToken;
+    requireElement<HTMLInputElement>("osd-visible").checked = this.settings.osdVisible;
+    requireElement<HTMLSelectElement>("osd-look").value = this.settings.osdLook;
+    requireElement<HTMLSelectElement>("osd-speed-unit").value = this.settings.osdSpeedUnit;
+    requireElement<HTMLInputElement>("training-overlays").checked = this.settings.trainingOverlays;
   }
 
   private persist(): void {
