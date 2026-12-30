@@ -15,17 +15,22 @@ export async function dressMalecon(
   hero: MaleconHeroData,
   grid: TerrainGrid,
   backdrop: TerrainGrid | null,
+  isWater: (north: number, east: number) => boolean = () => false,
+  buildings: Array<{ ring: Array<[number, number]>; heightM: number; facade?: string }> = [],
 ): Promise<THREE.Group> {
   const group = new THREE.Group();
   group.name = "malecon-art";
   const textures = await loadTextures();
   hidePlaceholders(group);
+  group.userData.grass = textures.grass ?? null;
 
   group.add(ribbon(hero.road, grid, 7, 0.02, material(textures.asphalt ?? null, 0x4a4d52, 6), "art-road"));
-  group.add(ribbon(hero.promenade, grid, 5, 0.08, material(textures.concrete ?? null, 0xc8c0b4, 4), "art-promenade"));
+  group.add(ribbon(hero.promenade, grid, 5, 0.08, material(textures.concrete ?? null, 0xc8c0b4, 2), "art-promenade"));
+  group.add(kerbs(hero.road, grid));
   group.add(seawallSkin(hero.seawall, grid, textures.fort ?? null));
   group.add(balustrade(hero.seawall, grid));
-  group.add(palms(hero, grid));
+  group.add(palms(hero, grid, isWater));
+  group.add(facades(buildings, grid, hero.road));
   group.add(lamps(hero, grid));
   group.add(benches(hero, grid));
   group.add(fortArt(hero, grid, textures.fort ?? null));
@@ -51,7 +56,7 @@ function hidePlaceholders(group: THREE.Group): void {
 
 async function loadTextures(): Promise<Record<string, THREE.Texture | null>> {
   if (typeof document === "undefined") {
-    return { asphalt: null, concrete: null, sand: null, fort: null, plaster: null };
+    return { asphalt: null, concrete: null, sand: null, fort: null, plaster: null, grass: null };
   }
   const loader = new THREE.TextureLoader();
   const load = (name: string) =>
@@ -69,15 +74,16 @@ async function loadTextures(): Promise<Record<string, THREE.Texture | null>> {
         () => resolve(null),
       );
     });
-  const [asphalt, concrete, sand, fort, plaster] = await Promise.all([
+  const [asphalt, concrete, sand, fort, plaster, grass] = await Promise.all([
     load("asphalt_03"),
     load("brushed_concrete_03"),
     load("coast_sand_01"),
     load("coral_fort_wall_01"),
     load("plaster_001"),
+    load("aerial_grass_rock"),
   ]);
   void sand;
-  return { asphalt, concrete, sand, fort, plaster };
+  return { asphalt, concrete, sand, fort, plaster, grass };
 }
 
 function material(texture: THREE.Texture | null, color: number, tileM: number): THREE.MeshStandardMaterial {
@@ -170,7 +176,7 @@ function seawallSkin(line: Array<[number, number]>, grid: TerrainGrid, texture: 
   return mesh;
 }
 
-function balustrade(line: Array<[number, number]>, grid: TerrainGrid): THREE.InstancedMesh {
+function balustrade(line: Array<[number, number]>, grid: TerrainGrid): THREE.Group {
   const posts: Array<[number, number]> = [];
   let carry = 0;
   for (let i = 0; i < line.length - 1; i++) {
@@ -185,8 +191,8 @@ function balustrade(line: Array<[number, number]>, grid: TerrainGrid): THREE.Ins
     }
     carry = walked - len;
   }
+  // NED boxes already use Z as down, so the post height stays on Z.
   const geometry = new THREE.BoxGeometry(0.18, 0.18, 1.05);
-  geometry.rotateX(Math.PI / 2);
   const mesh = new THREE.InstancedMesh(
     geometry,
     new THREE.MeshStandardMaterial({ color: 0xe2ddd2, roughness: 0.7 }),
@@ -201,37 +207,139 @@ function balustrade(line: Array<[number, number]>, grid: TerrainGrid): THREE.Ins
   mesh.count = posts.length;
   mesh.name = "art-balustrade";
   mesh.castShadow = true;
+  const group = new THREE.Group();
+  group.name = "art-balustrade";
+  group.add(mesh);
+  group.add(rail(line, grid, 0.72));
+  group.add(rail(line, grid, 0.28));
+  return group;
+}
+
+function rail(line: Array<[number, number]>, grid: TerrainGrid, liftM: number): THREE.Mesh {
+  const positions: number[] = [];
+  const indices: number[] = [];
+  for (let i = 0; i < line.length; i++) {
+    const point = line[i]!;
+    const down = groundDown(grid, point[0], point[1]) - liftM;
+    positions.push(point[0], point[1], down, point[0], point[1], down - 0.06);
+    if (i > 0) {
+      const b = (i - 1) * 2;
+      indices.push(b, b + 1, b + 2, b + 1, b + 3, b + 2);
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: 0xe2ddd2, roughness: 0.65, side: THREE.DoubleSide }));
+  mesh.name = "art-balustrade-rail";
   return mesh;
 }
 
-function palms(hero: MaleconHeroData, grid: TerrainGrid): THREE.Group {
+function kerbs(line: Array<[number, number]>, grid: TerrainGrid): THREE.Mesh {
+  return ribbon(line, grid, 7.25, 0.12, new THREE.MeshStandardMaterial({ color: 0xe5dfd3, roughness: 0.8 }), "art-kerb");
+}
+
+function facades(
+  buildings: Array<{ ring: Array<[number, number]>; heightM: number; facade?: string }>,
+  grid: TerrainGrid,
+  road: Array<[number, number]>,
+): THREE.Group {
+  const group = new THREE.Group();
+  group.name = "art-facades";
+  const near = buildings.filter((building) => {
+    const north = building.ring.reduce((sum, point) => sum + point[0], 0) / building.ring.length;
+    const east = building.ring.reduce((sum, point) => sum + point[1], 0) / building.ring.length;
+    return road.some((point) => Math.hypot(point[0] - north, point[1] - east) < 70);
+  });
+  const windowGeo = new THREE.BoxGeometry(0.08, 0.9, 1.2);
+  const doorGeo = new THREE.BoxGeometry(0.1, 1.1, 2.1);
+  const windows = new THREE.InstancedMesh(windowGeo, new THREE.MeshStandardMaterial({ color: 0x2c3338, roughness: 0.35 }), Math.max(near.length * 6, 1));
+  const doors = new THREE.InstancedMesh(doorGeo, new THREE.MeshStandardMaterial({ color: 0x5a3a28, roughness: 0.7 }), Math.max(near.length, 1));
+  const dummy = new THREE.Object3D();
+  let windowCount = 0;
+  near.forEach((building, index) => {
+    const ring = building.ring;
+    const a = ring[0]!;
+    const b = ring[1] ?? ring[0]!;
+    const north = (a[0] + b[0]) / 2;
+    const east = (a[1] + b[1]) / 2;
+    const ground = sampleTerrainHeight(grid, north, east) ?? grid.originElev;
+    const base = grid.originElev - ground;
+    const heading = Math.atan2(b[1] - a[1], b[0] - a[0]);
+    dummy.position.set(north, east, base - 1.15);
+    dummy.rotation.set(0, 0, heading);
+    dummy.updateMatrix();
+    doors.setMatrixAt(index, dummy.matrix);
+    const floors = Math.max(1, Math.round(building.heightM / 3.2));
+    for (let floor = 0; floor < floors; floor++) {
+      for (let slot = -1; slot <= 1; slot++) {
+        if (floor === 0 && slot === 0) continue;
+        dummy.position.set(north + Math.cos(heading) * slot * 1.6, east + Math.sin(heading) * slot * 1.6, base - 1.6 - floor * 3);
+        dummy.rotation.set(0, 0, heading);
+        dummy.updateMatrix();
+        windows.setMatrixAt(windowCount++, dummy.matrix);
+      }
+    }
+    const parapet = new THREE.Mesh(
+      new THREE.BoxGeometry(Math.hypot(b[0] - a[0], b[1] - a[1]), 0.18, 0.45),
+      new THREE.MeshStandardMaterial({ color: building.facade ?? "#E6DCC8", roughness: 0.8 }),
+    );
+    parapet.position.set(north, east, base - building.heightM - 0.2);
+    parapet.rotation.z = heading;
+    group.add(parapet);
+  });
+  windows.count = windowCount;
+  doors.count = near.length;
+  windows.name = "art-windows";
+  doors.name = "art-doors";
+  group.add(windows, doors);
+  return group;
+}
+
+function palms(hero: MaleconHeroData, grid: TerrainGrid, isWater: (north: number, east: number) => boolean): THREE.Group {
   const group = new THREE.Group();
   group.name = "art-palms";
-  const items = hero.props.filter((prop) => prop.kind === "palm");
-  const trunk = new THREE.CylinderGeometry(0.16, 0.28, 8.5, 7);
+  const items = hero.props.filter((prop) => {
+    if (prop.kind !== "palm") return false;
+    if (isWater(prop.north, prop.east)) return false;
+    const elevation = grid.originElev - groundDown(grid, prop.north, prop.east);
+    return elevation > 0.6;
+  });
+  group.userData.palms = items.map((prop) => ({ north: prop.north, east: prop.east }));
+  const trunk = new THREE.CylinderGeometry(0.14, 0.26, 1, 8);
   trunk.rotateX(Math.PI / 2);
-  const trunks = new THREE.InstancedMesh(trunk, new THREE.MeshStandardMaterial({ color: 0x7e7366, roughness: 0.9 }), items.length);
-  const frond = new THREE.PlaneGeometry(0.45, 3.4);
-  frond.translate(0, 1.7, 0);
+  const trunks = new THREE.InstancedMesh(trunk, new THREE.MeshStandardMaterial({ color: 0x7e7366, roughness: 0.92 }), items.length * 5);
+  const frond = new THREE.PlaneGeometry(0.38, 3.2);
+  frond.translate(0, 1.6, 0);
   const crowns = new THREE.InstancedMesh(
     frond,
     new THREE.MeshStandardMaterial({ color: 0x3b6b2e, roughness: 0.8, side: THREE.DoubleSide }),
-    items.length * 8,
+    items.length * 14,
   );
   const dummy = new THREE.Object3D();
   items.forEach((prop, index) => {
     const down = groundDown(grid, prop.north, prop.east);
-    const lean = ((index * 17) % 10) * 0.012;
-    dummy.position.set(prop.north, prop.east, down - 4.25);
-    dummy.rotation.set(0, 0, lean);
-    dummy.updateMatrix();
-    trunks.setMatrixAt(index, dummy.matrix);
-    for (let k = 0; k < 8; k++) {
-      dummy.position.set(prop.north, prop.east, down - 8.3);
-      dummy.rotation.set(1.15, 0, (k / 8) * Math.PI * 2);
+    const scale = 0.78 + ((index * 13) % 7) * 0.06;
+    const height = 8.2 * scale;
+    const bend = 0.18 + ((index * 5) % 5) * 0.04;
+    for (let segment = 0; segment < 5; segment++) {
+      const t = (segment + 0.5) / 5;
+      dummy.position.set(prop.north + bend * t * t * 1.4, prop.east, down - height * t);
+      dummy.rotation.set(0, 0, bend * t);
+      dummy.scale.set(scale, scale, height / 5);
       dummy.updateMatrix();
-      crowns.setMatrixAt(index * 8 + k, dummy.matrix);
+      trunks.setMatrixAt(index * 5 + segment, dummy.matrix);
     }
+    dummy.scale.set(1, 1, 1);
+    for (let k = 0; k < 14; k++) {
+      dummy.position.set(prop.north + bend * 1.4, prop.east, down - height);
+      dummy.rotation.set(1.05, 0, (k / 14) * Math.PI * 2);
+      dummy.scale.set(scale, scale, scale);
+      dummy.updateMatrix();
+      crowns.setMatrixAt(index * 14 + k, dummy.matrix);
+    }
+    dummy.scale.set(1, 1, 1);
   });
   trunks.castShadow = true;
   crowns.castShadow = true;
@@ -291,7 +399,6 @@ function fortArt(hero: MaleconHeroData, grid: TerrainGrid, texture: THREE.Textur
   wall.castShadow = true;
   group.add(wall);
   const keep = new THREE.Mesh(new THREE.BoxGeometry(18, 14, 4.2), mat);
-  keep.rotation.x = Math.PI / 2;
   keep.position.set(-6.5, 15.6, base - 7.3);
   group.add(keep);
   for (const [north, east] of [
@@ -335,7 +442,6 @@ function lighthouseArt(hero: MaleconHeroData, grid: TerrainGrid, texture: THREE.
   const plaster = material(texture, 0xe0b03b, 2);
   plaster.color.set("#E0B03B");
   const plinth = new THREE.Mesh(new THREE.BoxGeometry(4.2, 4.2, 2.8), plaster);
-  plinth.rotation.x = Math.PI / 2;
   plinth.position.set(light.north, light.east, down - 1.4);
   const tower = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.6, 15.2, 12), plaster);
   tower.rotation.x = Math.PI / 2;
@@ -368,7 +474,7 @@ function amphitheatreArt(hero: MaleconHeroData, grid: TerrainGrid, texture: THRE
   for (let tier = 0; tier < 8; tier++) {
     const radius = 12 + tier * 2.4;
     const seat = new THREE.Mesh(new THREE.TorusGeometry(radius, 0.35, 4, 28, Math.PI), new THREE.MeshStandardMaterial({ color: 0xd4cbb8 }));
-    seat.rotation.x = Math.PI / 2;
+    seat.rotation.x = 0;
     seat.position.set(site.north, site.east, down - 0.4 - tier * 0.45);
     group.add(seat);
   }
@@ -377,7 +483,6 @@ function amphitheatreArt(hero: MaleconHeroData, grid: TerrainGrid, texture: THRE
     const north = site.north + Math.cos(angle) * 32;
     const east = site.east + Math.sin(angle) * 32;
     const pier = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.6, 5), white);
-    pier.rotation.x = Math.PI / 2;
     pier.position.set(north, east, down - 2.5);
     group.add(pier);
     if (i < 15) {
@@ -405,7 +510,6 @@ function luperonArt(grid: TerrainGrid): THREE.Group {
     group.add(slab);
   }
   const pedestal = new THREE.Mesh(new THREE.BoxGeometry(1.8, 3.2, 3.8), stone);
-  pedestal.rotation.x = Math.PI / 2;
   pedestal.position.set(north, east, down - 0.9 - 1.9);
   const bronze = new THREE.MeshStandardMaterial({ color: 0x3a352d, metalness: 0.8, roughness: 0.42 });
   const horse = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.7, 1.3), bronze);
@@ -450,7 +554,6 @@ function backdropArt(hero: MaleconHeroData, backdrop: TerrainGrid): THREE.Group 
     if (index === 0) return;
     const height = sampleTerrainHeight(backdrop, north, east) ?? 200;
     const pylon = new THREE.Mesh(new THREE.BoxGeometry(1.2, 1.2, 18), new THREE.MeshStandardMaterial({ color: 0xd8d4cc }));
-    pylon.rotation.x = Math.PI / 2;
     pylon.position.set(north, east, backdrop.originElev - height - 9);
     group.add(pylon);
   });

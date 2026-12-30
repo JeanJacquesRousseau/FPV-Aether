@@ -16,6 +16,7 @@ import type { InputSettings } from "./input/types";
 import { createFlightModel } from "./physics/registry";
 import type { FlightModel } from "./physics/types";
 import { CameraRig, cameraConfigFromMount, cameraMountOf, clampCameraTilt } from "./render/cameras";
+import { nedToRender } from "./coords/nedRender";
 import { disposeAircraftVisual, loadAircraftVisual, updateAircraftVisual } from "./render/aircraftVisual";
 import { createRenderer, resizeRenderer } from "./render/renderer";
 import { EnvironmentModel } from "./environment/environment";
@@ -411,6 +412,7 @@ export async function startApp(): Promise<void> {
         if (obj instanceof THREE.LOD) obj.update(rig.active());
       });
       rig.update(state, visual.root, frameDt);
+      applyFreeCamera(rig.active());
       world.setStreamingFocus(state.position, state.velocity);
       world.update(rig.active(), renderer);
       environmentRenderer.registerMaterials(world.getRoot());
@@ -1051,6 +1053,34 @@ function syncCameraTiltLimits(aircraft: AircraftDefinition, settings?: InputSett
   input.max = String(mount.maxTiltDeg ?? aircraft.camera.maxTiltDeg);
   const tilt = settings?.cameraUptiltDeg ?? mount.defaultUpTiltDeg ?? aircraft.camera.uptiltDeg;
   input.value = String(tilt);
+}
+
+/** Dev-only screenshot camera. Ignored unless `?dev=1&cam=free`. */
+function applyFreeCamera(camera: THREE.Camera): void {
+  if (!devCatalogFlag()) return;
+  const params = new URLSearchParams(window.location.search);
+  if (params.get("cam") !== "free") return;
+  const north = Number(params.get("n"));
+  const east = Number(params.get("e"));
+  const agl = Number(params.get("agl"));
+  const heading = Number(params.get("heading") ?? "305");
+  const pitch = Number(params.get("pitch") ?? "-18");
+  if (![north, east, agl, heading, pitch].every(Number.isFinite)) return;
+  const down = 9.5 - agl;
+  camera.position.copy(nedToRender({ x: north, y: east, z: down }));
+  const yaw = (heading * Math.PI) / 180;
+  const pitchRad = (pitch * Math.PI) / 180;
+  const look = nedToRender({
+    x: north + Math.cos(yaw) * Math.cos(pitchRad) * 40,
+    y: east + Math.sin(yaw) * Math.cos(pitchRad) * 40,
+    z: down - Math.sin(pitchRad) * 40,
+  });
+  camera.up.set(0, 1, 0);
+  camera.lookAt(look);
+}
+
+function devCatalogFlag(): boolean {
+  return new URLSearchParams(window.location.search).get("dev") === "1";
 }
 
 function cameraConfig(aircraft: AircraftDefinition, settings: InputSettings) {

@@ -72,6 +72,7 @@ export class GeodataWorld implements World {
   private buildings: BuildingFootprint[] = [];
   private waterPolygons: WaterPolygon[] = [];
   private waterIndex = new WaterPolygonIndex([]);
+  private grassMap: THREE.Texture | null = null;
   private surfacePolygons: SurfacePolygon[] = [];
   private surfaceWays: SurfaceWay[] = [];
   private buildingCells = new Map<string, BuildingFootprint[]>();
@@ -190,12 +191,22 @@ export class GeodataWorld implements World {
       const built = buildMaleconHero(this.hero, this.grid, backdrop, bounds);
       this.visualRoot.add(built.visual);
       const { dressMalecon } = await import("./maleconArt");
-      const art = await dressMalecon(this.hero, this.grid, backdrop);
+      const art = await dressMalecon(
+        this.hero,
+        this.grid,
+        backdrop,
+        (north, east) => this.waterIndex.contains(north, east),
+        this.buildings,
+      );
+      this.grassMap = (art.userData.grass as THREE.Texture | null) ?? null;
       const hidden = (art.userData.hide as string[] | undefined) ?? [];
       built.visual.traverse((obj) => {
         if (hidden.includes(obj.name)) obj.visible = false;
       });
       this.visualRoot.add(art);
+      this.visualRoot.traverse((obj) => {
+        if (obj.name.startsWith("terrain-")) this.paintGrass(obj as THREE.Mesh);
+      });
       for (const child of [...built.collision.children]) {
         this.collisionRoot.add(child);
         this.addNedCollider(child);
@@ -385,6 +396,20 @@ export class GeodataWorld implements World {
       mask[index] = value;
     }
     return value === 2 ? 0 : null;
+  }
+
+  private paintGrass(mesh: THREE.Mesh): void {
+    if (!this.grassMap) return;
+    const material = mesh.material;
+    if (!(material instanceof THREE.MeshStandardMaterial)) return;
+    const map = this.grassMap.clone();
+    map.wrapS = THREE.RepeatWrapping;
+    map.wrapT = THREE.RepeatWrapping;
+    map.repeat.set(0.08, 0.08);
+    map.needsUpdate = true;
+    material.map = map;
+    material.color.set(0xffffff);
+    material.needsUpdate = true;
   }
 
   private invalidateEnvironmentWater(): void {
@@ -586,6 +611,7 @@ export class GeodataWorld implements World {
     if (surfaces.land) {
       surfaces.land.name = `terrain-${id}`;
       surfaces.land.userData.surface = "terrain";
+      this.paintGrass(surfaces.land);
       this.visualRoot.add(surfaces.land);
       const collisionTerrain = (collisionSurfaces.land ?? surfaces.land).clone();
       collisionTerrain.geometry = (collisionSurfaces.land ?? surfaces.land).geometry.clone();
