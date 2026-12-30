@@ -1,0 +1,198 @@
+{
+  "before": {
+    "fpvUpperSky": {
+      "meanRGB": [
+        50.5,
+        69.2,
+        86.9
+      ],
+      "meanLuminance255": 66.52,
+      "meanLinearLuminance": 0.0567,
+      "saturation": 0.419,
+      "minRed": 48,
+      "blackPixels": 0
+    },
+    "fpvSunlitGround": {
+      "meanRGB": [
+        107.1,
+        85.1,
+        35.1
+      ],
+      "meanLuminance255": 86.18,
+      "meanLinearLuminance": 0.0982,
+      "saturation": 0.672,
+      "minRed": 91,
+      "blackPixels": 0
+    },
+    "chasePromenade": {
+      "meanRGB": [
+        105.1,
+        88.2,
+        75.0
+      ],
+      "meanLuminance255": 90.86,
+      "meanLinearLuminance": 0.1063,
+      "saturation": 0.287,
+      "minRed": 74,
+      "blackPixels": 0
+    },
+    "northSeaGrazing": {
+      "meanRGB": [
+        125.5,
+        133.5,
+        146.3
+      ],
+      "meanLuminance255": 132.76,
+      "meanLinearLuminance": 0.2341,
+      "saturation": 0.143,
+      "minRed": 124,
+      "blackPixels": 0
+    },
+    "northSeaNear": {
+      "meanRGB": [
+        67.7,
+        87.2,
+        102.4
+      ],
+      "meanLuminance255": 84.16,
+      "meanLinearLuminance": 0.0906,
+      "saturation": 0.339,
+      "minRed": 59,
+      "blackPixels": 0
+    },
+    "seaDown45": {
+      "meanRGB": [
+        8.3,
+        56.0,
+        73.6
+      ],
+      "meanLuminance255": 47.09,
+      "meanLinearLuminance": 0.0337,
+      "saturation": 0.888,
+      "minRed": 5,
+      "blackPixels": 0
+    },
+    "sunGlitterCentre": {
+      "meanRGB": [
+        155.3,
+        155.9,
+        156.9
+      ],
+      "meanLuminance255": 155.83,
+      "meanLinearLuminance": 0.3992,
+      "saturation": 0.01,
+      "minRed": 65,
+      "blackPixels": 0
+    },
+    "southPicoGround": {
+      "meanRGB": [
+        130.4,
+        114.5,
+        93.2
+      ],
+      "meanLuminance255": 116.38,
+      "meanLinearLuminance": 0.195,
+      "saturation": 0.286,
+      "minRed": 2,
+      "blackPixels": 0
+    }
+  },
+  "after": {
+    "fpvUpperSky": {
+      "meanRGB": [
+        18.4,
+        55.5,
+        91.6
+      ],
+      "meanLuminance255": 50.2,
+      "meanLinearLuminance": 0.0368,
+      "saturation": 0.8,
+      "minRed": 16,
+      "blackPixels": 0
+    },
+    "fpvSunlitGround": {
+      "meanRGB": [
+        89.1,
+        100.5,
+        8.7
+      ],
+      "meanLuminance255": 91.47,
+      "meanLinearLuminance": 0.1145,
+      "saturation": 0.913,
+      "minRed": 75,
+      "blackPixels": 0
+    },
+    "chasePromenade": {
+      "meanRGB": [
+        161.2,
+        147.3,
+        121.2
+      ],
+      "meanLuminance255": 148.36,
+      "meanLinearLuminance": 0.3039,
+      "saturation": 0.248,
+      "minRed": 104,
+      "blackPixels": 0
+    },
+    "northSeaGrazing": {
+      "meanRGB": [
+        157.6,
+        175.2,
+        170.8
+      ],
+      "meanLuminance255": 171.14,
+      "meanLinearLuminance": 0.4098,
+      "saturation": 0.1,
+      "minRed": 147,
+      "blackPixels": 0
+    },
+    "northSeaNear": {
+      "meanRGB": [
+        58.7,
+        90.6,
+        119.4
+      ],
+      "meanLuminance255": 85.87,
+      "meanLinearLuminance": 0.0976,
+      "saturation": 0.508,
+      "minRed": 44,
+      "blackPixels": 0
+    },
+    "seaDown45": {
+      "meanRGB": [
+        2.7,
+        53.5,
+        72.2
+      ],
+      "meanLuminance255": 44.04,
+      "meanLinearLuminance": 0.0308,
+      "saturation": 0.963,
+      "minRed": 2,
+      "blackPixels": 0
+    },
+    "sunGlitterCentre": {
+      "meanRGB": [
+        249.1,
+        242.6,
+        236.8
+      ],
+      "meanLuminance255": 243.6,
+      "meanLinearLuminance": 0.9064,
+      "saturation": 0.05,
+      "minRed": 155,
+      "blackPixels": 0
+    },
+    "southPicoGround": {
+      "meanRGB": [
+        123.3,
+        124.1,
+        93.8
+      ],
+      "meanLuminance255": 121.75,
+      "meanLinearLuminance": 0.2303,
+      "saturation": 0.244,
+      "minRed": 0,
+      "blackPixels": 0
+    }
+  }
+}

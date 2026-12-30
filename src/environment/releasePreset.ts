@@ -140,6 +140,20 @@ export const PUERTO_PLATA_CALM_SUNNY: ReleasePreset = Object.freeze({
   }),
 });
 
+/**
+ * Exposure compensation for the release Standard look, in EV.
+ * The Standard look uses Khronos PBR Neutral, which renders the clear sky deep blue but darker
+ * than the previous AgX pass. This lifts the exposure so sunlit ground keeps the AgX baseline
+ * luminance (within ±10 %). Applied as toneMappingExposure × 2^RELEASE_EXPOSURE_COMP_EV.
+ */
+export const RELEASE_EXPOSURE_COMP_EV = 0.4;
+
+/**
+ * Apply the Maps MATERIAL_TABLE albedos (src/world/materials.ts) to tagged map surfaces.
+ * Set to false to keep the authored map colours.
+ */
+export const APPLY_MAP_MATERIAL_TABLE = true;
+
 export function releasePresetLocalHour(preset: ReleasePreset = PUERTO_PLATA_CALM_SUNNY): number {
   const [hours, minutes] = preset.sun.localTime.split(":").map(Number);
   return (hours ?? 0) + (minutes ?? 0) / 60;
