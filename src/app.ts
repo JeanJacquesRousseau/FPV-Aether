@@ -492,13 +492,12 @@ export async function startApp(): Promise<void> {
   };
 
   const requestStart = () => {
-    if (preloadDone || skipMenu) {
-      boot?.hide();
-      setFlying(true);
-      return;
+    boot?.hide();
+    setFlying(true);
+    if (!preloadDone) {
+      startWhenReady = true;
+      input.setArmBlockReason("LOADING");
     }
-    startWhenReady = true;
-    gameMenu?.show("progress");
   };
   requireElement("fly-button").addEventListener("click", () => {
     unlockArmAudio();
@@ -880,7 +879,11 @@ export async function startApp(): Promise<void> {
   requestAnimationFrame(tick);
 
   await reloadWorld();
-  setFlying(false);
+  if (!flying) setFlying(false);
+  else {
+    input.setMenuCaptured(false);
+    input.setPaused(false);
+  }
   syncGoogleToggle();
   await startPreload();
 

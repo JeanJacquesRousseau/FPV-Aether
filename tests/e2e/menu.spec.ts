@@ -50,27 +50,30 @@ test.describe("launch menu", () => {
     await page.goto("/");
     await waitMenu(page);
     await expect(page.getByTestId("fly-button")).toBeVisible();
-    const pulse = async (index: number) => {
+    await expect(page.getByTestId("fly-button")).toHaveClass(/menu-focus/);
+    const hold = async (index: number) => {
       await page.evaluate((button) => {
         const pad = (window as unknown as { __mockPad: { buttons: Array<{ pressed: boolean; value: number }>; timestamp: number } }).__mockPad;
         pad.buttons[button] = { pressed: true, value: 1 };
         pad.timestamp = performance.now();
       }, index);
-      await page.waitForTimeout(500);
+    };
+    const release = async (index: number) => {
       await page.evaluate((button) => {
         const pad = (window as unknown as { __mockPad: { buttons: Array<{ pressed: boolean; value: number }>; timestamp: number } }).__mockPad;
         pad.buttons[button] = { pressed: false, value: 0 };
         pad.timestamp = performance.now();
       }, index);
-      await page.waitForTimeout(500);
     };
-    await expect(page.getByTestId("fly-button")).toHaveClass(/menu-focus/);
-    await pulse(13);
-    await expect(page.getByTestId("menu-options")).toHaveClass(/menu-focus/);
-    await pulse(0);
+    await hold(13);
+    await expect(page.getByTestId("menu-options")).toHaveClass(/menu-focus/, { timeout: 15_000 });
+    await release(13);
+    await hold(0);
     await expect(page.getByRole("heading", { name: "Options" })).toBeVisible({ timeout: 15_000 });
-    await pulse(1);
+    await release(0);
+    await hold(1);
     await expect(page.getByTestId("fly-button")).toBeVisible({ timeout: 15_000 });
+    await release(1);
   });
 
   test("Options HUD choice persists across reload", async ({ page }) => {
@@ -90,24 +93,19 @@ test.describe("launch menu", () => {
     await page.goto("/");
     await expect(page.getByTestId("boot-start")).toBeVisible({ timeout: 180_000 });
     await page.getByTestId("boot-start").click();
-    const ready = await page.evaluate(() => document.body.dataset.simReady);
-    if (ready !== "true") {
-      await expect(page.getByTestId("boot-loader")).toBeVisible();
-      await expect(page.getByTestId("boot-stage")).toHaveText(/Downloading map|Compiling graphics|Warming physics|Ready/);
-    }
-    await waitMenu(page);
-    await expect(page.locator("body")).toHaveClass(/flying/);
+    await expect(page.locator("body")).toHaveClass(/flying/, { timeout: 30_000 });
+    await waitReady(page);
   });
 
   test("arming before preload is refused with Loading percent", async ({ page }) => {
     test.setTimeout(300_000);
-    await page.goto("/?skipMenu=1");
-    await expect.poll(async () => page.evaluate(() => document.body.dataset.preloadPercent ?? ""), { timeout: 60_000 }).not.toBe("");
-    await page.getByTestId("fly-button").click();
+    await page.goto("/");
+    await expect(page.getByTestId("boot-start")).toBeVisible({ timeout: 180_000 });
+    await page.getByTestId("boot-start").click();
     await expect(page.locator("body")).toHaveClass(/flying/, { timeout: 30_000 });
     if ((await page.evaluate(() => document.body.dataset.simReady)) !== "true") {
       await page.keyboard.press("Space");
-      await expect(page.locator("body")).toContainText(/Loading… press Space when ready|Loading… \d+%/);
+      await expect.poll(async () => `${await page.getByTestId("osd-armed").innerText()} ${await page.getByTestId("osd-prompt").innerText()}`, { timeout: 30_000 }).toMatch(/Loading… press Space when ready/);
     }
   });
 
