@@ -8,6 +8,7 @@ import {
 } from "3d-tiles-renderer/plugins";
 import { DRACOLoader } from "three/addons/loaders/DRACOLoader.js";
 import { KTX2Loader } from "three/addons/loaders/KTX2Loader.js";
+import { assetUrl } from "../assetUrl";
 import { TILES_RENDER_BASIS } from "../physics/frames";
 import { quatFromYaw } from "../physics/math";
 import type { CollisionHit, NativeSweepHit, Vec3 } from "../physics/types";
@@ -105,9 +106,9 @@ export class TilesWorld implements World {
       }
 
       this.draco = new DRACOLoader();
-      this.draco.setDecoderPath("/draco/");
+      this.draco.setDecoderPath(assetUrl("/draco/"));
       this.ktx2 = new KTX2Loader();
-      this.ktx2.setTranscoderPath("/basis/");
+      this.ktx2.setTranscoderPath(assetUrl("/basis/"));
       this.ktx2.detectSupport(context.renderer);
       tiles.registerPlugin(
         new GLTFExtensionsPlugin({

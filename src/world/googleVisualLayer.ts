@@ -3,6 +3,7 @@ import { TilesRenderer } from "3d-tiles-renderer/three";
 import { GLTFExtensionsPlugin, GoogleCloudAuthPlugin, ReorientationPlugin } from "3d-tiles-renderer/plugins";
 import { DRACOLoader } from "three/addons/loaders/DRACOLoader.js";
 import { KTX2Loader } from "three/addons/loaders/KTX2Loader.js";
+import { assetUrl } from "../assetUrl";
 import type { LocationDefinition } from "../data/locationsCatalog";
 import { GOOGLE_MESSAGES, googleSupported, type GoogleSessionGuard } from "./googleGuard";
 import type { Attribution } from "./types";
@@ -39,13 +40,13 @@ export class GoogleVisualLayer {
       new GoogleCloudAuthPlugin({
         apiToken: apiKey,
         autoRefreshToken: false,
-        logoUrl: "/brand/google-maps-logo.png",
+        logoUrl: assetUrl("/brand/google-maps-logo.png"),
       }),
     );
     this.draco = new DRACOLoader();
-    this.draco.setDecoderPath("/draco/");
+    this.draco.setDecoderPath(assetUrl("/draco/"));
     this.ktx2 = new KTX2Loader();
-    this.ktx2.setTranscoderPath("/basis/");
+    this.ktx2.setTranscoderPath(assetUrl("/basis/"));
     this.ktx2.detectSupport(context.renderer);
     tiles.registerPlugin(new GLTFExtensionsPlugin({ dracoLoader: this.draco, ktxLoader: this.ktx2 }));
     tiles.registerPlugin(
@@ -105,7 +106,7 @@ export class GoogleVisualLayer {
     return [
       {
         type: "image",
-        url: "/brand/google-maps-logo.png",
+        url: assetUrl("/brand/google-maps-logo.png"),
         alt: "Google Maps",
         url_link: "https://maps.google.com",
       },
