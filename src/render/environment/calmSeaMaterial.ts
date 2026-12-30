@@ -55,6 +55,8 @@ export function createCalmSeaMaterial(options: CalmSeaOptions = {}, isWater = tr
     uSeaSunDir: { value: new THREE.Vector3(0, 1, 0) },
     uSeaSunRadiance: { value: new THREE.Vector3(0, 0, 0) },
     uSeaGlitter: { value: 1 },
+    // 0 = fallback look (no sky reflection, before the PMREM is ready), 1 = full sky reflection.
+    uSeaEnvMix: { value: 0 },
     uSeaIsWater: { value: isWater ? 1 : 0 },
   };
   material.userData.calmSeaUniforms = uniforms;
@@ -84,7 +86,8 @@ export function createCalmSeaMaterial(options: CalmSeaOptions = {}, isWater = tr
         vec3 seaWaterBody;
         uniform vec3 uSeaSunDir;
         uniform vec3 uSeaSunRadiance;
-        uniform float uSeaGlitter;`)
+        uniform float uSeaGlitter;
+        uniform float uSeaEnvMix;`)
       .replace("#include <color_fragment>", `#include <color_fragment>
         vec3 diffuse = diffuseColor.rgb;
         float shallowW = 1.0 - smoothstep(uShallowM, uDeepM, vWaterDepthM);
@@ -106,6 +109,10 @@ export function createCalmSeaMaterial(options: CalmSeaOptions = {}, isWater = tr
           // The PMREM is only a reflection source here. Its diffuse irradiance would add the sky
           // a second time on top of the hemisphere light, so remove it and keep the specular.
           irradiance -= getIBLIrradiance( geometryNormal );
+        #endif
+        #if defined( USE_ENVMAP ) && defined( ENVMAP_TYPE_PMREM ) && defined( RE_IndirectSpecular )
+          // Cross-fade the environment specular in with the reflection (uSeaEnvMix 0 = fallback look).
+          radiance -= ( 1.0 - uSeaEnvMix ) * iblRadiance;
         #endif`)
       .replace("#include <opaque_fragment>", `
         // Before opaque_fragment writes outgoingLight, and before the aerial-perspective haze
@@ -124,7 +131,7 @@ export function createCalmSeaMaterial(options: CalmSeaOptions = {}, isWater = tr
             refl.y = abs(refl.y);
             vec3 skyRefl = textureLod(envMap, envMapRotation * refl, roughnessToMip(material.roughness)).rgb;
             // Reflected sky plus the water body seen through the surface (refracted, attenuated).
-            body = mix(outgoingLight, skyRefl, fres);
+            body = mix(outgoingLight, skyRefl, fres * uSeaEnvMix);
           #endif
           // Cox-Munk sun glitter. Clean-sea slope variances at wind speed U (m/s):
           //   up/down-wind 0.00316 U, cross-wind 0.003 + 0.00192 U. Near calm the residual
@@ -146,7 +153,7 @@ export function createCalmSeaMaterial(options: CalmSeaOptions = {}, isWater = tr
         }
         #include <opaque_fragment>`);
   };
-  material.customProgramCacheKey = () => "calm-sea-pp-v2-fresnel";
+  material.customProgramCacheKey = () => "calm-sea-pp-v3-envmix";
   return material;
 }
 
@@ -250,6 +257,12 @@ export function setCalmSeaEnvironment(material: THREE.MeshStandardMaterial, envM
   if (material.envMap === envMap) return;
   material.envMap = envMap;
   material.needsUpdate = true;
+}
+
+/** Cross-fade weight of the sky reflection, 0 = fallback look, 1 = full reflection. */
+export function setCalmSeaEnvironmentMix(material: THREE.Material, mix: number): void {
+  const u = material.userData.calmSeaUniforms as { uSeaEnvMix?: { value: number } } | undefined;
+  if (u?.uSeaEnvMix) u.uSeaEnvMix.value = mix;
 }
 
 /**

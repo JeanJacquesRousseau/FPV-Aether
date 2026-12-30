@@ -65,6 +65,8 @@ export class SkyEnvironment {
       this.target?.dispose();
       this.target = next;
     } finally {
+      // F23-3: the generator's internal cube/blur targets are only needed during the capture.
+      this.releaseGenerator();
       renderer.setRenderTarget(rt);
       renderer.toneMapping = tone;
       renderer.toneMappingExposure = exposure;
@@ -74,6 +76,21 @@ export class SkyEnvironment {
     this.captures += 1;
     this.lastCaptureMs = performance.now() - started;
     return this.target?.texture ?? null;
+  }
+
+  /**
+   * Free the PMREMGenerator and its internal targets and materials. The captured PMREM itself is a
+   * separate render target and stays valid. Called after every capture, so no generator resources
+   * are held between captures.
+   */
+  releaseGenerator(): void {
+    this.pmrem?.dispose();
+    this.pmrem = null;
+  }
+
+  /** True while a PMREMGenerator is alive (for tests and debugging). */
+  get hasGenerator(): boolean {
+    return this.pmrem !== null;
   }
 
   dispose(): void {

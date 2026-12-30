@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { MATERIAL_TABLE } from "../../world/materials";
 import { APPLY_MAP_MATERIAL_TABLE } from "../../environment/releasePreset";
 import type { SurfaceMaterial } from "../../physics/types";
+import { MATERIAL_TEXTURE_MEANS } from "./materialTextureMeans.generated";
 
 /**
  * FPV Maps material table. Names assumed from the Malecón hero contract:
@@ -46,10 +47,61 @@ function tagOf(mesh: THREE.Mesh, material: THREE.Material): string | null {
 }
 
 const textureMeanCache = new WeakMap<THREE.Texture, [number, number, number] | null>();
+/** Runtime readbacks for textures missing from the generated table, shared by clones of one image. */
+const urlMeanCache = new Map<string, [number, number, number] | null>();
+const warnedKeys = new Set<string>();
+
+/**
+ * Asset path of a texture image relative to the app base, e.g. "maps/puerto-plata/textures/asphalt_03.webp".
+ * Null for images without a URL (canvas, data textures).
+ */
+export function textureAssetKey(texture: THREE.Texture): string | null {
+  const image = texture.image as { currentSrc?: string; src?: string } | undefined;
+  const src = image?.currentSrc || image?.src;
+  if (typeof src !== "string" || src.length === 0 || src.startsWith("data:") || src.startsWith("blob:")) return null;
+  let pathname = src;
+  try {
+    pathname = new URL(src, "http://localhost/").pathname;
+  } catch {
+    // keep the raw string
+  }
+  pathname = decodeURIComponent(pathname);
+  const i = pathname.indexOf("maps/");
+  return i >= 0 ? pathname.slice(i) : pathname.replace(/^\/+/, "");
+}
+
+/** Precomputed mean for this texture, or undefined when the generated table has no entry. */
+export function precomputedTextureMean(texture: THREE.Texture): readonly [number, number, number] | undefined {
+  const key = textureAssetKey(texture);
+  return key ? MATERIAL_TEXTURE_MEANS[key] : undefined;
+}
 
 /** Mean linear colour of a texture image, so a tint can bring the textured mean to the table albedo. */
-function textureMeanLinear(texture: THREE.Texture): [number, number, number] | null {
+function textureMeanLinear(texture: THREE.Texture): readonly [number, number, number] | null {
   if (textureMeanCache.has(texture)) return textureMeanCache.get(texture) ?? null;
+  // Build-time means (scripts/generate-material-texture-means.mjs) keep the canvas readback off startup.
+  const precomputed = precomputedTextureMean(texture);
+  if (precomputed) {
+    textureMeanCache.set(texture, [precomputed[0], precomputed[1], precomputed[2]]);
+    return precomputed;
+  }
+  const key = textureAssetKey(texture);
+  if (key && urlMeanCache.has(key)) {
+    const cached = urlMeanCache.get(key) ?? null;
+    textureMeanCache.set(texture, cached);
+    return cached;
+  }
+  if (typeof document !== "undefined" && !warnedKeys.has(key ?? texture.name)) {
+    warnedKeys.add(key ?? texture.name);
+    console.warn("[environment] no precomputed texture mean for " + (key ?? (texture.name || "unnamed texture")) + "; reading it back at runtime. Regenerate with scripts/generate-material-texture-means.mjs.");
+  }
+  const computed = textureMeanLinearReadback(texture);
+  if (key) urlMeanCache.set(key, computed);
+  return computed;
+}
+
+/** Runtime fallback: mean linear colour from a 32x32 canvas readback of the texture image. */
+export function textureMeanLinearReadback(texture: THREE.Texture): [number, number, number] | null {
   const image = texture.image as { width?: number; height?: number } | undefined;
   if (!image || !image.width || !image.height || typeof document === "undefined") return null;
   let mean: [number, number, number] | null = null;
