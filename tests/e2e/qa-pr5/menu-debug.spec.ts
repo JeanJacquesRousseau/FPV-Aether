@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { expectSimReady } from "../simReady";
 async function mockPad(page: Page) {
   await page.addInitScript(() => {
@@ -38,5 +38,6 @@ test("debug menu buttons", async ({ page }) => {
   await press(page, 0, true); await page.waitForTimeout(200); await press(page, 0, false); await page.waitForTimeout(400);
   o.afterCross = { visible: await vis(page), summary: await page.getByTestId("weather-summary").innerText().catch(() => "") };
   o.debug = await page.evaluate(() => (window as any).__AETHER_DEBUG__);
-  writeFileSync("/tmp/pr5qa/menu-debug.json", JSON.stringify(o, null, 2));
+  mkdirSync("test-results", { recursive: true });
+  writeFileSync("test-results/qa-pr5-menu-debug.json", JSON.stringify(o, null, 2));
 });

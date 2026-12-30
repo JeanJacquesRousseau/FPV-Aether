@@ -1,4 +1,5 @@
 import { spawn, type ChildProcess } from "node:child_process";
+import { startPreview, stopPreview } from "./previewProcess";
 import { expect, test, type Page } from "@playwright/test";
 import { expectSimReady } from "./simReady";
 
@@ -64,16 +65,12 @@ test.describe("production keyboard and pad takeoff", () => {
       build.on("exit", (code) => resolve(code ?? 1));
     });
     expect(buildCode).toBe(0);
-    preview = spawn(
-      "npx",
-      ["vite", "preview", "--host", "127.0.0.1", "--port", String(previewPort), "--strictPort", "--bypass-lock"],
-      { cwd: process.cwd(), stdio: "pipe" },
-    );
+    preview = startPreview(["vite", "preview", "--host", "127.0.0.1", "--port", String(previewPort), "--strictPort", "--bypass-lock"]);
     await waitForPreview(previewUrl, 30_000);
   });
 
   test.afterAll(() => {
-    preview?.kill("SIGTERM");
+    stopPreview(preview);
   });
 
   test("keyboard Space arms and R climbs with no gamepad", async ({ page }) => {

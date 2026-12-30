@@ -1,8 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { expectSimReady } from "./simReady";
-const EVID = "/workspace/fpv-sim/qa-reports/PR-3-evidence";
 for (const loc of ["cabarete", "puerto-plata", "montreal", "mtl-olympic-stadium"]) {
-  test("QA-PR3 visual+spawn " + loc, async ({ page }) => {
+  test("QA-PR3 visual+spawn " + loc, async ({ page }, testInfo) => {
     // Puerto Plata screenshots alone take about 20 s on this runner, past the default 30 s test budget.
     test.setTimeout(90_000);
     const googleReqs: string[] = [];
@@ -20,7 +19,7 @@ for (const loc of ["cabarete", "puerto-plata", "montreal", "mtl-olympic-stadium"
     await page.waitForTimeout(1500);
     const osd = await page.getByTestId("osd").innerText().catch(() => "");
     const dbg = await page.locator("#debug-overlay, [data-testid=debug-overlay]").first().innerText().catch(() => "");
-    await page.screenshot({ path: EVID + "/" + loc + "-flight.png" });
+    await page.screenshot({ path: testInfo.outputPath(`${loc}-flight.png`) });
     // pixel sample: fraction of lower-half pixels equal to sky colour 0x8eb7d8
     const sky = await page.getByTestId("sim-canvas").evaluate((el) => {
       const c = el as HTMLCanvasElement; const t = document.createElement("canvas"); t.width = c.width; t.height = c.height;

@@ -5,6 +5,7 @@ const port = process.env.CI ? 5273 : 5173;
 export default defineConfig({
   testDir: "tests/e2e",
   testIgnore: ["**/osd-visual.spec.ts"],
+  globalTeardown: "./tests/e2e/globalTeardown.ts",
   fullyParallel: false,
   forbidOnly: !!process.env.CI,
   retries: 0,
@@ -19,7 +20,7 @@ export default defineConfig({
   webServer: {
     command: process.env.CI ? `npx vite --port ${port} --strictPort --host 127.0.0.1` : "npm run dev",
     url: `http://127.0.0.1:${port}`,
-    reuseExistingServer: !process.env.CI,
+    reuseExistingServer: false,
     timeout: 120_000,
   },
   projects: [

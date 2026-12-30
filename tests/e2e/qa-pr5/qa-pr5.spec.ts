@@ -1,8 +1,11 @@
 import { test, expect, type Page } from "@playwright/test";
-import { writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { expectSimReady } from "../simReady";
 const out: Record<string, unknown> = {};
-test.afterAll(() => writeFileSync("/tmp/pr5qa/qa-e2e-results.json", JSON.stringify(out, null, 2)));
+test.afterAll(() => {
+  mkdirSync("test-results", { recursive: true });
+  writeFileSync("test-results/qa-pr5-e2e-results.json", JSON.stringify(out, null, 2));
+});
 
 async function mockPad(page: Page) {
   await page.addInitScript(() => {
