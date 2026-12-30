@@ -145,6 +145,19 @@ export const aircraftParamsSchema = z.looseObject({
         maxVerticalAccelMps2: z.number(),
       })
       .optional(),
+    gps: z
+      .looseObject({
+        verticalDecelMaxMps2: z.union([
+          z.number(),
+          z.looseObject({
+            cine: z.number().optional(),
+            normal: z.number().optional(),
+            sport: z.number().optional(),
+          }),
+        ]).optional(),
+        verticalJerkMaxMps3: z.number().optional(),
+      })
+      .optional(),
   }),
   sources: z.record(z.string(), paramSourceSchema).optional(),
 });

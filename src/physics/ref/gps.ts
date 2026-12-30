@@ -35,6 +35,14 @@ export const DEFAULT_GPS_GAINS: GpsGains = {
   positionP: 1.0,
 };
 
+/** Optional catalog overrides for the vertical setpoint shaper. Engineering estimates, not published DJI values. */
+export interface GpsVerticalParams {
+  /** m/s². A number applies to every GPS mode. Defaults: cine 7.5, normal 7.5, sport 8.0. */
+  verticalDecelMaxMps2?: number | { cine?: number; normal?: number; sport?: number };
+  /** m/s³. Default 35. */
+  verticalJerkMaxMps3?: number;
+}
+
 export interface GpsOutput {
   /** Desired thrust direction in world NED (unit vector, pointing "up" i.e. negative z when level). */
   zDesWorld: Vec3;
@@ -47,10 +55,24 @@ export class GpsController {
   private velInt = v3();
   private holdPos: Vec3 | null = null;
   private holdAlt: number | null = null;
-  private holdSettled = false;
   gains: GpsGains;
   /** Aerodynamic drag force in world NED (N), from the previous physics step. */
   dragForceWorld: Vec3 = v3();
+  /** Enable the v1.3.3 vertical setpoint shaper and vertical anti-windup. */
+  verticalShaping = false;
+  verticalParams: GpsVerticalParams = {};
+  /** Maximum actual collective thrust available now, N (set by Simulator). */
+  maxThrustN = Infinity;
+  private vRef: number | null = null;
+  private aRef = 0;
+  private verticalBraking = false;
+  private brakeDirection = 0;
+  /** Motor time constants for lead compensation of the shaped acceleration. */
+  motorTauUpS = 0;
+  motorTauDownS = 0;
+  private brakeTime = 0;
+  private shapeEnding = false;
+  private shapeTarget = NaN;
 
   constructor(public mass: number, gains?: Partial<GpsGains>) {
     this.gains = { ...DEFAULT_GPS_GAINS, ...gains };
@@ -60,8 +82,65 @@ export class GpsController {
     this.velInt = v3();
     this.holdPos = null;
     this.holdAlt = null;
-    this.holdSettled = false;
     this.dragForceWorld = v3();
+    this.resetVerticalShaper();
+  }
+
+  /** Reinitialize the vertical shaper from the measured velocity on the next GPS update. */
+  resetVerticalShaper(): void {
+    this.vRef = null;
+    this.aRef = 0;
+    this.verticalBraking = false;
+    this.brakeDirection = 0;
+    this.brakeTime = 0;
+    this.shapeEnding = false;
+    this.shapeTarget = NaN;
+  }
+
+  /** Start vertical control from the current state when the pilot arms. Does not change arming or crash state. */
+  resetVerticalOnArm(): void {
+    this.resetVerticalShaper();
+    this.holdAlt = null;
+    this.velInt = v3(this.velInt.x, this.velInt.y, 0);
+  }
+
+  /** Jerk-limited velocity reference. Acceleration toward a new pilot command uses the same limit. */
+  private shapeVertical(target: number, aMax: number, jerk: number, dt: number): void {
+    const v = this.vRef ?? target;
+    const a = this.aRef;
+    const e = target - v;
+    const jt = jerk * dt;
+    if (target !== this.shapeTarget) {
+      this.shapeTarget = target;
+      this.shapeEnding = false;
+    }
+    if (Math.abs(e) < 1e-10 && Math.abs(a) < 1e-10) {
+      this.shapeEnding = false;
+      return;
+    }
+    const sg = Math.sign(e);
+    let desired = sg * aMax;
+    // Start removing acceleration while the remaining velocity error equals a^2 / (2 * jerk).
+    if (!this.shapeEnding && a * sg > 0) {
+      if (Math.abs(e) <= a * a / (2 * jerk) + 1e-12) this.shapeEnding = true;
+    }
+    if (!this.shapeEnding && Math.abs(a) < 1e-10 && Math.abs(e) <= jt * dt / 2 + 1e-12) {
+      this.vRef = target;
+      this.aRef = 0;
+      return;
+    }
+    if (this.shapeEnding) desired = 0;
+
+    let nextA = a + clamp(desired - a, -jt, jt);
+    if (Math.abs(nextA) < 1e-10) nextA = 0;
+    let nextV = v + 0.5 * (a + nextA) * dt;
+    if (this.shapeEnding && nextA === 0) {
+      // Numerical residual only; the latched ramp ends at the requested velocity.
+      if (Math.abs(target - nextV) <= Math.max(0.005, 2 * jt * dt)) nextV = target;
+      this.shapeEnding = false;
+    }
+    this.vRef = nextV;
+    this.aRef = nextA;
   }
 
   update(
@@ -106,29 +185,69 @@ export class GpsController {
     }
 
     // vertical: throttle stick 0.5 centre; up (1) = climb
-    const t = (sticks.throttle01 - 0.5) * 2; // -1..1
+    const thr01 = this.verticalShaping ? clamp(sticks.throttle01, 0, 1) : sticks.throttle01;
+    const t = (thr01 - 0.5) * 2; // -1..1
     const up = mode.maxAscentSpeedMps ?? 3;
     const dn = mode.maxDescentSpeedMps ?? 3;
     let vzDes: number; // NED z velocity, down positive
     if (Math.abs(t) < 0.02) {
-      if (this.holdAlt === null) {
-        this.holdAlt = pos.z;
-        this.holdSettled = false;
-      } else if (!this.holdSettled && Math.abs(vel.z) <= 0.12) {
-        // Recapture once the climb or descent has stopped so the craft holds the
-        // settled altitude instead of flying back to the pose where the stick centred.
-        this.holdAlt = pos.z;
-        this.holdSettled = true;
-        this.velInt = v3(this.velInt.x, this.velInt.y, 0);
-      }
+      if (this.verticalShaping) {
+        if (this.vRef === null) this.vRef = vel.z;
+        if (this.holdAlt === null && !this.verticalBraking && Math.abs(this.vRef) < 0.2 && Math.abs(vel.z) < 0.3) {
+          this.holdAlt = pos.z;
+          this.vRef = 0;
+          this.aRef = 0;
+        } else if (this.holdAlt === null) {
+          if (!this.verticalBraking) {
+            this.verticalBraking = true;
+            this.brakeDirection = Math.sign(Math.abs(this.vRef) > 1e-6 ? this.vRef : vel.z);
+            this.brakeTime = 0;
+          }
+          this.brakeTime += dt;
+          // Capture the altitude where the aircraft actually comes to rest.
+          const crossed = this.brakeDirection !== 0 && vel.z * this.brakeDirection <= 0;
+          if (crossed || (Math.abs(this.vRef) < 1e-6 && Math.abs(vel.z) < 0.03) ||
+              (this.brakeTime > 5 && Math.abs(vel.z) < 0.3)) {
+            this.holdAlt = pos.z;
+            this.verticalBraking = false;
+            this.aRef = 0;
+            this.shapeEnding = false;
+          }
+        }
+      } else if (this.holdAlt === null) this.holdAlt = pos.z;
       // pos.z is down: if pos.z > holdAlt (below), need climb => vz negative
-      vzDes = clamp(g.positionP * (this.holdAlt - pos.z), -dn, up);
+      vzDes = this.holdAlt === null ? 0 : clamp(g.positionP * (this.holdAlt - pos.z), -dn, up);
     } else {
       this.holdAlt = null;
-      this.holdSettled = false;
+      this.verticalBraking = false;
       vzDes = t > 0 ? -t * up : -t * dn;
     }
+    let vzFeedForward = 0;
+    if (this.verticalShaping) {
+      vzDes = clamp(vzDes, -up, up);
+      if (this.vRef === null) this.vRef = vel.z;
+      const d = this.verticalParams.verticalDecelMaxMps2;
+      const aMax = typeof d === "number" ? d :
+        (mode.mode === "sport" ? d?.sport : mode.mode === "cine" ? d?.cine : d?.normal) ?? (mode.mode === "sport" ? 8 : 7.5);
+      const jerk = this.verticalParams.verticalJerkMaxMps3 ?? 35;
+      if (this.holdAlt !== null) {
+        // Settled altitude hold: the position loop provides its own smooth correction.
+        this.vRef = vzDes;
+        this.aRef = 0;
+        this.shapeEnding = false;
+      } else {
+        const previousA = this.aRef;
+        this.shapeVertical(vzDes, aMax, jerk, dt);
+        // First-order motor lag: command a + tau*da/dt so actual acceleration follows the reference.
+        const jerkRef = (this.aRef - previousA) / dt;
+        const tau = jerkRef < 0 ? this.motorTauUpS : this.motorTauDownS;
+        vzFeedForward = this.aRef + tau * jerkRef;
+      }
+      vzDes = this.vRef as number;
+    }
 
+    // Tighter vertical tracking for the shaped reference; horizontal gains are unchanged.
+    const zp = this.verticalShaping ? Math.max(g.velocityP, 6) : g.velocityP;
     // velocity loop -> desired acceleration (world)
     const ex = vDes.x - vel.x, ey = vDes.y - vel.y, ez = vzDes - vel.z;
     const prevInt = this.velInt;
@@ -141,7 +260,27 @@ export class GpsController {
     // aerodynamic drag, so the 12 m/s^2 cap applies to the velocity-error term only.
     const dx = this.dragForceWorld.x / this.mass, dy = this.dragForceWorld.y / this.mass, dz = this.dragForceWorld.z / this.mass;
     const maxTilt = ((mode.maxTiltDeg ?? 35) * Math.PI) / 180;
-    const az = clamp(g.velocityP * ez + g.velocityI * this.velInt.z, -g.maxVerticalAccelMps2, g.maxVerticalAccelMps2);
+    if (this.verticalShaping) {
+      // Conditional integration: freeze the vertical integral when acceleration or available thrust saturates
+      // and the error would push further into saturation.
+      const raw = vzFeedForward + zp * ez + g.velocityI * this.velInt.z;
+      const zbNow = qrotate(q, v3(0, 0, -1));
+      const fullThrust = this.mass * -(raw - G - dz) / Math.max(0.5, -zbNow.z);
+      const upSat = raw < -Math.max(g.maxVerticalAccelMps2, 9.0) || fullThrust > this.maxThrustN;
+      const downSat = raw > Math.max(g.maxVerticalAccelMps2, 9.0) || fullThrust < 0;
+      if ((upSat && ez < 0) || (downSat && ez > 0)) {
+        this.velInt = v3(this.velInt.x, this.velInt.y, prevInt.z);
+      }
+    }
+    const zLimit = this.verticalShaping ? Math.max(g.maxVerticalAccelMps2, 9.0) : g.maxVerticalAccelMps2;
+    let az = clamp(vzFeedForward + zp * ez + g.velocityI * this.velInt.z, -zLimit, zLimit);
+    if (this.verticalShaping) {
+      // Downward acceleration is provided by gravity and drag; motors do not produce negative thrust.
+      az = Math.min(az, 0.95 * G);
+      // Speed envelope: if already near a cap, reject any command that would increase the excess speed.
+      if (vel.z < -up) az = Math.max(az, Math.min(g.maxVerticalAccelMps2, -zp * (vel.z + up)));
+      if (vel.z > dn) az = Math.min(az, Math.max(-g.maxVerticalAccelMps2, -zp * (vel.z - dn)));
+    }
     const fz = az - G - dz;
 
     let ax = 0, ay = 0, fx = 0, fy = 0;

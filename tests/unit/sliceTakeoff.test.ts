@@ -71,31 +71,39 @@ describe("PR8-F12 takeoff", () => {
 });
 
 describe("PR8-F13 altitude hold", () => {
-  for (const mode of ["normal", "sport"] as const) {
-    it(`${mode} stops a full-rate climb within 0.5 m and settles in 1.5 s`, () => {
+  for (const [mode, cap, settleS] of [
+    ["normal", 8, 1.5],
+    ["sport", 15, 2.5],
+  ] as const) {
+    it(`${mode} stops a full-rate climb within the v1.3.3 overshoot and settle limits`, () => {
       const model = new AetherPhysicsV1Model();
       const world = new GroundHitWorld();
-      model.init(dji(), { position: { x: 0, y: 0, z: -8 }, yawRad: 0 });
+      model.init(dji(), { position: { x: 0, y: 0, z: -80 }, yawRad: 0 });
       model.setFlightMode(mode);
       const centre: FlightInputs = { ...full, throttle: 0.5 };
-      stepFor(model, world, 1.2, full);
-      let stopAlt: number | null = null;
-      let peakAfterStop = -Infinity;
-      let minAfterStop = Infinity;
-      for (let i = 0; i < 1500; i++) {
+      stepFor(model, world, 3, full);
+      const releaseAlt = -model.getState().position.z;
+      const limit = (cap * cap) / 10 + 0.5;
+      let peakAlt = releaseAlt;
+      let settledAt: number | null = null;
+      const steps = Math.round((settleS + 3) / 0.001);
+      let driftMin = Infinity;
+      let driftMax = -Infinity;
+      for (let i = 0; i < steps; i++) {
         model.step(centre, 0.001, world);
         const alt = -model.getState().position.z;
         const vzUp = -model.getState().velocity.z;
-        if (stopAlt === null && vzUp <= 0.05) stopAlt = alt;
-        if (stopAlt !== null) {
-          peakAfterStop = Math.max(peakAfterStop, alt);
-          minAfterStop = Math.min(minAfterStop, alt);
+        peakAlt = Math.max(peakAlt, alt);
+        if (settledAt === null && Math.abs(vzUp) < 0.2) settledAt = (i + 1) * 0.001;
+        if ((i + 1) * 0.001 > settleS) {
+          driftMin = Math.min(driftMin, alt);
+          driftMax = Math.max(driftMax, alt);
         }
       }
-      const vz = -model.getState().velocity.z;
-      expect(stopAlt, `${mode} did not stop climbing within 1.5 s`).not.toBeNull();
-      expect(peakAfterStop - minAfterStop).toBeLessThan(0.5);
-      expect(Math.abs(vz)).toBeLessThan(0.35);
+      expect(peakAlt - releaseAlt, `${mode} climb overshoot`).toBeLessThanOrEqual(limit);
+      expect(settledAt, `${mode} did not settle within ${settleS} s`).not.toBeNull();
+      expect(settledAt!).toBeLessThanOrEqual(settleS);
+      expect(driftMax - driftMin).toBeLessThan(0.5);
     });
   }
 

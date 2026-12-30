@@ -172,6 +172,10 @@ export class Simulator {
       spinDirM1: motorSpinDir(p)[0],
     });
     this.gps = new GpsController(p.mass.auwKg, p.control.gpsController);
+    this.gps.verticalShaping = p.id === "dji-fpv" || p.class === "dji_fpv" || p.control.gps !== undefined;
+    this.gps.verticalParams = p.control.gps ?? {};
+    this.gps.motorTauUpS = p.propulsion.motorTimeConstantUpS;
+    this.gps.motorTauDownS = p.propulsion.motorTimeConstantDownS;
     this.mode = opt.mode ?? p.control.defaultMode;
     const ctrlDt = this.dt < this.controlPeriodS ? this.controlPeriodS : this.dt;
     this.gyroLpf = [new Pt1(p.control.gyroLpfHz, ctrlDt), new Pt1(p.control.gyroLpfHz, ctrlDt), new Pt1(p.control.gyroLpfHz, ctrlDt)];
@@ -235,6 +239,7 @@ export class Simulator {
       this.crash.crashed = false;
       this.crash.rtpActive = true;
       this.disarmReason = "none";
+      if (this.gps.verticalShaping) this.gps.resetVerticalOnArm();
     } else if (!armed && this.armed) this.disarmReason = "pilot";
     this.armed = armed;
     return this.armed;
@@ -312,6 +317,13 @@ export class Simulator {
     const gpsMode = this.mode === "cine" || this.mode === "normal" || this.mode === "sport";
 
     if (gpsMode) {
+      if (this.gps.verticalShaping) {
+        const wMax = p.propulsion.maxOmegaRadS * (this.battery.voltage / p.propulsion.referenceVoltageV);
+        const k = p.propulsion.axialInflowLossPerMps ?? 0;
+        const vAxial = -this.lastAirspeed.z;
+        const inflow = k > 0 && vAxial > 0 ? Math.max(0, 1 - k * vAxial) : 1;
+        this.gps.maxThrustN = 4 * p.propulsion.kT * wMax * wMax * inflow * (this.lastEnvDensity / RHO0) * this.lastEnv.kThrust;
+      }
       const out = this.gps.update(
         { pitch: input.pitch, roll: input.roll, yaw: input.yaw, throttle01: input.throttle },
         this.modeLimits(),
@@ -325,6 +337,7 @@ export class Simulator {
       // collective thrust -> throttle (normalised motor output), invert motor/thrust model
       throttle = this.thrustToThrottle(out.thrustN);
     } else {
+      if (this.gps.verticalShaping) this.gps.resetVerticalShaper();
       sp = [this.rates.setpoint(0, input.roll), this.rates.setpoint(1, input.pitch), this.rates.setpoint(2, input.yaw)];
       if (this.mode === "angle") {
         const e = qToEuler(this.body.s.q);
@@ -495,7 +508,10 @@ export class Simulator {
     const k = p.propulsion.axialInflowLossPerMps ?? 0;
     const vAxial = -this.lastAirspeed.z;
     const inflow = k > 0 && vAxial > 0 ? Math.max(0.2, 1 - k * vAxial) : 1;
-    const omega = Math.sqrt(Math.max(0, thrustN / 4) / (p.propulsion.kT * inflow));
+    // v1.3.3: remove the steady density/precipitation error from the vertical loop for shaped GPS control.
+    const densityFactor = this.gps.verticalShaping
+      ? Math.max(0.2, (this.lastEnvDensity / RHO0) * this.lastEnv.kThrust) : 1;
+    const omega = Math.sqrt(Math.max(0, thrustN / 4) / (p.propulsion.kT * inflow * densityFactor));
     const u = clamp(omega / omegaMax, 0, 1);
     const idle = p.propulsion.idleOutput;
     return clamp((u - idle) / (1 - idle), 0, 1);

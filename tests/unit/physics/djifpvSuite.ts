@@ -14,7 +14,8 @@ import type { Environment } from "../../../src/physics/ref/environment";
 import { DJI_FPV_STOCK_RATES, BETAFLIGHT_FREESTYLE_RATES, Rates } from "../../../src/physics/ref/rates";
 import { GamepadInput, djiFpvDs4Config } from "../../../src/physics/ref/gamepad";
 import { PlaneWorld, CompoundWorld } from "../../../src/physics/ref/collision";
-import { G, v3, qFromEuler } from "../../../src/physics/ref/math";
+import { G, v3, qFromEuler, qrotate } from "../../../src/physics/ref/math";
+import { validateAircraftParams } from "../../../src/physics/ref/validate";
 import { PUERTO_PLATA_CALM_SUNNY } from "../../../src/environment/releasePreset";
 
 const catalogPath = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../data/drone-catalog.json");
@@ -112,6 +113,165 @@ for (const [envName, env] of [["ISA", CALM_ISA], ["Malecon", MALECON_ENV]] as co
     check(`DJI-${tag}-06`, envName, `${mode} braking dist`, `${stopDist.toFixed(1)} m (${stopT.toFixed(2)}s)`, `[${brakeMin}, ${brakeMax}] m`, stopDist >= brakeMin && stopDist <= brakeMax && stopT < 5.0);
     check(`DJI-${tag}-08`, envName, `${mode} alt hold during braking`, `${brakeDz.toFixed(3)} m`, "<= 0.50 m", Number.isFinite(brakeDz) && brakeDz <= 0.5);
     check(`DJI-${tag}-07`, envName, `${mode} max yaw rate`, `${yawRate.toFixed(1)} deg/s`, `${yawMax} ±3%`, within(yawRate, yawMax, 0.03));
+  }
+
+  // --- v1.3.3 vertical braking and vertical speed envelope (engineering estimates) ---
+  for (const [mode, tag, upCap, downCap] of [
+    ["normal", "N", 8, 7],
+    ["sport", "S", 15, 10],
+  ] as const) {
+    const make = (m: "normal" | "sport" = mode) => {
+      const sim = new Simulator(p, { mode: m });
+      sim.environment = env; // finite battery, including voltage sag
+      sim.presetMotors(Math.sqrt((p.mass.auwKg * G) / 4 / p.propulsion.kT));
+      for (let i = 0; i < 1000; i++) sim.step({ roll: 0, pitch: 0, yaw: 0, throttle: 0.5 });
+      return sim;
+    };
+    const settleLimit = mode === "normal" ? 1.5 : 2.5;
+
+    const cases: { dir: 1 | -1; duration: number; switched: boolean }[] = [
+      { dir: -1, duration: 3, switched: false },
+      { dir: -1, duration: 6, switched: false },
+      { dir: 1, duration: 3, switched: false },
+      { dir: 1, duration: 6, switched: false },
+    ];
+    if (mode === "sport") cases.push({ dir: -1, duration: 3, switched: true });
+
+    for (const c of cases) {
+      const sim = make(c.switched ? "normal" : mode);
+      if (c.switched) {
+        for (let i = 0; i < 200; i++) sim.step({ roll: 0, pitch: 0, yaw: 0, throttle: 1 });
+        sim.mode = "sport";
+      }
+      for (let i = 0; i < Math.round(c.duration / sim.dt); i++)
+        sim.step({ roll: 0, pitch: 0, yaw: 0, throttle: c.dir < 0 ? 1 : 0 });
+
+      const d = c.dir, z0 = sim.body.s.p.z, v0 = d * sim.body.s.v.z;
+      const cap = d < 0 ? upCap : downCap;
+      let overshoot = 0, peakDecel = 0, minThrust = Infinity, prev = sim.body.s.v.z;
+      let firstStop = NaN, lastMoving = 0, reversals = 0, sign = d as number;
+      const zs: number[] = [];
+      const deadline = Math.round(settleLimit / sim.dt);
+      // Conservative: allow the full settling interval from stick release as well as from first stop.
+      const total = Math.round((settleLimit + 3 + 1) / sim.dt);
+      for (let i = 0; i < total; i++) {
+        sim.step({ roll: 0, pitch: 0, yaw: 0, throttle: 0.5 });
+        const t = (i + 1) * sim.dt, v = sim.body.s.v.z;
+        overshoot = Math.max(overshoot, d * (sim.body.s.p.z - z0));
+        peakDecel = Math.max(peakDecel, -d * (v - prev) / sim.dt);
+        prev = v;
+        minThrust = Math.min(minThrust, ...sim.telemetry().motorThrust);
+        if (Number.isNaN(firstStop) && (Math.abs(v) < 0.2 || d * v <= 0)) firstStop = t;
+        if (Math.abs(v) >= 0.2) lastMoving = t;
+        if (Math.abs(v) > 0.05) {
+          const sg = Math.sign(v);
+          if (sg !== sign) { reversals++; sign = sg; }
+        }
+        zs.push(sim.body.s.p.z);
+      }
+      const avg = v0 * v0 / (2 * overshoot);
+      const limit = cap * cap / (2 * 5) + 0.5;
+      const window = zs.slice(deadline - 1, deadline + 3000);
+      const drift = Math.max(...window) - Math.min(...window);
+      const settledAfterStop = lastMoving - firstStop;
+      const ok = Number.isFinite(firstStop) && v0 >= cap * 0.95 && avg >= 5 && overshoot <= limit &&
+        lastMoving <= settleLimit && settledAfterStop <= settleLimit && reversals <= 1 && drift < 0.5 &&
+        minThrust >= 0 && (d > 0 || peakDecel <= G) && sim.armed;
+      const label = `${d < 0 ? "climb" : "descent"} ${c.duration}s${c.switched ? " N->S" : ""}`;
+      check(`DJI-${tag}-09`, envName, `${mode} vertical stop, ${label}`,
+        `v0=${v0.toFixed(2)}m/s ov=${overshoot.toFixed(2)}m avg=${avg.toFixed(2)}m/s2 stop=${firstStop.toFixed(2)}s settled=${lastMoving.toFixed(2)}s (+ ${Math.max(0, settledAfterStop).toFixed(2)}s) peakDec=${peakDecel.toFixed(2)}m/s2 rev=${reversals} drift=${drift.toFixed(3)}m minT=${minThrust.toFixed(2)}N`,
+        `ov<=${limit.toFixed(1)}m avg>=5 settle<=${settleLimit}s`, ok);
+    }
+
+    // Full, partial, reversed and out-of-range commands, with airborne switches into this mode.
+    const sim = make();
+    let peakUp = 0, peakDown = 0;
+    const record = () => {
+      peakUp = Math.max(peakUp, -sim.body.s.v.z);
+      peakDown = Math.max(peakDown, sim.body.s.v.z);
+    };
+    const sequence: [number, number][] = [
+      [1, 4], [0, 4], [1, 0.4], [0.5, 2], [0, 0.4], [0.5, 2],
+      [0.75, 2], [0.25, 2], [1.2, 3], [-0.2, 3], [0.5, 2],
+    ];
+    for (const [throttle, duration] of sequence) {
+      for (let i = 0; i < Math.round(duration / sim.dt); i++) {
+        sim.step({ roll: 0, pitch: 0.5, yaw: 0, throttle });
+        record();
+      }
+    }
+    // Switch from the other GPS mode while both caps still apply, then from Manual.
+    let switchOk = true;
+    for (const from of ["normal", "sport", "acro"] as const) {
+      if (from === mode) continue;
+      const tr = make(from === "sport" ? "sport" : "normal");
+      tr.mode = from;
+      for (const dir of [-1, 1]) {
+        tr.reset();
+        tr.mode = from;
+        tr.presetMotors(Math.sqrt((p.mass.auwKg * G) / 4 / p.propulsion.kT));
+        tr.body.s.v = v3(0, 0, dir * 3);
+        tr.step({ roll: 0, pitch: 0, yaw: 0, throttle: from === "acro" ? hThr : 0.5 });
+        tr.mode = mode;
+        for (let i = 0; i < 3000; i++) {
+          tr.step({ roll: 0, pitch: 0, yaw: 0, throttle: dir < 0 ? 1 : 0 });
+          record();
+        }
+      }
+    }
+    // Sport -> Normal above the Normal cap cannot change speed instantly; require a bounded transition.
+    let transition = "";
+    if (mode === "normal") {
+      for (const dir of [-1, 1] as const) {
+        const tr = make("sport");
+        const throttle = dir < 0 ? 1 : 0;
+        for (let i = 0; i < 3500; i++) tr.step({ roll: 0, pitch: 0, yaw: 0, throttle });
+        const initial = dir * tr.body.s.v.z;
+        tr.mode = "normal";
+        let reached = NaN, highest = initial;
+        for (let i = 0; i < 3500; i++) {
+          tr.step({ roll: 0, pitch: 0, yaw: 0, throttle });
+          const speed = dir * tr.body.s.v.z;
+          highest = Math.max(highest, speed);
+          const cap = dir < 0 ? upCap : downCap;
+          if (Number.isNaN(reached) && speed <= cap * 1.05) reached = (i + 1) * tr.dt;
+        }
+        const cap = dir < 0 ? upCap : downCap;
+        const final = dir * tr.body.s.v.z;
+        switchOk = switchOk && reached <= 2.5 && highest <= initial + 0.05 && final <= cap * 1.05;
+        transition += ` S->N ${dir < 0 ? "up" : "down"}=${reached.toFixed(2)}s`;
+      }
+    }
+    check(`DJI-${tag}-10`, envName, `${mode} vertical speed cap transients`,
+      `up=${peakUp.toFixed(3)} down=${peakDown.toFixed(3)}m/s${transition}`,
+      `up<=${(upCap * 1.05).toFixed(2)} down<=${(downCap * 1.05).toFixed(2)}`,
+      peakUp <= upCap * 1.05 && peakDown <= downCap * 1.05 && switchOk);
+  }
+
+  // P-COL-10 extension: six seconds disarmed on the ground after spawn, then arm and take off.
+  for (const mode of ["sport", "normal", "acro"] as const) {
+    const sim = new Simulator(p, { mode, world: PlaneWorld.flat(0, "concrete"), armed: false });
+    sim.environment = env;
+    sim.placeOnGround();
+    for (let i = 0; i < 6000; i++) sim.step({ roll: 0, pitch: 0, yaw: 0, throttle: 0 });
+    const rested = sim.onGround && !sim.armed && Math.abs(sim.body.s.v.z) < 0.01;
+    const z0 = sim.body.s.p.z;
+    const armed = sim.setArmed(true, 0);
+    let tPos = NaN, tLift = NaN;
+    for (let i = 0; i < 2000; i++) {
+      sim.step({ roll: 0, pitch: 0, yaw: 0, throttle: 1 });
+      const thrustUp = -qrotate(sim.body.s.q, v3(0, 0, -sim.motorThrustSum())).z;
+      const net = thrustUp - sim.gps.dragForceWorld.z - p.mass.auwKg * G;
+      if (Number.isNaN(tPos) && net > 0) tPos = sim.time;
+      if (Number.isNaN(tLift) && z0 - sim.body.s.p.z > 0.001) tLift = sim.time;
+      if (Number.isFinite(tLift) && z0 - sim.body.s.p.z > 0.05) break;
+    }
+    const delay = tLift - tPos;
+    check("P-COL-10", envName, `${mode} takeoff after 6s rest`,
+      `lift=${(delay * 1000).toFixed(0)}ms rise=${(z0 - sim.body.s.p.z).toFixed(3)}m${sim.armed ? "" : " disarmed:" + sim.disarmReason}`,
+      "lift-off <= 50 ms",
+      rested && armed && sim.armed && Number.isFinite(tPos) && Number.isFinite(tLift) &&
+      delay >= -1e-9 && delay <= 0.050 + 1e-9 && z0 - sim.body.s.p.z > 0.05);
   }
 
   // --- Manual mode top speed ---
@@ -263,6 +423,83 @@ for (const spd of [15, 27, 39]) {
   }
   const ok = s.lastImpactClass === "crash" && !s.armed && s.disarmReason === "tipover" && s.time >= 0.5;
   check("P-COL-DJI-04", "Malecon", "Tip-over (>60 deg, 0.5s)", `cls=${s.lastImpactClass} why=${s.disarmReason}`, "crash, tipover", ok);
+}
+
+// P-THR-02: ISA static thrust at full charge, compared with the nominal-voltage calibration.
+{
+  const fullCell = p.battery.ocvCurvePerCell.find((x) => x.soc === 1);
+  if (!fullCell) throw new Error("missing full-charge cell voltage");
+  const fullV = p.battery.cells * fullCell.volts;
+  const thrustAt = (voltage: number) =>
+    4 * p.propulsion.kT * Math.pow(p.propulsion.maxOmegaRadS * voltage / p.propulsion.referenceVoltageV, 2);
+  const weight = p.mass.auwKg * 9.80665;
+  const full = thrustAt(fullV), nominal = thrustAt(p.propulsion.referenceVoltageV);
+  const sm = new Simulator(p, { mode: "acro" });
+  sm.presetMotors(p.propulsion.maxOmegaRadS * fullV / p.propulsion.referenceVoltageV);
+  const motorStatic = sm.motorThrustSum();
+  check("P-THR-02", "ISA", "Full-charge static thrust/weight",
+    `${fullV.toFixed(1)}V:${full.toFixed(3)}N TWR=${(full / weight).toFixed(3)}; ${p.propulsion.referenceVoltageV}V:${nominal.toFixed(3)}N TWR=${(nominal / weight).toFixed(3)}`,
+    "2.899 at 25.2V; 2.25 at 22.2V",
+    Math.abs(full / weight - 2.899) < 0.005 && Math.abs(nominal / weight - 2.25) < 0.005 &&
+    Math.abs(motorStatic - full) < 1e-6);
+}
+
+// Optional catalog overrides are accepted, and invalid shaping limits are rejected.
+{
+  const q: AircraftParams = JSON.parse(JSON.stringify(p));
+  q.control.gps = { verticalDecelMaxMps2: { normal: 6, sport: 7 }, verticalJerkMaxMps3: 25 };
+  const valid = validateAircraftParams(q, { allowExtraTopLevel: true }).length === 0;
+  const sim = new Simulator(q, { mode: "normal" });
+  for (let i = 0; i < 500; i++) sim.step({ roll: 0, pitch: 0, yaw: 0, throttle: 1 });
+  const a = Math.abs((sim.gps as unknown as { aRef: number }).aRef);
+  const bad: AircraftParams = JSON.parse(JSON.stringify(q));
+  bad.control.gps!.verticalJerkMaxMps3 = 0;
+  const scalar: AircraftParams = JSON.parse(JSON.stringify(q));
+  scalar.control.gps = { verticalDecelMaxMps2: 6.5 };
+  check("DJI-V-OVRD", "ISA", "Optional vertical shaping overrides",
+    `normal ref accel=${a.toFixed(2)}m/s2`, "6 m/s2 override; zero jerk rejected",
+    valid && validateAircraftParams(scalar, { allowExtraTopLevel: true }).length === 0 && validateAircraftParams(bad, { allowExtraTopLevel: true }).length > 0 &&
+    Math.abs(a - 6) < 1e-6 && sim.gps.verticalShaping);
+}
+
+// F13-2 compatibility: a crashed aircraft remains disarmed until an explicit re-arm.
+{
+  const results: string[] = [];
+  let allOk = true;
+  for (const kind of ["water", "tipover"] as const) {
+    const sim = new Simulator(p, {
+      mode: "normal", armed: true,
+      world: PlaneWorld.flat(0, kind === "water" ? "water" : "concrete"),
+    });
+    sim.environment = MALECON_ENV;
+    if (kind === "water") sim.body.s.p = v3(0, 0, -1);
+    else {
+      sim.placeOnGround();
+      sim.body.s.q = qFromEuler(0, 135 * Math.PI / 180, 0);
+      sim.body.s.p.z = -0.09;
+      sim.contact.reset();
+      sim.crash.rtpActive = false;
+    }
+    for (let i = 0; i < 4000 && sim.armed; i++)
+      sim.step({ roll: 0, pitch: 0, yaw: 0, throttle: kind === "water" ? 0.42 : 0 });
+    const reason = sim.disarmReason;
+    let latched = !sim.armed && reason === kind;
+    for (const m of ["normal", "sport", "acro", "normal"] as const) {
+      sim.mode = m;
+      for (let i = 0; i < 250; i++) {
+        sim.step({ roll: 0, pitch: 0, yaw: 0, throttle: i < 125 ? 1 : 0.5 });
+        if (sim.armed || sim.disarmReason !== reason) latched = false;
+      }
+    }
+    const rejected = !sim.setArmed(true, 0.5) && !sim.armed;
+    const rearmed = sim.setArmed(true, 0) && sim.armed && sim.disarmReason === "none";
+    sim.reset();
+    const resetOk = !sim.crash.crashed && sim.disarmReason === "none";
+    allOk = allOk && latched && rejected && rearmed && resetOk;
+    results.push(`${kind}:latched=${latched},rearm=${rearmed}`);
+  }
+  check("P-COL-DJI-05", "Malecon", "Crash remains latched until re-arm",
+    results.join(" "), "latched; explicit re-arm only", allOk);
 }
 
 export const djifpvSummary = { passed, failed };

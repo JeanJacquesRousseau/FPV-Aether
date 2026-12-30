@@ -78,10 +78,10 @@ export class AetherPhysicsV1Model implements FlightModel {
     sim.world = this.contact.collisionQuery?.(world) ?? null;
     sim.environment = inputs.environment ?? NEUTRAL_ENVIRONMENT;
     if (inputs.armed !== this.lastArmed) {
+      // Successful arming resets the vertical controller inside setArmed().
+      // A full gps.reset() here would also clear crash-unrelated hold state, and a
+      // reset outside the successful-arm branch would run while still disarmed.
       sim.setArmed(inputs.armed, inputs.throttle);
-      // Sitting disarmed feeds throttle 0 into the GPS loop, which winds the
-      // vertical integrator toward descent. Clear that state on the arm edge.
-      if (sim.armed) sim.gps.reset();
     } else if (!inputs.armed) {
       sim.armed = false;
     }
