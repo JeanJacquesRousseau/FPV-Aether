@@ -61,6 +61,7 @@ import {
   visibleLocations,
 } from "./release/profile";
 import { PUERTO_PLATA_CALM_SUNNY } from "./environment/releasePreset";
+import type { SessionClock } from "./environment/sessionClock";
 import { BUILD_SHA } from "./buildInfo";
 import { appBaseUrl, assetUrl } from "./assetUrl";
 import { PreloadSession, armingPrompt, bootStageLabel, type PreloadSnapshot } from "./preload/session";
@@ -119,7 +120,7 @@ export async function startApp(): Promise<void> {
 
   let aircraft = findAircraft(aircraftCatalog, settings.selectedAircraftId);
   let location = findLocation({ ...locationsCatalog, locations: sliceLocations }, settings.selectedLocationId);
-  let spawnId = location.defaultSpawnId;
+  let spawnId = devCatalog ? location.defaultSpawnId : "pp-malecon-promenade";
   const flightModelOverride = releaseFlightModelOverride(window.location.search, devCatalog);
   let model: FlightModel = createFlightModel(aircraft, flightModelOverride);
   let world: World | null = null;
@@ -174,12 +175,20 @@ export async function startApp(): Promise<void> {
   if (wipMenu) wipMenu.textContent = wipLabel;
   if (wipHud) wipHud.textContent = wipLabel;
   const timeRow = document.getElementById("slice-time-row");
-  const timeSlider = document.getElementById("slice-time") as HTMLInputElement | null;
-  if (timeRow) timeRow.classList.toggle("hidden", devCatalog);
-  timeSlider?.addEventListener("input", () => {
-    if (devCatalog || !timeSlider) return;
-    environmentRenderer.setClock(RELEASE_PROFILE.localDate, Number(timeSlider.value));
-  });
+  if (timeRow) timeRow.classList.add("hidden");
+  // Read the wall clock once. Later frames keep this civil time unless Options changes it.
+  const clockApi = await import("./environment/sessionClock");
+  const timeApi = await import("./environment/timeOfDaySource");
+  const timeOfDay = timeApi.createTimeOfDaySource(environmentRenderer);
+  const clockParam = clockApi.parseClockParam(new URLSearchParams(window.location.search).get("clock"));
+  let sessionClock: SessionClock = clockParam ?? clockApi.loadSessionClock(store);
+  const applySessionClock = () => {
+    timeOfDay.setTimeOfDay(timeApi.timeOfDayFromClock(sessionClock.localDate, sessionClock.localHour));
+    const slider = document.getElementById("menu-time");
+    const label = document.getElementById("menu-time-label");
+    if (slider instanceof HTMLInputElement) slider.value = String(clockApi.snapQuarterHour(sessionClock.localHour));
+    if (label) label.textContent = clockApi.formatLocalHour(sessionClock.localHour);
+  };
   fillLensSelector(aircraft, 0);
   fillFlightModeSelectors(aircraft, aircraft.physics.control.defaultMode);
   rig.setFlightMode(aircraft.physics.control.defaultMode);
@@ -305,6 +314,24 @@ export async function startApp(): Promise<void> {
   requireElement<HTMLSelectElement>("flight-mode-selector-flight").addEventListener("change", (event) => {
     applyFlightMode((event.target as HTMLSelectElement).value);
   });
+  const menuFlightMode = document.getElementById("menu-flight-mode");
+  if (menuFlightMode instanceof HTMLSelectElement) {
+    menuFlightMode.addEventListener("change", () => applyFlightMode(menuFlightMode.value));
+  }
+  const menuCamTilt = document.getElementById("menu-cam-tilt");
+  if (menuCamTilt instanceof HTMLInputElement) {
+    menuCamTilt.addEventListener("change", () => {
+      const mount = cameraMountOf(aircraft);
+      settings.cameraUptiltDeg = clampCameraTilt(
+        Number(menuCamTilt.value),
+        mount.minTiltDeg ?? aircraft.camera.minTiltDeg,
+        mount.maxTiltDeg ?? aircraft.camera.maxTiltDeg,
+      );
+      saveSettings(store, settings);
+      rig.setConfig(cameraConfig(aircraft, settings));
+      syncCameraTiltLimits(aircraft, settings);
+    });
+  }
 
   requireElement<HTMLSelectElement>("aircraft-selector").addEventListener("change", (event) => {
     const id = (event.target as HTMLSelectElement).value;
@@ -448,8 +475,36 @@ export async function startApp(): Promise<void> {
     startWhenReady = true;
     gameMenu?.show("progress");
   };
-  requireElement("fly-button").addEventListener("click", requestStart);
-  if (!skipMenu) boot?.onStart(requestStart);
+  requireElement("fly-button").addEventListener("click", () => {
+    if (skipMenu || !devCatalog) {
+      requestStart();
+      return;
+    }
+    gameMenu?.show("setup");
+  });
+  document.getElementById("menu-setup-fly")?.addEventListener("click", requestStart);
+  if (!skipMenu) boot?.onStart(() => {
+    if (!devCatalog) requestStart();
+    else gameMenu?.show("setup");
+  });
+  const menuTime = document.getElementById("menu-time");
+  if (menuTime instanceof HTMLInputElement) {
+    menuTime.addEventListener("input", () => {
+      sessionClock = {
+        localDate: sessionClock.localDate,
+        localHour: clockApi.snapQuarterHour(Number(menuTime.value)),
+        source: "manual",
+      };
+      clockApi.saveSessionClock(store, sessionClock);
+      applySessionClock();
+    });
+  }
+  document.getElementById("menu-time-clock")?.addEventListener("click", () => {
+    sessionClock = clockApi.readWallClock();
+    clockApi.saveSessionClock(store, sessionClock);
+    applySessionClock();
+  });
+  applySessionClock();
   document.getElementById("menu-progress-cancel")?.addEventListener("click", () => {
     startWhenReady = false;
     gameMenu?.show("root");
@@ -841,8 +896,7 @@ export async function startApp(): Promise<void> {
     tookOff = false;
     osd.setHome(homePoint);
     envModel.reset(currentLocationWeather().seed);
-    const weather = currentLocationWeather();
-    environmentRenderer.setClock(weather.localDate, weather.localHour);
+    timeOfDay.setTimeOfDay(timeApi.timeOfDayFromClock(sessionClock.localDate, sessionClock.localHour));
     input.resetFlightState();
     const stepScratch = emptyState();
     loop = new SimulationLoop(model, world, {
@@ -1061,7 +1115,7 @@ export async function startApp(): Promise<void> {
   function currentLocationWeather() {
     const presetId = releaseWeatherPresetId(devCatalog, location.id, defaultPresetForLocation(location.id));
     if (!devCatalog) {
-      return defaultLocationWeather(presetId, RELEASE_PROFILE.localDate, RELEASE_PROFILE.localHour);
+      return defaultLocationWeather(presetId, sessionClock.localDate, sessionClock.localHour);
     }
     const saved = weatherSettings.byLocation[location.id];
     if (saved) return saved;
@@ -1087,7 +1141,10 @@ export async function startApp(): Promise<void> {
     envModel.setConfig(activeEnvironmentConfig(weather.presetId, weather.localHour));
     envModel.reset(weather.seed);
     environmentRenderer.attachWorld(world, hints.location, hints.timeZone);
-    environmentRenderer.setClock(weather.localDate, weather.localHour);
+    timeOfDay.setTimeOfDay(timeApi.timeOfDayFromClock(
+      devCatalog ? weather.localDate : sessionClock.localDate,
+      devCatalog ? weather.localHour : sessionClock.localHour,
+    ));
     if (!devCatalog) environmentRenderer.applyReleaseLook(PUERTO_PLATA_CALM_SUNNY);
     geometryLocationId = hints.location.id;
   }
@@ -1450,8 +1507,9 @@ function fillSpawnSelector(location: LocationDefinition, spawnId: string): void 
 
 function fillFlightModeSelectors(aircraft: AircraftDefinition, selected: string): void {
   const modes = selectableFlightModes(aircraft);
-  for (const id of ["flight-mode-selector", "flight-mode-selector-flight"]) {
-    const select = requireElement<HTMLSelectElement>(id);
+  for (const id of ["flight-mode-selector", "flight-mode-selector-flight", "menu-flight-mode"]) {
+    const select = document.getElementById(id);
+    if (!(select instanceof HTMLSelectElement)) continue;
     select.replaceChildren();
     for (const mode of modes) {
       const option = document.createElement("option");
@@ -1547,6 +1605,12 @@ function syncCameraTiltLimits(aircraft: AircraftDefinition, settings?: InputSett
   input.max = String(mount.maxTiltDeg ?? aircraft.camera.maxTiltDeg);
   const tilt = settings?.cameraUptiltDeg ?? mount.defaultUpTiltDeg ?? aircraft.camera.uptiltDeg;
   input.value = String(tilt);
+  const menuTilt = document.getElementById("menu-cam-tilt");
+  if (menuTilt instanceof HTMLInputElement) {
+    menuTilt.min = input.min;
+    menuTilt.max = input.max;
+    menuTilt.value = input.value;
+  }
 }
 
 /** Dev-only screenshot camera. Ignored unless `?dev=1&cam=free`. */

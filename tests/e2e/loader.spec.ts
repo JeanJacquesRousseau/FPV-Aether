@@ -41,6 +41,7 @@ test("loader progress is monotonic, reaches 100, and hands off to the menu", asy
   expect(samples[samples.length - 1]).toBe(100);
   expect(stages.has("Downloading map") || stages.has("Compiling graphics") || stages.has("Warming physics")).toBe(true);
   await expect(page.getByTestId("boot-loader")).toBeHidden();
+  await expect(page.getByRole("heading", { name: "Aether FPV" })).toBeVisible();
   await expect(page.getByTestId("fly-button")).toBeVisible();
   expect(errors, errors.join("\n")).toEqual([]);
 });

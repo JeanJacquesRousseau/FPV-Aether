@@ -14,6 +14,9 @@ test.describe("launch menu", () => {
     test.setTimeout(180_000);
     await page.goto("/");
     await waitMenu(page);
+    await expect(page.getByRole("heading", { name: "Aether FPV" })).toBeVisible();
+    await expect(page.getByTestId("menu-selection")).toContainText("DJI FPV");
+    await expect(page.getByTestId("aircraft-selector")).toBeHidden();
     await expect(page.getByTestId("fly-button")).toBeVisible();
     await page.keyboard.press("ArrowDown");
     await page.keyboard.press("Enter");
@@ -90,7 +93,7 @@ test.describe("launch menu", () => {
       await expect(page.getByTestId("boot-loader")).toBeVisible();
       await expect(page.getByTestId("boot-stage")).toHaveText(/Downloading map|Compiling graphics|Warming physics|Ready/);
     }
-    await waitReady(page);
+    await waitMenu(page);
     await expect(page.locator("body")).toHaveClass(/flying/);
   });
 
@@ -123,5 +126,43 @@ test.describe("launch menu", () => {
     await expect(page.locator("body")).not.toHaveClass(/flying/);
     await page.getByTestId("fly-button").click();
     await expect(page.locator("body")).toHaveClass(/flying/);
+  });
+
+  test("aircraft notes and About stay off the home view", async ({ page }) => {
+    test.setTimeout(180_000);
+    await page.goto("/");
+    await waitMenu(page);
+    await expect(page.getByTestId("aircraft-name")).toBeHidden();
+    await expect(page.getByText("not affiliated")).toBeHidden();
+    await page.getByTestId("aircraft-notes").click();
+    await expect(page.getByTestId("aircraft-notes-panel")).toBeVisible();
+    await expect(page.getByTestId("aircraft-name")).not.toHaveText("");
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("fly-button")).toBeVisible();
+    await page.getByTestId("menu-about").click();
+    await expect(page.getByTestId("menu-about-panel")).toBeVisible();
+    await expect(page.getByTestId("menu-about-panel")).toContainText("not affiliated");
+    await page.keyboard.press("Escape");
+    await page.getByTestId("menu-options").click();
+    await expect(page.getByTestId("menu-time")).toBeVisible();
+    await expect(page.getByTestId("menu-flight-mode")).toHaveCount(0);
+    await expect(page.getByTestId("spawn-selector")).toBeHidden();
+  });
+
+  test("time of day follows a mocked clock, persists, and Use my clock resets", async ({ page }) => {
+    test.setTimeout(180_000);
+    await page.clock.install({ time: new Date(2026, 11, 30, 18, 30, 0) });
+    await page.goto("/");
+    await waitMenu(page);
+    await page.getByTestId("menu-options").click();
+    await expect(page.getByTestId("menu-time-label")).toHaveText("18:30");
+    await page.getByTestId("menu-time").fill("22");
+    await expect(page.getByTestId("menu-time-label")).toHaveText("22:00");
+    await page.reload();
+    await waitMenu(page);
+    await page.getByTestId("menu-options").click();
+    await expect(page.getByTestId("menu-time-label")).toHaveText("22:00");
+    await page.getByTestId("menu-time-clock").click();
+    await expect(page.getByTestId("menu-time-label")).toHaveText("18:30");
   });
 });

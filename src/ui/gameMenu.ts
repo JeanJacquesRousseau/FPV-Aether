@@ -2,7 +2,7 @@ import { ds4ControlRows, keyboardControlRows } from "../input/controlGuide";
 import type { PreloadSnapshot } from "../preload/session";
 import { requireElement } from "./dom";
 
-export type MenuScreen = "root" | "options" | "controls" | "progress";
+export type MenuScreen = "root" | "options" | "controls" | "progress" | "setup" | "notes" | "about";
 
 export class GameMenu {
   private screen: MenuScreen = "root";
@@ -11,6 +11,8 @@ export class GameMenu {
 
   constructor(private readonly dev: boolean) {
     this.ensureChrome();
+    const weather = document.querySelector("[data-testid='weather-locked']");
+    if (weather && this.dev) weather.textContent = "Weather: open in the weather panel";
     this.show("root");
   }
 
@@ -20,10 +22,10 @@ export class GameMenu {
     this.root.scrollTop = 0;
     const card = this.root.querySelector(".menu-card");
     if (card instanceof HTMLElement) card.scrollTop = 0;
-    for (const id of ["menu-root", "menu-options", "menu-controls", "menu-progress"]) {
+    for (const id of ["menu-root", "menu-options", "menu-controls", "menu-progress", "menu-setup", "menu-notes", "menu-about"]) {
       document.getElementById(id)?.classList.toggle("hidden", id !== `menu-${screen}`);
     }
-    document.getElementById("menu-legacy")?.classList.toggle("hidden", screen !== "options");
+    if (screen === "setup") this.paintSetup();
     this.paintFocus();
   }
 
@@ -65,7 +67,9 @@ export class GameMenu {
 
   private focusables(): HTMLElement[] {
     const host = document.getElementById(`menu-${this.screen}`) ?? this.root;
-    return [...host.querySelectorAll<HTMLElement>("button, select, input")].filter((el) => !el.classList.contains("hidden") && el.offsetParent !== null);
+    return [...host.querySelectorAll<HTMLElement>("button, select, input")].filter(
+      (el) => !el.classList.contains("hidden") && el.offsetParent !== null && !el.hasAttribute("disabled"),
+    );
   }
 
   private paintFocus(): void {
@@ -76,32 +80,69 @@ export class GameMenu {
     current?.focus();
   }
 
+  private paintSetup(): void {
+    const rows: Array<[string, string]> = [
+      ["setup-aircraft", "aircraft-selector"],
+      ["setup-location", "location-selector"],
+    ];
+    for (const [rowId, selectId] of rows) {
+      const row = document.getElementById(rowId);
+      const select = document.getElementById(selectId);
+      if (!row || !(select instanceof HTMLSelectElement)) continue;
+      const label = select.selectedOptions[0]?.textContent ?? select.value;
+      row.textContent = label;
+      row.classList.toggle("hidden", this.dev);
+      select.classList.toggle("hidden", !this.dev);
+      select.disabled = !this.dev;
+    }
+  }
+
   private ensureChrome(): void {
     if (document.getElementById("menu-root")) return;
     const card = this.root.querySelector(".menu-card");
     if (!card) return;
+
+    const take = (selector: string): HTMLElement | null => card.querySelector(selector);
+
     const rootScreen = document.createElement("div");
     rootScreen.id = "menu-root";
     rootScreen.innerHTML = `
-      <p class="eyebrow">Aether FPV</p>
       <h1>Aether FPV</h1>
+      <p class="lede">Fly the Malecón. DualShock 4 or keyboard.</p>
+      <p id="menu-selection" class="menu-selection" data-testid="menu-selection">DJI FPV · Puerto Plata Malecón · Calm &amp; sunny</p>
       <div class="menu-actions">
         <button type="button" id="fly-button" data-testid="fly-button">Start</button>
         <button type="button" id="menu-options-button" data-testid="menu-options">Options</button>
         <button type="button" id="menu-controls-button" data-testid="menu-controls">Controls</button>
       </div>
-      <div class="preload-meter" data-testid="preload-meter">
+      <div class="menu-corner">
+        <button type="button" id="menu-notes-button" class="menu-quiet" data-testid="aircraft-notes">ⓘ Aircraft notes</button>
+        <button type="button" id="menu-about-button" class="menu-quiet" data-testid="menu-about">About</button>
+      </div>
+      <div class="preload-meter hidden" data-testid="preload-meter">
         <div id="preload-bar" class="preload-bar"></div>
       </div>
-      <p id="preload-label" data-testid="preload-label">Loading… 0%</p>
+      <p id="preload-label" class="hidden" data-testid="preload-label">Loading… 0%</p>
       <p id="preload-stages" class="hint hidden" data-testid="preload-stages"></p>
     `;
+
+    const summary = take("#release-summary");
+    const selection = rootScreen.querySelector("#menu-selection");
+    if (summary && selection) selection.textContent = summary.textContent;
+
     const options = document.createElement("div");
     options.id = "menu-options";
     options.className = "hidden";
     options.innerHTML = `
       <h2>Options</h2>
-      <p class="hint">Flight mode, HUD, camera, graphics, weather, and link.</p>
+      <label>Time of day
+        <input id="menu-time" data-testid="menu-time" type="range" min="0" max="23.75" step="0.25" />
+      </label>
+      <p id="menu-time-label" data-testid="menu-time-label">12:00</p>
+      <button type="button" id="menu-time-clock" data-testid="menu-time-clock">Use my clock</button>
+      <label>Camera tilt (deg)
+        <input id="menu-cam-tilt" data-testid="menu-cam-tilt" type="number" min="-90" max="60" step="1" />
+      </label>
       <label>HUD style
         <select id="menu-osd-look" data-testid="menu-osd-look">
           <option value="dji">DJI</option>
@@ -116,15 +157,19 @@ export class GameMenu {
         </select>
       </label>
       <p class="hint" data-testid="weather-locked">Weather: Calm &amp; sunny</p>
+      <p class="hint" data-testid="google-off">Photorealistic 3D stays off until it is turned on in flight.</p>
+      <div id="menu-options-dev" class="${this.dev ? "" : "hidden"}"></div>
       <div id="link-settings-slot" data-testid="link-settings-slot">
         <p class="hint">Link and failsafe settings arrive with the link-quality update. Region, signal-lost action, and RTH altitude will sit here.</p>
       </div>
       <button type="button" id="menu-options-back">Back</button>
     `;
+
     const controls = document.createElement("div");
     controls.id = "menu-controls";
     controls.className = "hidden";
     controls.append(this.controlsBody());
+
     const progress = document.createElement("div");
     progress.id = "menu-progress";
     progress.className = "hidden";
@@ -134,18 +179,70 @@ export class GameMenu {
       <p id="preload-label-start" data-testid="preload-start-label">Loading… 0%</p>
       <button type="button" id="menu-progress-cancel" data-testid="preload-cancel">Cancel</button>
     `;
+
+    const setup = document.createElement("div");
+    setup.id = "menu-setup";
+    setup.className = "hidden";
+    setup.dataset.testid = "flight-setup";
+    setup.innerHTML = `
+      <h2>Flight setup</h2>
+      <p class="hint">Confirm the aircraft and location, then fly.</p>
+      <p class="setup-row"><span>Aircraft</span> <strong id="setup-aircraft" data-testid="setup-aircraft"></strong></p>
+      <p class="setup-row"><span>Location</span> <strong id="setup-location" data-testid="setup-location"></strong></p>
+      <div id="menu-setup-fields"></div>
+      <button type="button" id="menu-setup-fly" data-testid="setup-fly">Fly</button>
+      <button type="button" id="menu-setup-back">Back</button>
+    `;
+
+    const notes = document.createElement("div");
+    notes.id = "menu-notes";
+    notes.className = "hidden";
+    notes.dataset.testid = "aircraft-notes-panel";
+    notes.innerHTML = `<h2>Aircraft notes</h2><div id="menu-notes-body"></div><button type="button" id="menu-notes-close" data-testid="aircraft-notes-close">Close</button>`;
+
+    const about = document.createElement("div");
+    about.id = "menu-about";
+    about.className = "hidden";
+    about.dataset.testid = "menu-about-panel";
+    about.innerHTML = `<h2>About</h2><div id="menu-about-body"></div><button type="button" id="menu-about-close">Close</button>`;
+
     const legacy = document.createElement("div");
     legacy.id = "menu-legacy";
-    legacy.className = "menu-legacy";
+    legacy.className = "menu-legacy hidden";
     while (card.firstChild) legacy.append(card.firstChild);
-    card.append(rootScreen, options, controls, progress, legacy);
-    // Keep the original Fly button id unique. The legacy button stays in the card for older selectors.
+
+    const setupFields = setup.querySelector("#menu-setup-fields");
+    for (const id of ["aircraft-selector", "location-selector", "lens-selector"]) {
+      const field = legacy.querySelector(`#${id}`)?.closest("label");
+      if (field && setupFields) setupFields.append(field);
+    }
+    const note = legacy.querySelector("#menu-aircraft-note");
+    if (note) notes.querySelector("#menu-notes-body")?.append(note);
+    const aboutBody = about.querySelector("#menu-about-body");
+    for (const selector of ["#wip-preview-menu", ".hint"]) {
+      const node = [...legacy.querySelectorAll(selector)].find((el) => el.textContent?.includes("not affiliated"));
+      if (selector === "#wip-preview-menu") {
+        const wip = legacy.querySelector("#wip-preview-menu");
+        if (wip && aboutBody) aboutBody.append(wip);
+      } else if (node && aboutBody) aboutBody.append(node);
+    }
+    legacy.querySelector("#slice-time-row")?.classList.add("hidden");
+    legacy.querySelector("#flight-mode-selector")?.closest("label")?.classList.add("hidden");
+    legacy.querySelector("#spawn-selector")?.closest("label")?.classList.add("hidden");
+
+    card.append(rootScreen, options, controls, progress, setup, notes, about, legacy);
     const legacyFly = card.querySelectorAll("#fly-button");
     if (legacyFly.length > 1) legacyFly[1]?.remove();
+
     document.getElementById("menu-options-button")?.addEventListener("click", () => this.show("options"));
     document.getElementById("menu-controls-button")?.addEventListener("click", () => this.show("controls"));
     document.getElementById("menu-options-back")?.addEventListener("click", () => this.show("root"));
     document.getElementById("menu-progress-cancel")?.addEventListener("click", () => this.show("root"));
+    document.getElementById("menu-notes-button")?.addEventListener("click", () => this.show("notes"));
+    document.getElementById("menu-notes-close")?.addEventListener("click", () => this.show("root"));
+    document.getElementById("menu-about-button")?.addEventListener("click", () => this.show("about"));
+    document.getElementById("menu-about-close")?.addEventListener("click", () => this.show("root"));
+    document.getElementById("menu-setup-back")?.addEventListener("click", () => this.show("root"));
   }
 
   private controlsBody(): HTMLElement {
@@ -162,14 +259,14 @@ function table(rows: Array<{ action: string; binding: string }>): string {
 
 function ds4Diagram(): string {
   return `<svg class="ds4-diagram" data-testid="ds4-diagram" viewBox="0 0 420 220" role="img" aria-label="DualShock 4 mode 2 diagram">
-    <rect x="40" y="50" width="340" height="130" rx="48" fill="none" stroke="#d7e4df" stroke-width="2"/>
-    <circle cx="130" cy="120" r="22" fill="none" stroke="#d7e4df"/>
-    <circle cx="250" cy="145" r="22" fill="none" stroke="#d7e4df"/>
-    <text x="130" y="168" text-anchor="middle" fill="#d7e4df" font-size="11">Yaw / Throttle</text>
-    <text x="250" y="188" text-anchor="middle" fill="#d7e4df" font-size="11">Roll / Pitch</text>
-    <text x="318" y="108" fill="#d7e4df" font-size="12">✕ Arm</text>
-    <text x="318" y="128" fill="#d7e4df" font-size="12">○ Reset</text>
-    <text x="70" y="42" fill="#d7e4df" font-size="12">L1 Mode</text>
-    <text x="300" y="42" fill="#d7e4df" font-size="12">Options Menu</text>
+    <rect x="40" y="50" width="340" height="130" rx="48" fill="none" stroke="#d8ffe4" stroke-width="2"/>
+    <circle cx="130" cy="120" r="22" fill="none" stroke="#d8ffe4"/>
+    <circle cx="250" cy="145" r="22" fill="none" stroke="#d8ffe4"/>
+    <text x="130" y="168" text-anchor="middle" fill="#f2f2f2" font-size="11">Yaw / Throttle</text>
+    <text x="250" y="188" text-anchor="middle" fill="#f2f2f2" font-size="11">Roll / Pitch</text>
+    <text x="318" y="108" fill="#f2f2f2" font-size="12">✕ Arm</text>
+    <text x="318" y="128" fill="#f2f2f2" font-size="12">○ Reset</text>
+    <text x="70" y="42" fill="#f2f2f2" font-size="12">L1 Mode</text>
+    <text x="300" y="42" fill="#f2f2f2" font-size="12">Options Menu</text>
   </svg>`;
 }

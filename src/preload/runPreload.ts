@@ -50,6 +50,22 @@ export interface PreloadMaterialVariant {
   cameras: Array<"fpv" | "chase">;
 }
 
+export interface PreloadTask {
+  id: string;
+  label: string;
+  run: (host: PreloadHost) => Promise<void>;
+}
+
+const extraPreloadTasks: PreloadTask[] = [];
+
+/**
+ * Tasks FPV Environment can add, including the sky environment warm-up.
+ * The returned array is live: push a task before preload starts.
+ */
+export function getPreloadTasks(): PreloadTask[] {
+  return extraPreloadTasks;
+}
+
 /**
  * Material variants the active tier can draw. Low has no shadow programs.
  * Medium and high compile the shadow path at that tier's map size.
@@ -194,6 +210,9 @@ export async function runPreload(host: PreloadHost): Promise<void> {
     }
   }
   host.renderer.shadowMap.enabled = QUALITY_BUDGETS[host.quality].shadows > 0;
+  for (const task of getPreloadTasks()) {
+    await task.run(host);
+  }
   const marks = ((globalThis as { __aetherLoadMarks?: Record<string, number> }).__aetherLoadMarks ??= {});
   marks["shader-compile"] = performance.now() - shaderT0;
   session.advance(1);
