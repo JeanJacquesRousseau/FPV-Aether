@@ -17,6 +17,7 @@ async function debug(page: Page) {
       rthActive?: boolean;
       failsafePhase?: string;
       position?: { x: number; y: number; z: number };
+      velocity?: { x: number; y: number; z: number };
     };
   }).__AETHER_DEBUG__);
 }
