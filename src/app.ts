@@ -35,11 +35,11 @@ import {
   locationHints,
 } from "./environment/worldBridge";
 import { beginFlight, shouldAdvanceFlight } from "./sim/flightGate";
+import { ARM_FLASH_S } from "./ui/osd/prompts";
 import { PHYSICS_DT, SimulationLoop } from "./sim/loop";
 import { requireElement } from "./ui/dom";
-import { DebugOverlay } from "./ui/debugOverlay";
+import type { DebugOverlay } from "./ui/debugOverlay";
 import { nextFlightMode, selectableFlightModes } from "./ui/flightModes";
-import { Osd } from "./ui/osd";
 import { attitudeFromQuat } from "./ui/osd/attitude";
 import { qFromEuler } from "./physics/ref/math";
 import { projectHorizon } from "./ui/osd/horizon";
@@ -64,7 +64,7 @@ import { PUERTO_PLATA_CALM_SUNNY } from "./environment/releasePreset";
 import type { SessionClock } from "./environment/sessionClock";
 import { BUILD_SHA } from "./buildInfo";
 import { appBaseUrl, assetUrl } from "./assetUrl";
-import { PreloadSession, armingPrompt, bootStageLabel, type PreloadSnapshot } from "./preload/session";
+import { PreloadSession, bootStageLabel, type PreloadSnapshot } from "./preload/session";
 import type { GameMenu } from "./ui/gameMenu";
 
 export async function startApp(): Promise<void> {
@@ -95,8 +95,22 @@ export async function startApp(): Promise<void> {
   saveSettings(store, settings);
 
   const input = new InputManager(settings, window, { store });
+  const { Osd } = await import("./ui/osd");
   const osd = new Osd();
-  const debug = new DebugOverlay();
+  let debug: DebugOverlay | null = null;
+  void import("./ui/debugOverlay").then(({ DebugOverlay }) => {
+    debug = new DebugOverlay();
+  });
+  let unlockArmAudio = () => {};
+  let playArmFeedback = (_armed: boolean) => {};
+  let rumbleArmPulse = (_ms: number) => {};
+  void import("./audio/armFeedback").then((mod) => {
+    unlockArmAudio = mod.unlockArmAudio;
+    playArmFeedback = mod.playArmFeedback;
+  });
+  void import("./input/rumble").then((mod) => {
+    rumbleArmPulse = mod.rumbleArmPulse;
+  });
   let googleGuard: GoogleSessionGuard | null = null;
   let googleLayer: GoogleVisualLayer | null = null;
   let googleEnabled = false;
@@ -153,6 +167,11 @@ export async function startApp(): Promise<void> {
     resume: () => { paused = false; renderFrozen = false; input.setPaused(false); },
   };
   let notLevelPrompt = false;
+  let armFlash: string | null = null;
+  let armFlashUntilMs = 0;
+  let wasArmed = false;
+  let frameArmToggle = false;
+  let resetNeededUntilMs = 0;
   let boundaryHint: string | null = null;
   let weatherSettings = loadWeatherSettings(store);
   if (!weatherSettings.quality) weatherSettings = defaultWeatherSettings();
@@ -162,6 +181,7 @@ export async function startApp(): Promise<void> {
   let geometryLocationId = location.id;
   let previewConfig: import("./environment/types").EnvironmentConfig | null = null;
   let worldLoading = false;
+  let worldReadyHold = false;
   let mapBannerText = "";
 
   fillSelectors(aircraftCatalog, locationsCatalog, settings, spawnId, devCatalog);
@@ -240,7 +260,7 @@ export async function startApp(): Promise<void> {
   };
   requireElement("settings-toggle").addEventListener("click", openSettings);
   requireElement("settings-toggle-flight").addEventListener("click", openSettings);
-  requireElement("debug-toggle").addEventListener("click", () => debug.toggle());
+  requireElement("debug-toggle").addEventListener("click", () => debug?.toggle());
   requireElement("camera-toggle").addEventListener("click", () => {
     rig.toggle();
     syncCameraButton();
@@ -371,7 +391,9 @@ export async function startApp(): Promise<void> {
     pointerY = event.clientY;
     lastPointerMs = performance.now();
   });
+  window.addEventListener("pointerdown", () => unlockArmAudio(), { once: false });
   window.addEventListener("keydown", (event) => {
+    unlockArmAudio();
     if (event.code === "Escape") {
       revealFlightChrome();
       if (flying) {
@@ -479,6 +501,7 @@ export async function startApp(): Promise<void> {
     gameMenu?.show("progress");
   };
   requireElement("fly-button").addEventListener("click", () => {
+    unlockArmAudio();
     if (skipMenu || !devCatalog) {
       requestStart();
       return;
@@ -517,11 +540,13 @@ export async function startApp(): Promise<void> {
   const tick = (now: number) => {
     if (renderFrozen) {
       // Keep the input sample clock alive so a screenshot freeze is not treated as RX loss.
-      input.sample(PHYSICS_DT);
+      const frozen = input.sample(PHYSICS_DT);
+      if (frozen.armToggle) input.keyboard.restoreArmEdge();
       requestAnimationFrame(tick);
       return;
     }
     try {
+    frameArmToggle = false;
     // A stall or hidden tab must not dump seconds of physics into one frame.
     const frameDt = Math.min(0.25, (now - last) / 1000);
     last = now;
@@ -561,15 +586,26 @@ export async function startApp(): Promise<void> {
 
     if (worldLoading) {
       requireElement("loading-map").classList.remove("hidden");
+      if (flying) {
+        const command = input.sample(PHYSICS_DT);
+        if (command.armToggle) frameArmToggle = true;
+        if (command.armToggle) {
+          input.setArmed(false);
+          input.setArmBlockReason("LOADING");
+        }
+      }
     } else if (loop && world) {
       const preview = loop.interpolatedPose();
       const worldReady =
+        !worldReadyHold &&
         world.isCollisionReady(preview.position) &&
         world.getGroundDown(preview.position.x, preview.position.y) !== null;
       if (!paused && shouldAdvanceFlight(flying, worldReady)) {
+        if (input.getArmBlockReason() === "LOADING") input.setArmBlockReason(null);
         loop.advance(frameDt, () => {
           const command = input.sample(PHYSICS_DT);
           if (resumeCatch && command.throttle <= 0.05) resumeCatch = false;
+          if (command.armToggle) frameArmToggle = true;
           return {
             throttle: resumeCatch ? 0 : command.throttle,
             roll: command.roll,
@@ -580,7 +616,12 @@ export async function startApp(): Promise<void> {
           };
         });
       } else {
-        input.sample(PHYSICS_DT);
+        const command = input.sample(PHYSICS_DT);
+        if (command.armToggle) frameArmToggle = true;
+        if (flying && command.armToggle && !worldReady) {
+          input.setArmed(false);
+          input.setArmBlockReason("LOADING");
+        }
         if (flying && loop && !paused) beginFlight(loop);
       }
       const events = input.consumeLatchedEvents();
@@ -592,7 +633,7 @@ export async function startApp(): Promise<void> {
         rig.toggle();
         syncCameraButton();
       }
-      if (events.debugToggle) debug.toggle();
+      if (events.debugToggle) debug?.toggle();
       if (events.hudToggle) {
         settings.osdVisible = !settings.osdVisible;
         saveSettings(store, settings);
@@ -618,21 +659,38 @@ export async function startApp(): Promise<void> {
       }
       const tiltNow = (model as FlightModel & { bodyTiltDeg?: () => number }).bodyTiltDeg?.() ?? 0;
       const crashed = Boolean(model.getCrashHint?.()?.startsWith("CRASH"));
-      if (!preloadDone && input.isArmed()) {
-        input.setArmed(false);
-        const prompt = armingPrompt({ stage: "map", label: "", percent: Number(document.body.dataset.preloadPercent ?? 0), done: false });
-        if (prompt) {
-          osdHintOverride = prompt;
-          const label = document.getElementById("preload-label");
-          if (label) label.textContent = prompt;
+      if (!preloadDone) {
+        input.setArmBlockReason("LOADING");
+        if (input.isArmed() || frameArmToggle) {
+          input.setArmed(false);
+          osdHintOverride = "Loading… press Space when ready";
         }
+      } else if (input.getArmBlockReason() === "LOADING") {
+        input.setArmBlockReason(null);
+        if (osdHintOverride?.startsWith("Loading")) osdHintOverride = null;
       }
       if (crashed) input.setArmed(false);
+      if (crashed && frameArmToggle) resetNeededUntilMs = performance.now() + ARM_FLASH_S * 1000;
+      if (!crashed) resetNeededUntilMs = 0;
+      frameArmToggle = false;
       if ((model as FlightModel & { refusedArmNotLevel?: () => boolean }).refusedArmNotLevel?.()) {
         input.setArmed(false);
         notLevelPrompt = true;
+        input.setArmBlockReason("NOT LEVEL");
       } else if (tiltNow <= 25) {
         notLevelPrompt = false;
+        if (input.getArmBlockReason() === "NOT LEVEL") input.setArmBlockReason(null);
+      }
+
+      const armedNow = input.isArmed() && model.getState().armed;
+      if (armedNow !== wasArmed) {
+        armFlash = armedNow ? "Motors armed" : "Motors locked";
+        armFlashUntilMs = performance.now() + ARM_FLASH_S * 1000;
+        playArmFeedback(armedNow);
+        if (armedNow) rumbleArmPulse(120);
+        wasArmed = armedNow;
+      } else if (armFlash && performance.now() >= armFlashUntilMs) {
+        armFlash = null;
       }
 
       const state = loop.interpolatedPose();
@@ -653,7 +711,7 @@ export async function startApp(): Promise<void> {
       updateAircraftVisual(
         visual,
         {
-          armed: state.armed,
+          armed: state.armed || input.isArmed(),
           throttle: state.throttle,
           dt: frameDt,
           motorOmega: model.getTelemetry?.().motorOmega,
@@ -694,7 +752,9 @@ export async function startApp(): Promise<void> {
           dt: paused ? 0 : frameDt,
           hint: osdHintOverride ?? (notLevelPrompt
             ? notLevelHint(input)
-            : osdHint(model.getCrashHint?.() ?? boundaryHint ?? input.getOsdHint())),
+            : osdHint(model.getCrashHint?.() ?? boundaryHint ?? input.getArmBlockReason() ?? input.getOsdHint())),
+          armFlash,
+          resetNeeded: crashed && performance.now() < resetNeededUntilMs,
           horizon: cameraHorizon(rig, osdFrame()),
           signalLost: forcedSignalLoss || input.isFailsafe(),
           tookOff,
@@ -716,7 +776,15 @@ export async function startApp(): Promise<void> {
       const weatherMenuOpen = weatherOpen();
       const hideBanners = settingsOpen || !flying || weatherMenuOpen;
       const inputHint = requireElement("input-hint");
-      const hint = input.getOsdHint();
+      const rawHint = input.getOsdHint();
+      const hint =
+        rawHint === "THROTTLE"
+          ? "Lower throttle to arm"
+          : rawHint === "NOT LEVEL"
+            ? "Aircraft not level"
+            : rawHint === "LOADING"
+              ? "Loading… press Space when ready"
+              : rawHint;
       const processed = input.getLastProcessed();
       if (processed?.keyboardActive) keyboardActive = true;
       const reconnectPrompt = hint === "CONNECT CONTROLLER / PRESS ANY BUTTON";
@@ -726,10 +794,13 @@ export async function startApp(): Promise<void> {
         !settingsOpen &&
         !input.isArmed() &&
         !keyboardActive;
+      const osdShowsArmRefusal =
+        flying &&
+        (hint === "Lower throttle to arm" || hint === "Aircraft not level" || hint === "Loading… press Space when ready");
       if (showConnect) {
         inputHint.textContent = "Connect controller";
         inputHint.classList.remove("hidden");
-      } else if (hint && !reconnectPrompt && !hideBanners) {
+      } else if (hint && !reconnectPrompt && !hideBanners && !osdShowsArmRefusal) {
         inputHint.textContent = hint;
         inputHint.classList.remove("hidden");
       } else {
@@ -750,7 +821,7 @@ export async function startApp(): Promise<void> {
       } else {
         mapBanner.classList.add("hidden");
       }
-      debug.update(input.getLastProcessed(), loop.getStats(), telemetry);
+      debug?.update(input.getLastProcessed(), loop.getStats(), telemetry);
       requireElement("loading-map").classList.toggle("hidden", worldReady);
       const menuStatus = requireElement("menu-input-status");
       if (!flying && (hint === "CONNECT CONTROLLER / PRESS ANY BUTTON" || hint === "GAMEPAD API UNAVAILABLE")) {
@@ -1260,7 +1331,10 @@ export async function startApp(): Promise<void> {
       weatherPresetId: currentPresetId(),
       failsafe: input.isFailsafe(),
       armed: input.isArmed(),
+      physicsArmed: loop?.getCurrentState().armed ?? false,
+      throttle: input.getLastProcessed()?.throttle ?? 0,
       armBlockReason: input.getArmBlockReason(),
+      armFlash,
       crashHint: model.getCrashHint?.() ?? null,
       speedMps: osd.displayedSpeedMps(),
       position: loop ? { ...loop.getInterpolatedState().position } : null,
@@ -1302,6 +1376,7 @@ export async function startApp(): Promise<void> {
       setAnalogGrid: (visible: boolean) => void;
       attitude: () => { pitchDeg: number; rollDeg: number } | null;
       setBodyAttitude: (pitchDeg: number, rollDeg: number) => void;
+      setWorldReadyHold: (hold: boolean) => void;
       osdHorizon: () => { offsetPx: number; rollDeg: number };
       cameraHorizon: () => { offsetPx: number; rollDeg: number };
     };
@@ -1334,6 +1409,9 @@ export async function startApp(): Promise<void> {
     },
     setFlightMode(mode: string) {
       applyFlightMode(mode);
+    },
+    setWorldReadyHold(hold: boolean) {
+      worldReadyHold = hold;
     },
     setBodyAttitude(pitchDeg: number, rollDeg: number) {
       const sim = (model as FlightModel & { getSimulator?: AetherPhysicsV1Model["getSimulator"] }).getSimulator?.();

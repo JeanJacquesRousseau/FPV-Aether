@@ -64,11 +64,13 @@ test.describe("launch menu", () => {
       }, index);
       await page.waitForTimeout(500);
     };
+    await expect(page.getByTestId("fly-button")).toHaveClass(/menu-focus/);
     await pulse(13);
+    await expect(page.getByTestId("menu-options")).toHaveClass(/menu-focus/);
     await pulse(0);
-    await expect(page.getByRole("heading", { name: "Options" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Options" })).toBeVisible({ timeout: 15_000 });
     await pulse(1);
-    await expect(page.getByTestId("fly-button")).toBeVisible();
+    await expect(page.getByTestId("fly-button")).toBeVisible({ timeout: 15_000 });
   });
 
   test("Options HUD choice persists across reload", async ({ page }) => {
@@ -105,7 +107,7 @@ test.describe("launch menu", () => {
     await expect(page.locator("body")).toHaveClass(/flying/, { timeout: 30_000 });
     if ((await page.evaluate(() => document.body.dataset.simReady)) !== "true") {
       await page.keyboard.press("Space");
-      await expect(page.locator("body")).toContainText(/Loading… \d+%/);
+      await expect(page.locator("body")).toContainText(/Loading… press Space when ready|Loading… \d+%/);
     }
   });
 

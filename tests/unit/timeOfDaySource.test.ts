@@ -1,40 +1,38 @@
 import { describe, expect, it } from "vitest";
-import { createTimeOfDaySource, timeOfDayFromClock } from "../../src/environment/timeOfDaySource";
+import { createTimeOfDaySource, timeOfDayFromClock, type TimeOfDay } from "../../src/environment/timeOfDaySource";
+
+function fakeRenderer() {
+  let current: TimeOfDay = { year: 2026, month: 1, day: 15, hour: 9, minute: 0 };
+  const listeners = new Set<(time: TimeOfDay) => void>();
+  return {
+    setTimeOfDay(time: TimeOfDay | Date) {
+      current = time instanceof Date
+        ? { year: time.getFullYear(), month: time.getMonth() + 1, day: time.getDate(), hour: time.getHours(), minute: time.getMinutes() }
+        : { ...time };
+      for (const listener of listeners) listener({ ...current });
+    },
+    getTimeOfDay() {
+      return { ...current };
+    },
+    onTimeOfDayChanged(listener: (time: TimeOfDay) => void) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  };
+}
 
 describe("time of day adapter", () => {
-  it("maps wall-clock fields onto the preset sun clock without reading Date", () => {
-    const calls: Array<{ date: string; hour: number }> = [];
-    const source = createTimeOfDaySource({
-      setClock(date, hour) {
-        calls.push({ date, hour });
-      },
-    });
+  it("forwards civil fields to EnvironmentRenderer and reports the renderer state", () => {
+    const renderer = fakeRenderer();
+    const source = createTimeOfDaySource(renderer);
     const seen: string[] = [];
     source.onTimeOfDayChanged((time) => seen.push(`${time.hour}:${time.minute}`));
-    source.setTimeOfDay({ year: 2026, month: 12, day: 30, hour: 18, minute: 30 });
-    expect(calls).toEqual([{ date: "2026-12-30", hour: 18.5 }]);
+    source.setTimeOfDay(timeOfDayFromClock("2026-12-30", 18.5));
     expect(source.getTimeOfDay()).toEqual({ year: 2026, month: 12, day: 30, hour: 18, minute: 30 });
     expect(seen).toEqual(["18:30"]);
   });
 
-  it("prefers Environment setTimeOfDay when that API exists", () => {
-    const calls: string[] = [];
-    const source = createTimeOfDaySource({
-      setClock() {
-        calls.push("clock");
-      },
-      setTimeOfDay(time) {
-        if (time instanceof Date) calls.push("date");
-        else calls.push(`${time.hour}:${time.minute}`);
-      },
-    });
-    source.setTimeOfDay(timeOfDayFromClock("2026-12-30", 7));
-    expect(calls).toEqual(["7:0"]);
-  });
-
-  it("clamps hour and minute to 00:00–23:59", () => {
-    const source = createTimeOfDaySource({ setClock() {} });
-    source.setTimeOfDay({ year: 2026, month: 12, day: 30, hour: 24, minute: 90 });
-    expect(source.getTimeOfDay()).toEqual({ year: 2026, month: 12, day: 30, hour: 23, minute: 59 });
+  it("maps a session clock hour onto minute fields", () => {
+    expect(timeOfDayFromClock("2026-12-30", 7)).toEqual({ year: 2026, month: 12, day: 30, hour: 7, minute: 0 });
   });
 });

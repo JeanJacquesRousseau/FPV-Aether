@@ -1,85 +1,37 @@
 /**
- * Time-of-day adapter.
+ * Time-of-day adapter over EnvironmentRenderer.
  *
- * #21 passes the PC wall-clock fields straight through. This file never reads the wall clock.
- * The fields are Malecón local time (AST). FPV Environment will own
- * setTimeOfDay / getTimeOfDay / onTimeOfDayChanged and the debounced PMREM recapture.
- * Until that API is on the renderer, the adapter maps onto the existing preset sun clock.
- * Switching over is the one branch below that prefers setTimeOfDay when it exists.
+ * #21 passes Malecón local civil fields straight through. This file never reads the wall clock.
+ * The renderer owns setTimeOfDay / getTimeOfDay / onTimeOfDayChanged and the debounced
+ * sky-reflection recapture.
  */
 
-export interface TimeOfDay {
-  year: number;
-  month: number;
-  day: number;
-  hour: number;
-  minute: number;
-}
+import type { TimeOfDay, TimeOfDayInput, TimeOfDayOptions } from "./timeOfDay";
+
+export type { TimeOfDay, TimeOfDayInput, TimeOfDayOptions };
 
 export interface TimeOfDayTarget {
-  setClock(date: string, hour: number, options?: { transitionS?: number }): void;
-  setTimeOfDay?(time: TimeOfDay | Date, options?: { transitionS?: number }): void;
-  getTimeOfDay?(): TimeOfDay;
-  onTimeOfDayChanged?(listener: (time: TimeOfDay) => void): () => void;
-  getSunState?(): unknown;
-}
-
-export interface TimeOfDaySource {
-  setTimeOfDay(time: TimeOfDay | Date, options?: { transitionS?: number }): void;
+  setTimeOfDay(time: TimeOfDayInput, options?: TimeOfDayOptions): void;
   getTimeOfDay(): TimeOfDay;
   onTimeOfDayChanged(listener: (time: TimeOfDay) => void): () => void;
 }
 
-function fromDate(time: Date): TimeOfDay {
-  return {
-    year: time.getFullYear(),
-    month: time.getMonth() + 1,
-    day: time.getDate(),
-    hour: time.getHours(),
-    minute: time.getMinutes(),
-  };
-}
-
-function clampTime(time: TimeOfDay): TimeOfDay {
-  const hour = Math.min(23, Math.max(0, Math.trunc(time.hour)));
-  const minute = Math.min(59, Math.max(0, Math.trunc(time.minute)));
-  return { year: time.year, month: time.month, day: time.day, hour, minute };
-}
-
-function pad(value: number): string {
-  return String(value).padStart(2, "0");
+export interface TimeOfDaySource {
+  setTimeOfDay(time: TimeOfDayInput, options?: TimeOfDayOptions): void;
+  getTimeOfDay(): TimeOfDay;
+  onTimeOfDayChanged(listener: (time: TimeOfDay) => void): () => void;
 }
 
 export function createTimeOfDaySource(target: TimeOfDayTarget): TimeOfDaySource {
-  let current: TimeOfDay = { year: 2026, month: 1, day: 15, hour: 9, minute: 0 };
-  const listeners = new Set<(time: TimeOfDay) => void>();
-
-  const emit = (time: TimeOfDay) => {
-    current = time;
-    for (const listener of listeners) listener(time);
-  };
-
-  if (target.onTimeOfDayChanged) {
-    target.onTimeOfDayChanged((time) => emit(clampTime(time)));
-  }
-
   return {
     setTimeOfDay(time, options) {
-      const next = clampTime(time instanceof Date ? fromDate(time) : time);
-      // Use Environment's API when the renderer provides it.
-      if (target.setTimeOfDay) target.setTimeOfDay(time instanceof Date ? time : next, options);
-      else {
-        const date = `${next.year}-${pad(next.month)}-${pad(next.day)}`;
-        target.setClock(date, next.hour + next.minute / 60, options);
-      }
-      if (!target.onTimeOfDayChanged) emit(next);
+      target.setTimeOfDay(time, options);
     },
     getTimeOfDay() {
-      return target.getTimeOfDay ? clampTime(target.getTimeOfDay()) : current;
+      return target.getTimeOfDay();
     },
     onTimeOfDayChanged(listener) {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
+      return target.onTimeOfDayChanged(listener);
     },
   };
 }

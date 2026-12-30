@@ -57,6 +57,9 @@ export function createCalmSeaMaterial(options: CalmSeaOptions = {}, isWater = tr
     uSeaGlitter: { value: 1 },
     // 0 = fallback look (no sky reflection, before the PMREM is ready), 1 = full sky reflection.
     uSeaEnvMix: { value: 0 },
+    // Previous sky capture and its weight during a time-of-day recapture cross-fade (0 = none).
+    uSeaEnvPrev: { value: null as THREE.Texture | null },
+    uSeaEnvPrevMix: { value: 0 },
     uSeaIsWater: { value: isWater ? 1 : 0 },
   };
   material.userData.calmSeaUniforms = uniforms;
@@ -87,7 +90,9 @@ export function createCalmSeaMaterial(options: CalmSeaOptions = {}, isWater = tr
         uniform vec3 uSeaSunDir;
         uniform vec3 uSeaSunRadiance;
         uniform float uSeaGlitter;
-        uniform float uSeaEnvMix;`)
+        uniform float uSeaEnvMix;
+        uniform samplerCube uSeaEnvPrev;
+        uniform float uSeaEnvPrevMix;`)
       .replace("#include <color_fragment>", `#include <color_fragment>
         vec3 diffuse = diffuseColor.rgb;
         float shallowW = 1.0 - smoothstep(uShallowM, uDeepM, vWaterDepthM);
@@ -130,6 +135,10 @@ export function createCalmSeaMaterial(options: CalmSeaOptions = {}, isWater = tr
             vec3 refl = reflect(-seaV, seaN);
             refl.y = abs(refl.y);
             vec3 skyRefl = textureLod(envMap, envMapRotation * refl, roughnessToMip(material.roughness)).rgb;
+            if (uSeaEnvPrevMix > 0.0) {
+              vec3 prevRefl = textureLod(uSeaEnvPrev, envMapRotation * refl, roughnessToMip(material.roughness)).rgb;
+              skyRefl = mix(skyRefl, prevRefl, uSeaEnvPrevMix);
+            }
             // Reflected sky plus the water body seen through the surface (refracted, attenuated).
             body = mix(outgoingLight, skyRefl, fres * uSeaEnvMix);
           #endif
@@ -153,7 +162,7 @@ export function createCalmSeaMaterial(options: CalmSeaOptions = {}, isWater = tr
         }
         #include <opaque_fragment>`);
   };
-  material.customProgramCacheKey = () => "calm-sea-pp-v3-envmix";
+  material.customProgramCacheKey = () => "calm-sea-pp-v4-envprev";
   return material;
 }
 
@@ -257,6 +266,16 @@ export function setCalmSeaEnvironment(material: THREE.MeshStandardMaterial, envM
   if (material.envMap === envMap) return;
   material.envMap = envMap;
   material.needsUpdate = true;
+}
+
+/** Previous sky capture shown during a recapture cross-fade; weight 0 disables it. */
+export function setCalmSeaPreviousEnvironment(material: THREE.Material, prev: THREE.Texture | null, weight: number): void {
+  const u = material.userData.calmSeaUniforms as
+    | { uSeaEnvPrev?: { value: THREE.Texture | null }; uSeaEnvPrevMix?: { value: number } }
+    | undefined;
+  if (!u?.uSeaEnvPrev || !u.uSeaEnvPrevMix) return;
+  u.uSeaEnvPrev.value = prev;
+  u.uSeaEnvPrevMix.value = prev ? weight : 0;
 }
 
 /** Cross-fade weight of the sky reflection, 0 = fallback look, 1 = full reflection. */

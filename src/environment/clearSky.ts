@@ -95,6 +95,9 @@ function unitLuminanceLinear(spectrum: Float64Array): [number, number, number] {
   let r = (3.2406 * x - 1.5372 * y - 0.4986 * z) / y;
   let g = (-0.9689 * x + 1.8758 * y + 0.0415 * z) / y;
   let b = (0.0557 * x - 0.2040 * y + 1.0570 * z) / y;
+  // No light (sun well below the horizon): the chromaticity is undefined (0/0). Return a finite
+  // neutral value instead of NaN, which would poison the hemisphere light colour.
+  if (!(y > 0)) return [1, 1, 1];
   r = Math.max(0, r); g = Math.max(0, g); b = Math.max(0, b);
   const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
   return [r / lum, g / lum, b / lum];
@@ -203,4 +206,65 @@ export function aerialTransmittance(lengthM: number, altitudeMslM: number, p: Cl
 /** Koschmieder visibility (contrast threshold 0.02 with the 3.912 factor) at sea level, metres. */
 export function koschmiederVisibilityM(p: ClearSkyInputs): number {
   return 3.912 / -Math.log(aerialTransmittance(1, 0, p));
+}
+
+/**
+ * Twilight and night skylight on a horizontal surface, lux, as a function of the sun's geometric
+ * elevation. Clear-sky reference values (CIE / Rozenberg): sunset ~400 lx is reached at the horizon
+ * by the daylight model above; civil twilight (−6°) ~3.4 lx, nautical (−12°) ~0.01 lx, astronomical
+ * night (−18°) and below ~0.001 lx (starlight and airglow). Log-linear between the anchors.
+ */
+export function twilightDiffuseLux(geometricElevationDeg: number): number {
+  const anchors: readonly [number, number][] = [[0, 250], [-6, 3.4], [-12, 0.008], [-18, 0.001]];
+  const e = geometricElevationDeg;
+  if (e >= 0) return anchors[0]![1];
+  for (let i = 1; i < anchors.length; i++) {
+    const [e0, l0] = anchors[i - 1]!;
+    const [e1, l1] = anchors[i]!;
+    if (e >= e1) {
+      const t = (e - e0) / (e1 - e0);
+      return Math.pow(10, Math.log10(l0) + t * (Math.log10(l1) - Math.log10(l0)));
+    }
+  }
+  return anchors[anchors.length - 1]![1];
+}
+
+/**
+ * Direct-sun visibility across sunset and sunrise: 1 while the sun's centre is at or above the
+ * horizon, falling smoothly to exactly 0 when the upper limb sets (geometric −0.833°).
+ */
+export function directSunBelowHorizonFactor(geometricElevationDeg: number): number {
+  const t = Math.min(1, Math.max(0, (geometricElevationDeg + 0.833) / 0.833));
+  return t * t * (3 - 2 * t);
+}
+
+/**
+ * Scale of the sky shader's isotropic multiple-scattering floor (0.08) below the horizon.
+ * That floor is a daylight fit and does not depend on the sun, so after sunset the sky stayed at
+ * daylight radiance and turned white once exposure opened. Scale it with the twilight skylight,
+ * relative to the diffuse skylight at sunset (~250 lx). 1 while the sun is up.
+ */
+export function twilightSkyScale(geometricElevationDeg: number): number {
+  if (geometricElevationDeg >= 0) return 1;
+  return Math.min(1, twilightDiffuseLux(geometricElevationDeg) / twilightDiffuseLux(0));
+}
+
+/**
+ * F28-1: low-sun sky radiance scale.
+ * Auto exposure is metered from the horizontal illuminance, which collapses as the sun nears the
+ * horizon (cosine and extinction). The sky shader's radiance, lit by the top-of-atmosphere sun,
+ * falls much more slowly, so the displayed sky (radiance x exposure) rose until Khronos PBR Neutral
+ * clipped it: from about 18:10 to dusk the sky and the sea reflection turned near-white, even while
+ * the sun was still up. Scale the sky radiance (and the aerial perspective that shares it) by
+ * 2^((EV - EV_REF) * POWER) when the displayed EV100 is below EV_REF, so the sky keeps pace with
+ * the exposure. The floor keeps late twilight from going black. Exactly 1 at and above EV_REF,
+ * including the 09:00 default (EV 14).
+ */
+export const LOW_SUN_SKY_EV_REF = 10.9;
+export const LOW_SUN_SKY_POWER = 0.8;
+export const LOW_SUN_SKY_MIN_SCALE = 0.025;
+
+export function lowSunSkyRadianceScale(ev100: number): number {
+  if (!Number.isFinite(ev100) || ev100 >= LOW_SUN_SKY_EV_REF) return 1;
+  return Math.max(LOW_SUN_SKY_MIN_SCALE, Math.pow(2, (ev100 - LOW_SUN_SKY_EV_REF) * LOW_SUN_SKY_POWER));
 }

@@ -83,6 +83,7 @@
 .osd-warn { color: #ffb020; }
 .osd-critical { color: #ff3b30; }
 
+.osd-prompt:not(:empty),
 .osd-prompt.osd-warn:not(:empty),
 .osd-prompt.osd-critical:not(:empty),
 .osd-armed.osd-warn:not(:empty),
