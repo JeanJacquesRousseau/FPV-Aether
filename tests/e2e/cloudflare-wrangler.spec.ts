@@ -1,8 +1,27 @@
 import { spawn, type ChildProcess } from "node:child_process";
+import { createServer } from "node:net";
 import { expect, test } from "@playwright/test";
+import { startPreview, stopPreview } from "./previewProcess";
 
-const port = 8791;
-const origin = `http://127.0.0.1:${port}`;
+let port = 0;
+let origin = "";
+
+async function freePort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const server = createServer();
+    server.listen(0, "127.0.0.1", () => {
+      const address = server.address();
+      if (!address || typeof address === "string") {
+        server.close();
+        reject(new Error("Could not allocate a wrangler port"));
+        return;
+      }
+      const chosen = address.port;
+      server.close((error) => (error ? reject(error) : resolve(chosen)));
+    });
+    server.on("error", reject);
+  });
+}
 
 async function waitFor(url: string, timeoutMs: number): Promise<void> {
   const start = Date.now();
@@ -30,16 +49,26 @@ test.describe("cloudflare wrangler /fpv/", () => {
       build.on("exit", (code) => resolve(code ?? 1));
     });
     expect(buildCode).toBe(0);
-    server = spawn(
-      "npx",
-      ["wrangler", "dev", "--local", "--ip", "127.0.0.1", "--port", String(port)],
-      { cwd: process.cwd(), stdio: "pipe" },
-    );
-    await waitFor(`${origin}/fpv/`, 60_000);
+    port = await freePort();
+    origin = `http://127.0.0.1:${port}`;
+    server = startPreview(["wrangler", "dev", "--local", "--ip", "127.0.0.1", "--port", String(port)]);
+    let wranglerLog = "";
+    server.stderr?.on("data", (chunk) => {
+      wranglerLog += String(chunk);
+    });
+    server.stdout?.on("data", (chunk) => {
+      wranglerLog += String(chunk);
+    });
+    try {
+      await waitFor(`${origin}/fpv/`, 60_000);
+    } catch (error) {
+      stopPreview(server);
+      throw new Error(`${error instanceof Error ? error.message : error}\n${wranglerLog}`);
+    }
   });
 
   test.afterAll(() => {
-    server?.kill("SIGTERM");
+    stopPreview(server);
   });
 
   test("loads the Malecón promenade from wrangler, not the test field", async ({ page }) => {
