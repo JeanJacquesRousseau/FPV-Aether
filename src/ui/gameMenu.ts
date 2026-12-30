@@ -1,3 +1,5 @@
+import { daylightWindow } from "../environment/daylightWindow";
+import { formatLocalHour, snapQuarterHour } from "../environment/sessionClock";
 import { ds4ControlRows, keyboardControlRows } from "../input/controlGuide";
 import type { PreloadSnapshot } from "../preload/session";
 import { requireElement } from "./dom";
@@ -31,6 +33,42 @@ export class GameMenu {
 
   current(): MenuScreen {
     return this.screen;
+  }
+
+  paintDaylight(date: string, hour: number, held: "dawn" | "dusk" | null): void {
+    const window = daylightWindow(date);
+    const label = formatLocalHour(hour);
+    const dawnStep = Math.ceil(window.dawnHour * 4) / 4;
+    const duskStep = Math.floor(window.duskHour * 4) / 4;
+    this.setClockDisplay(
+      label,
+      Math.min(duskStep, Math.max(dawnStep, snapQuarterHour(hour))),
+      dawnStep,
+      duskStep,
+      formatLocalHour(window.dawnHour),
+      formatLocalHour(window.duskHour),
+      held ? `Night isn't available yet, showing ${held} (${label})` : null,
+    );
+  }
+
+  setClockDisplay(label: string, sliderValue: number, dawnHour: number, duskHour: number, dawnLabel: string, duskLabel: string, note: string | null): void {
+    const slider = document.getElementById("menu-time");
+    const timeLabel = document.getElementById("menu-time-label");
+    if (slider instanceof HTMLInputElement) {
+      slider.min = String(dawnHour);
+      slider.max = String(duskHour);
+      slider.value = String(sliderValue);
+    }
+    if (timeLabel) timeLabel.textContent = label;
+    const dawn = document.getElementById("menu-time-dawn");
+    const dusk = document.getElementById("menu-time-dusk");
+    if (dawn) dawn.textContent = dawnLabel;
+    if (dusk) dusk.textContent = duskLabel;
+    const noteEl = document.getElementById("menu-daylight-note");
+    if (noteEl) {
+      noteEl.textContent = note ?? "";
+      noteEl.classList.toggle("hidden", !note);
+    }
   }
 
   setProgress(snapshot: PreloadSnapshot, devStages: boolean): void {
@@ -136,9 +174,11 @@ export class GameMenu {
     options.innerHTML = `
       <h2>Options</h2>
       <label>Time of day
-        <input id="menu-time" data-testid="menu-time" type="range" min="0" max="23.75" step="0.25" />
+        <input id="menu-time" data-testid="menu-time" type="range" min="6" max="18" step="0.25" />
       </label>
+      <p class="menu-time-ends"><span id="menu-time-dawn" data-testid="menu-time-dawn">Dawn</span><span id="menu-time-dusk" data-testid="menu-time-dusk">Dusk</span></p>
       <p id="menu-time-label" data-testid="menu-time-label">12:00</p>
+      <p id="menu-daylight-note" class="hint hidden" data-testid="menu-daylight-note"></p>
       <button type="button" id="menu-time-clock" data-testid="menu-time-clock">Use my clock</button>
       <label>Camera tilt (deg)
         <input id="menu-cam-tilt" data-testid="menu-cam-tilt" type="number" min="-90" max="60" step="1" />

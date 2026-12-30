@@ -8,6 +8,8 @@ raycaster.firstHitOnly = true;
 const rayOrigin = new THREE.Vector3();
 const rayDirection = new THREE.Vector3();
 const hitNormal = new THREE.Vector3();
+const instanceMatrix = new THREE.Matrix4();
+const instanceBox = new THREE.Box3();
 
 function prepareCollisionMaterials(root: THREE.Object3D): void {
   root.traverse((obj) => {
@@ -35,6 +37,37 @@ export function invalidateCollisionRoot(root: THREE.Object3D): void {
   root.userData.collisionReady = false;
   root.userData.collisionMeshes = undefined;
   root.userData.sweepCandidates = undefined;
+}
+
+/** Local bounds for a collision mesh. Instanced props use the box that covers every instance. */
+export function collisionBounds(mesh: THREE.Mesh): THREE.Box3 | null {
+  if (mesh instanceof THREE.InstancedMesh) {
+    if (!mesh.boundingBox) mesh.computeBoundingBox();
+    return mesh.boundingBox;
+  }
+  if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+  return mesh.geometry.boundingBox;
+}
+
+function instanceBoxes(mesh: THREE.InstancedMesh): THREE.Box3[] {
+  const cached = mesh.userData.instanceBoxes as THREE.Box3[] | undefined;
+  if (cached) return cached;
+  if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+  const local = mesh.geometry.boundingBox!;
+  const boxes: THREE.Box3[] = [];
+  for (let i = 0; i < mesh.count; i++) {
+    mesh.getMatrixAt(i, instanceMatrix);
+    boxes.push(instanceBox.copy(local).applyMatrix4(instanceMatrix).clone());
+  }
+  mesh.userData.instanceBoxes = boxes;
+  return boxes;
+}
+
+function rayHitsAnInstance(mesh: THREE.InstancedMesh, ray: THREE.Ray): boolean {
+  for (const box of instanceBoxes(mesh)) {
+    if (ray.intersectsBox(box)) return true;
+  }
+  return false;
 }
 
 export function collisionMeshes(root: THREE.Object3D): THREE.Mesh[] {
@@ -117,9 +150,9 @@ export function raycastNedLocal(
   const ray = raycaster.ray;
   for (const mesh of collisionMeshes(root)) {
     if (!mesh.visible) continue;
-    if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
-    const bounds = mesh.geometry.boundingBox;
+    const bounds = collisionBounds(mesh);
     if (bounds && !ray.intersectsBox(bounds)) continue;
+    if (mesh instanceof THREE.InstancedMesh && !rayHitsAnInstance(mesh, ray)) continue;
     mesh.raycast(raycaster, hits);
   }
   hits.sort((a, b) => a.distance - b.distance);

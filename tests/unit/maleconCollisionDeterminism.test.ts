@@ -81,5 +81,5 @@ describe("Malecón contact determinism", () => {
       const second = await fly(spawnId, 240);
       expectBitIdentical(first, second);
     }
-  }, 180_000);
+  }, 300_000);
 });

@@ -68,8 +68,7 @@ import { PreloadSession, armingPrompt, bootStageLabel, type PreloadSnapshot } fr
 import type { GameMenu } from "./ui/gameMenu";
 
 export async function startApp(): Promise<void> {
-  const skipMenuBoot = new URLSearchParams(window.location.search).get("skipMenu") === "1";
-  if (skipMenuBoot) {
+  if (new URLSearchParams(window.location.search).get("skipMenu") === "1") {
     (window as unknown as { __aetherBoot?: { hide: () => void } }).__aetherBoot?.hide();
   }
   const canvas = requireElement<HTMLCanvasElement>("sim-canvas");
@@ -149,6 +148,10 @@ export async function startApp(): Promise<void> {
   let renderFrozen = false;
   let flying = false;
   let paused = false;
+  (window as unknown as { __aetherGraphics?: { pause: () => void; resume: () => void } }).__aetherGraphics = {
+    pause: () => { paused = true; renderFrozen = true; input.setPaused(true); },
+    resume: () => { paused = false; renderFrozen = false; input.setPaused(false); },
+  };
   let notLevelPrompt = false;
   let boundaryHint: string | null = null;
   let weatherSettings = loadWeatherSettings(store);
@@ -176,18 +179,18 @@ export async function startApp(): Promise<void> {
   if (wipHud) wipHud.textContent = wipLabel;
   const timeRow = document.getElementById("slice-time-row");
   if (timeRow) timeRow.classList.add("hidden");
-  // Read the wall clock once. Later frames keep this civil time unless Options changes it.
   const clockApi = await import("./environment/sessionClock");
+  const daylightApi = await import("./environment/daylightWindow");
   const timeApi = await import("./environment/timeOfDaySource");
   const timeOfDay = timeApi.createTimeOfDaySource(environmentRenderer);
-  const clockParam = clockApi.parseClockParam(new URLSearchParams(window.location.search).get("clock"));
-  let sessionClock: SessionClock = clockParam ?? clockApi.loadSessionClock(store);
+  const wallNow = new Date();
+  const clockParam = clockApi.parseClockParam(new URLSearchParams(window.location.search).get("clock"), wallNow);
+  let sessionClock: SessionClock = clockParam ?? clockApi.loadSessionClock(store, wallNow);
   const applySessionClock = () => {
+    const held = daylightApi.clampToDaylight(sessionClock.localDate, sessionClock.localHour);
+    sessionClock.localHour = held.hour;
     timeOfDay.setTimeOfDay(timeApi.timeOfDayFromClock(sessionClock.localDate, sessionClock.localHour));
-    const slider = document.getElementById("menu-time");
-    const label = document.getElementById("menu-time-label");
-    if (slider instanceof HTMLInputElement) slider.value = String(clockApi.snapQuarterHour(sessionClock.localHour));
-    if (label) label.textContent = clockApi.formatLocalHour(sessionClock.localHour);
+    gameMenu?.paintDaylight(sessionClock.localDate, sessionClock.localHour, held.held);
   };
   fillLensSelector(aircraft, 0);
   fillFlightModeSelectors(aircraft, aircraft.physics.control.defaultMode);
@@ -242,7 +245,6 @@ export async function startApp(): Promise<void> {
     rig.toggle();
     syncCameraButton();
   });
-  // Start is wired after the menu chrome exists.
   requireElement("menu-toggle").addEventListener("click", () => setFlying(false));
   requireElement("weather-toggle").addEventListener("click", () => {
     if (devCatalog) void openWeather();
@@ -492,7 +494,7 @@ export async function startApp(): Promise<void> {
     menuTime.addEventListener("input", () => {
       sessionClock = {
         localDate: sessionClock.localDate,
-        localHour: clockApi.snapQuarterHour(Number(menuTime.value)),
+        localHour: Number(menuTime.value),
         source: "manual",
       };
       clockApi.saveSessionClock(store, sessionClock);
@@ -500,7 +502,7 @@ export async function startApp(): Promise<void> {
     });
   }
   document.getElementById("menu-time-clock")?.addEventListener("click", () => {
-    sessionClock = clockApi.readWallClock();
+    sessionClock = clockApi.readWallClock(wallNow);
     clockApi.saveSessionClock(store, sessionClock);
     applySessionClock();
   });
@@ -790,7 +792,7 @@ export async function startApp(): Promise<void> {
       publishDebug();
     if (preloadDone) document.body.dataset.simReady = "true";
     } catch (error) {
-      console.error("Flight frame failed; recovering so the page keeps running.", error);
+      console.error("Flight frame failed.", error);
       try {
         const state = model.getState();
         envModel.sample(state.time, state.position);

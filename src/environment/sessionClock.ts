@@ -18,7 +18,7 @@ export function snapQuarterHour(hour: number): number {
   return clampLocalHour(Math.round(clampLocalHour(hour) * 4) / 4);
 }
 
-export function readWallClock(now: Date = new Date()): SessionClock {
+export function readWallClock(now: Date): SessionClock {
   const year = now.getFullYear();
   const month = String(now.getMonth() + 1).padStart(2, "0");
   const day = String(now.getDate()).padStart(2, "0");
@@ -34,16 +34,16 @@ export function formatLocalHour(hour: number): string {
   return `${hh}:${mm}`;
 }
 
-export function parseClockParam(raw: string | null): SessionClock | null {
+export function parseClockParam(raw: string | null, now: Date): SessionClock | null {
   if (!raw) return null;
   const match = /^(\d{1,2}):(\d{2})$/.exec(raw.trim());
   if (!match) return null;
   const hour = Number(match[1]) + Number(match[2]) / 60;
-  const wall = readWallClock();
+  const wall = readWallClock(now);
   return { localDate: wall.localDate, localHour: clampLocalHour(hour), source: "manual" };
 }
 
-export function loadSessionClock(store: { getItem(key: string): string | null } | null, now: Date = new Date()): SessionClock {
+export function loadSessionClock(store: { getItem(key: string): string | null } | null, now: Date): SessionClock {
   const wall = readWallClock(now);
   if (!store) return wall;
   try {

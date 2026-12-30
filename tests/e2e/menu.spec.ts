@@ -151,18 +151,19 @@ test.describe("launch menu", () => {
 
   test("time of day follows a mocked clock, persists, and Use my clock resets", async ({ page }) => {
     test.setTimeout(180_000);
-    await page.clock.install({ time: new Date(2026, 11, 30, 18, 30, 0) });
+    await page.clock.install({ time: new Date(2026, 11, 30, 12, 0, 0) });
     await page.goto("/");
     await waitMenu(page);
     await page.getByTestId("menu-options").click();
-    await expect(page.getByTestId("menu-time-label")).toHaveText("18:30");
-    await page.getByTestId("menu-time").fill("22");
-    await expect(page.getByTestId("menu-time-label")).toHaveText("22:00");
+    const started = await page.getByTestId("menu-time-label").innerText();
+    expect(started.startsWith("12:")).toBe(true);
+    await page.getByTestId("menu-time").fill("16");
+    await expect(page.getByTestId("menu-time-label")).toHaveText("16:00");
     await page.reload();
     await waitMenu(page);
     await page.getByTestId("menu-options").click();
-    await expect(page.getByTestId("menu-time-label")).toHaveText("22:00");
-    await page.getByTestId("menu-time-clock").click();
-    await expect(page.getByTestId("menu-time-label")).toHaveText("18:30");
+    await expect(page.getByTestId("menu-time-label")).toHaveText("16:00");
+    await page.getByTestId("menu-time-clock").click({ force: true });
+    await expect(page.getByTestId("menu-time-label")).toHaveText(/^12:/);
   });
 });

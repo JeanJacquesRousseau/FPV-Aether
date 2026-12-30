@@ -8,6 +8,7 @@
     <link rel="manifest" href="%BASE_URL%manifest.webmanifest" />
     <link rel="icon" href="%BASE_URL%favicon.svg" type="image/svg+xml" />
     <link rel="icon" href="%BASE_URL%favicon.ico" sizes="any" />
+    <!-- startup-preloads -->
     <style>
       html, body { margin: 0; height: 100%; background: #262626; color: #f2f2f2; }
       #boot-loader {
@@ -114,12 +115,17 @@
           var sum = 0;
           for (var i = 0; i < entries.length; i++) {
             var entry = entries[i];
-            if (entry.initiatorType === "script" || /\.m?js($|\?)/.test(entry.name) || entry.name.indexOf("/src/") >= 0) {
+            if (entry.initiatorType === "script" || /\.m?js($|\?)/.test(entry.name) || entry.name.indexOf("src/") >= 0) {
               sum += entry.encodedBodySize || entry.transferSize || 0;
             }
           }
           return sum;
         }
+        document.querySelectorAll('link[rel="preload"][as="image"]').forEach(function (link) {
+          var img = new Image();
+          img.crossOrigin = "anonymous";
+          img.src = link.href;
+        });
         window.__aetherBoot = {
           setPreload: function (label, fraction) {
             preload = Math.max(preload, Math.max(0, Math.min(1, fraction || 0)));
@@ -405,6 +411,16 @@
         </p>
         </div>
       </aside>
+    </div>
+    <div id="graphics-panel" class="graphics-panel hidden" data-testid="graphics-panel" hidden role="alertdialog" aria-labelledby="graphics-title" aria-describedby="graphics-body">
+      <div class="graphics-card">
+        <h1 id="graphics-title" data-testid="graphics-title">WebGL2 is unavailable</h1>
+        <p id="graphics-body" data-testid="graphics-body"></p>
+        <div class="graphics-actions">
+          <button type="button" id="graphics-resume" class="hidden" data-testid="graphics-resume">Resume</button>
+          <button type="button" id="graphics-reload" data-testid="graphics-reload">Reload</button>
+        </div>
+      </div>
     </div>
     <script type="module" src="/src/main.ts"></script>
   </body>

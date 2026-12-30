@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig, type Plugin } from "vite";
 import { normalizeBase, prefixRootAbsoluteUrls } from "./src/assetUrl.ts";
+import { startupPreloadTags } from "./src/preload/startupAssets.ts";
 import { THREE_CHUNK_BUDGET_KB, chunkBudgetKb, chunkSizeKb } from "./scripts/chunkBudgets.ts";
 
 function emitDecodersOnce(): Plugin {
@@ -129,6 +130,37 @@ function emitLoadManifest(): Plugin {
   };
 }
 
+function startupPreloads(): Plugin {
+  let base = "/";
+  let outDir = "dist";
+  return {
+    name: "startup-preloads",
+    configResolved(config) {
+      base = normalizeBase(config.base);
+      outDir = config.build.outDir;
+    },
+    transformIndexHtml(html) {
+      return html.replace("<!-- startup-preloads -->", startupPreloadTags(base, null));
+    },
+    closeBundle() {
+      const manifestPath = join(outDir, ".vite", "manifest.json");
+      let manifest: Record<string, { file?: string }> | null = null;
+      try {
+        manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as Record<string, { file?: string }>;
+      } catch {
+        manifest = null;
+      }
+      if (!manifest) return;
+      const htmlPath = join(outDir, "index.html");
+      const html = readFileSync(htmlPath, "utf8");
+      const tags = startupPreloadTags(base, manifest);
+      const stripped = html.replace(/\s*<link rel="preload"[^>]*>/g, "");
+      const next = stripped.replace("</title>", `</title>\n    ${tags}`);
+      if (next !== html) writeFileSync(htmlPath, next);
+    },
+  };
+}
+
 function deferBuiltStylesheet(): Plugin {
   return {
     name: "defer-built-stylesheet",
@@ -181,7 +213,7 @@ export default defineConfig({
       "@dji-fpv-builder": fileURLToPath(new URL("./models/dji-fpv/buildDjiFpv.ts", import.meta.url)),
     },
   },
-  plugins: [emitDecodersOnce(), enforceChunkBudgets(), emitLoadManifest(), deferBuiltStylesheet(), prefixBuiltBaseUrls()],
+  plugins: [emitDecodersOnce(), enforceChunkBudgets(), emitLoadManifest(), startupPreloads(), deferBuiltStylesheet(), prefixBuiltBaseUrls()],
   server: {
     host: "127.0.0.1",
     port: 5173,
@@ -195,6 +227,7 @@ export default defineConfig({
   build: {
     target: "es2022",
     sourcemap: false,
+    manifest: true,
     // The three vendor chunk is accepted up to 800 kB. Other chunks still fail
     // the build above their own budgets in enforceChunkBudgets.
     chunkSizeWarningLimit: THREE_CHUNK_BUDGET_KB,

@@ -1,7 +1,7 @@
 /**
  * Time-of-day adapter.
  *
- * #21 passes the PC wall-clock fields straight through. This file never calls Date.now().
+ * #21 passes the PC wall-clock fields straight through. This file never reads the wall clock.
  * The fields are Malecón local time (AST). FPV Environment will own
  * setTimeOfDay / getTimeOfDay / onTimeOfDayChanged and the debounced PMREM recapture.
  * Until that API is on the renderer, the adapter maps onto the existing preset sun clock.
@@ -18,15 +18,26 @@ export interface TimeOfDay {
 
 export interface TimeOfDayTarget {
   setClock(date: string, hour: number, options?: { transitionS?: number }): void;
-  setTimeOfDay?(time: TimeOfDay, options?: { transitionS?: number }): void;
+  setTimeOfDay?(time: TimeOfDay | Date, options?: { transitionS?: number }): void;
   getTimeOfDay?(): TimeOfDay;
   onTimeOfDayChanged?(listener: (time: TimeOfDay) => void): () => void;
+  getSunState?(): unknown;
 }
 
 export interface TimeOfDaySource {
-  setTimeOfDay(time: TimeOfDay, options?: { transitionS?: number }): void;
+  setTimeOfDay(time: TimeOfDay | Date, options?: { transitionS?: number }): void;
   getTimeOfDay(): TimeOfDay;
   onTimeOfDayChanged(listener: (time: TimeOfDay) => void): () => void;
+}
+
+function fromDate(time: Date): TimeOfDay {
+  return {
+    year: time.getFullYear(),
+    month: time.getMonth() + 1,
+    day: time.getDate(),
+    hour: time.getHours(),
+    minute: time.getMinutes(),
+  };
 }
 
 function clampTime(time: TimeOfDay): TimeOfDay {
@@ -54,9 +65,9 @@ export function createTimeOfDaySource(target: TimeOfDayTarget): TimeOfDaySource 
 
   return {
     setTimeOfDay(time, options) {
-      const next = clampTime(time);
-      // One-line switch: use Environment's API when the renderer provides it.
-      if (target.setTimeOfDay) target.setTimeOfDay(next, options);
+      const next = clampTime(time instanceof Date ? fromDate(time) : time);
+      // Use Environment's API when the renderer provides it.
+      if (target.setTimeOfDay) target.setTimeOfDay(time instanceof Date ? time : next, options);
       else {
         const date = `${next.year}-${pad(next.month)}-${pad(next.day)}`;
         target.setClock(date, next.hour + next.minute / 60, options);

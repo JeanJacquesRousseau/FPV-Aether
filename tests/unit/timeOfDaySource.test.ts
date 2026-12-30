@@ -24,7 +24,8 @@ describe("time of day adapter", () => {
         calls.push("clock");
       },
       setTimeOfDay(time) {
-        calls.push(`${time.hour}:${time.minute}`);
+        if (time instanceof Date) calls.push("date");
+        else calls.push(`${time.hour}:${time.minute}`);
       },
     });
     source.setTimeOfDay(timeOfDayFromClock("2026-12-30", 7));

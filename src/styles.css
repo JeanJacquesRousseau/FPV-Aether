@@ -466,6 +466,37 @@ body.weather-open:not(.flying) .weather {
 }
 
 .hidden { display: none !important; }
+
+.menu-time-ends { display: flex; justify-content: space-between; margin: 0; color: var(--muted); font-size: 12px; }
+
+.graphics-panel {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg);
+  color: var(--text);
+}
+.graphics-card {
+  width: min(440px, calc(100% - 32px));
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.graphics-card h1 { margin: 0 0 8px; font-size: 22px; }
+.graphics-card p { margin: 0 0 16px; color: var(--muted); }
+.graphics-actions { display: flex; gap: 8px; }
+.graphics-actions button {
+  padding: 8px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--raised);
+  color: var(--text);
+}
+.graphics-actions button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .armed { color: var(--accent); }
 .disarmed { color: var(--danger); }
 .failsafe { color: var(--warn); }
