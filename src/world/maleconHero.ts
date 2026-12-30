@@ -283,6 +283,7 @@ export function buildMaleconHero(
     const positions: number[] = [];
     const indices: number[] = [];
     const waterFlags: boolean[] = [];
+    const sourceHeights: number[] = [];
     const step = 2;
     const cols = Math.floor((backdrop.cols - 1) / step) + 1;
     const rows = Math.floor((backdrop.rows - 1) / step) + 1;
@@ -301,9 +302,12 @@ export function buildMaleconHero(
         // Outside the detailed heightfield the backdrop is the ground, so draw it at its own height.
         // Inside the heightfield the coarse mesh stays underneath the playable surface.
         let drawn = local === null ? height : Math.min(height, local, local <= 0.2 ? -0.4 : local) - 1.5;
-        if (isWater(north, east)) drawn = Math.min(drawn, -0.6);
+        // Keep source land above +0.5 m drawn above the sea. Only low or mapped-water
+        // vertices sink, so a coastal fringe does not disappear under the water plane.
+        if (isWater(north, east) && height <= 0.5) drawn = Math.min(drawn, -0.6);
         positions.push(north, east, backdrop.originElev - drawn);
         waterFlags.push(isWater(north, east));
+        sourceHeights.push(height);
       }
     }
     for (let r = 0; r < rows - 1; r++) {
@@ -317,6 +321,7 @@ export function buildMaleconHero(
           const east = corner.reduce((sum, index) => sum + positions[index * 3 + 1]!, 0) / 3;
           if (!corner.some((index) => waterFlags[index]) && !isWater(north, east)) continue;
           for (const index of corner) {
+            if ((sourceHeights[index] ?? 0) > 0.5) continue;
             const down = positions[index * 3 + 2]!;
             const height = backdrop.originElev - down;
             if (height > -0.6) positions[index * 3 + 2] = backdrop.originElev + 0.6;

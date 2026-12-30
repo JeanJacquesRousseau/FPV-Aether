@@ -24,6 +24,7 @@ export async function dressMalecon(
   const textures = await loadTextures();
   hidePlaceholders(group);
   group.userData.grass = textures.grass ?? null;
+  group.userData.artTextures = Object.values(textures).filter((texture): texture is THREE.Texture => texture !== null);
 
   group.add(ribbon(hero.road, grid, 7, 0.02, material(textures.asphalt ?? null, 0x4a4d52, 6), "art-road"));
   group.add(ribbon(hero.promenade, grid, 5, 0.08, material(textures.concrete ?? null, 0xd8d0c4, 1.2), "art-promenade"));

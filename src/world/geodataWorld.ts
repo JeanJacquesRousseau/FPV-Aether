@@ -262,6 +262,8 @@ export class GeodataWorld implements World {
     this.environmentWaterChunk = Number.NaN;
     this.environmentWaterMask = null;
     this.environmentRevision++;
+    this.grassMap?.dispose();
+    this.grassMap = null;
     this.landmark = null;
     this.landmarkCollisionReady = false;
   }
@@ -969,22 +971,22 @@ export class GeodataWorld implements World {
     const r0 = Math.min(rows - 2, Math.floor(v));
     const tx = u - c0;
     const ty = v - r0;
-    const wet = (row: number, col: number) =>
-      this.waterIndex.contains(backdrop.minNorth + row * cell, backdrop.minEast + col * cell);
+    const mesh = this.visualRoot.getObjectByName("malecon-backdrop");
+    const position = mesh instanceof THREE.Mesh ? mesh.geometry.getAttribute("position") : null;
     const heightAt = (row: number, col: number) => {
+      if (position) {
+        const index = row * cols + col;
+        if (index < position.count) return backdrop.originElev - position.getZ(index);
+      }
       const height = sampleTerrainHeight(backdrop, backdrop.minNorth + row * cell, backdrop.minEast + col * cell) ?? 0;
-      return wet(row, col) ? Math.min(height, -0.6) : height;
+      const wet = this.waterIndex.contains(backdrop.minNorth + row * cell, backdrop.minEast + col * cell);
+      return wet && height <= 0.5 ? Math.min(height, -0.6) : height;
     };
     const h00 = heightAt(r0, c0);
     const h10 = heightAt(r0, c0 + 1);
     const h01 = heightAt(r0 + 1, c0);
     const h11 = heightAt(r0 + 1, c0 + 1);
     const first = tx + ty <= 1;
-    const corners = first ? [wet(r0, c0), wet(r0, c0 + 1), wet(r0 + 1, c0)] : [wet(r0, c0 + 1), wet(r0 + 1, c0 + 1), wet(r0 + 1, c0)];
-    const centreN = backdrop.minNorth + (r0 + (first ? 1 / 3 : 2 / 3)) * cell;
-    const centreE = backdrop.minEast + (c0 + (first ? 1 / 3 : 2 / 3)) * cell;
-    // buildMaleconHero drops every corner of a water-touching triangle to -0.6 m.
-    if (corners.some(Boolean) || this.waterIndex.contains(centreN, centreE)) return -0.6;
     // Same split as buildMaleconHero: (i, i+1, i+cols) and (i+1, i+cols+1, i+cols).
     if (first) return h00 * (1 - tx - ty) + h10 * tx + h01 * ty;
     return h10 * (1 - ty) + h11 * (tx + ty - 1) + h01 * (1 - tx);
@@ -1000,15 +1002,24 @@ export class GeodataWorld implements World {
     return height === null ? null : this.grid.originElev - height;
   }
 
-  /** Outside the DEM, sea is only backdrop at or below 0 m, or a mapped water cell. */
+  /** Outside the DEM, raised backdrop land stays land even inside the mapped water polygon. */
+  private backdropAboveSea(north: number, east: number): boolean {
+    if (!this.outsideDem(north, east)) return false;
+    const height = this.renderedBackdropHeight(north, east);
+    return height !== null && height > 0;
+  }
+
+  /** Outside the DEM, sea is backdrop at or below 0 m, or mapped water that the backdrop does not rise through. */
   private openSea(north: number, east: number): boolean {
     if (!this.outsideDem(north, east)) return false;
+    if (this.backdropAboveSea(north, east)) return false;
     if (this.waterIndex.contains(north, east)) return true;
     const height = this.backdropHeight(north, east);
     return height === null || height <= 0;
   }
 
   private isWaterAt(north: number, east: number, elevationM: number): boolean {
+    if (this.backdropAboveSea(north, east)) return false;
     if (this.openSea(north, east)) return true;
     return isWaterSurface({
       elevationM,
@@ -1182,7 +1193,8 @@ function openSeaPlane(
   const demMinE = grid.minEast;
   const demMaxN = grid.minNorth + (grid.rows - 1) * grid.cellM;
   const demMaxE = grid.minEast + (grid.cols - 1) * grid.cellM;
-  const overlapM = 2;
+  // Meet the heightfield edge without covering the near-shore water chunks.
+  const overlapM = 0;
   const rects: Array<[number, number, number, number]> = [];
   if (box.maxNorth > demMaxN) {
     rects.push([Math.max(box.minNorth, demMaxN - overlapM), box.maxNorth, box.minEast, box.maxEast]);
@@ -1204,13 +1216,22 @@ function openSeaPlane(
     if (maxN - minN < 1 || maxE - minE < 1) continue;
     const base = positions.length / 3;
     positions.push(minN, minE, grid.originElev, maxN, minE, grid.originElev, maxN, maxE, grid.originElev, minN, maxE, grid.originElev);
-    indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    // Wind so the face normal points NED −Z (up). applyCalmSea draws front faces only.
+    indices.push(base, base + 2, base + 1, base, base + 3, base + 2);
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
-  const material = new THREE.MeshStandardMaterial({ color: 0x1a5f86, roughness: 0.18, metalness: 0.04, side: THREE.DoubleSide });
+  const material = new THREE.MeshStandardMaterial({
+    color: 0x1a5f86,
+    roughness: 0.18,
+    metalness: 0.04,
+    side: THREE.DoubleSide,
+    polygonOffset: true,
+    polygonOffsetFactor: 1,
+    polygonOffsetUnits: 2,
+  });
   material.name = "water";
   const mesh = new THREE.Mesh(geometry, material);
   mesh.name = "malecon-open-sea";
@@ -1247,14 +1268,37 @@ async function fetchBuffer(url: string): Promise<ArrayBuffer> {
   return response.arrayBuffer();
 }
 
-function disposeGroup(root: THREE.Object3D): void {
+const MATERIAL_MAPS = ["map", "normalMap", "roughnessMap", "aoMap", "metalnessMap", "emissiveMap", "alphaMap"] as const;
+
+export function disposeMaterialTextures(material: THREE.Material): void {
+  const record = material as THREE.Material & Record<(typeof MATERIAL_MAPS)[number], THREE.Texture | null | undefined>;
+  for (const key of MATERIAL_MAPS) {
+    const texture = record[key];
+    if (texture) texture.dispose();
+  }
+}
+
+export function disposeGroup(root: THREE.Object3D): void {
+  const sources = root.userData.artTextures as THREE.Texture[] | undefined;
+  if (sources) {
+    for (const texture of sources) texture.dispose();
+    root.userData.artTextures = [];
+  }
   root.traverse((obj) => {
+    const nested = obj.userData.artTextures as THREE.Texture[] | undefined;
+    if (nested) {
+      for (const texture of nested) texture.dispose();
+      obj.userData.artTextures = [];
+    }
     if (!(obj instanceof THREE.Mesh)) return;
     obj.geometry.disposeBoundsTree?.();
     obj.geometry.dispose();
     const material = obj.material;
-    if (Array.isArray(material)) material.forEach((item) => item.dispose());
-    else material.dispose();
+    const list = Array.isArray(material) ? material : [material];
+    for (const item of list) {
+      disposeMaterialTextures(item);
+      item.dispose();
+    }
   });
   root.clear();
 }

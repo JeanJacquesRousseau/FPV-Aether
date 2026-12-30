@@ -123,6 +123,7 @@ export class EnvironmentRenderer {
   private legacySkyMaterial: THREE.Material | null = null;
   private seaMaterials: THREE.MeshStandardMaterial[] = [];
   private seaWorld: World | null = null;
+  private seaRevision = Number.NaN;
   private savedTone: { mapping: THREE.ToneMapping; exposure: number } | null = null;
   private lastReleaseSimTime = 0;
   private lastReleaseDt = 0;
@@ -395,6 +396,7 @@ export class EnvironmentRenderer {
       }
       for (const m of this.seaMaterials) setCalmSeaTime(m, simTimeS);
       if (this.world && this.world !== this.seaWorld) this.attachReleaseSea();
+      else this.refreshStreamedSea();
     }
     this.frameMs = performance.now() - started;
   }
@@ -721,8 +723,10 @@ export class EnvironmentRenderer {
   private attachReleaseSea(): void {
     if (!this.world) return;
     this.seaWorld = this.world;
+    this.seaRevision = worldEnvironmentRevision(this.world);
     const sampler = waterDepthSampler(this.world);
     this.seaMaterials = applyCalmSea(this.world.getRoot(), {}, sampler);
+    biasOpenSeaSheet(this.world.getRoot());
     const table = materialTableFromWorld(this.world);
     applyMapMaterialAlbedos(this.world.getRoot(), table);
     this.mapGroundAlbedo = meanTableAlbedo(table);
@@ -734,6 +738,21 @@ export class EnvironmentRenderer {
     }
     this.seaSkirt.visible = true;
     if (this.releaseSky) applyAerialPerspective(this.seaSkirt.material as THREE.Material, this.releaseSky.uniforms);
+  }
+
+  /** Late-streamed water chunks are born with the flat map material. Give them the calm sea. */
+  private refreshStreamedSea(): void {
+    if (!this.world || !this.releaseActive) return;
+    const revision = worldEnvironmentRevision(this.world);
+    if (revision === this.seaRevision) return;
+    this.seaRevision = revision;
+    const created = applyCalmSea(this.world.getRoot(), {}, waterDepthSampler(this.world));
+    biasOpenSeaSheet(this.world.getRoot());
+    if (created.length === 0) return;
+    this.seaMaterials.push(...created);
+    if (this.releaseSky) {
+      for (const material of created) applyAerialPerspective(material, this.releaseSky.uniforms);
+    }
   }
 
   private applyReleaseAerial(): void {
@@ -903,6 +922,22 @@ function createSkyDome(): THREE.Mesh {
 function waterDepthSampler(world: World): WaterDepthSampler | null {
   const candidate = world as World & { getWaterDepth?: (north: number, east: number) => number | null };
   return typeof candidate.getWaterDepth === "function" ? (n, e) => candidate.getWaterDepth!(n, e) : null;
+}
+
+function biasOpenSeaSheet(root: THREE.Object3D): void {
+  const mesh = root.getObjectByName("malecon-open-sea");
+  if (!(mesh instanceof THREE.Mesh)) return;
+  const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+  for (const material of materials) {
+    material.polygonOffset = true;
+    material.polygonOffsetFactor = 1;
+    material.polygonOffsetUnits = 2;
+  }
+}
+
+function worldEnvironmentRevision(world: World): number {
+  const candidate = world as World & { getEnvironmentRevision?: () => number };
+  return typeof candidate.getEnvironmentRevision === "function" ? candidate.getEnvironmentRevision() : 0;
 }
 
 function smoothstep01(t: number): number {
