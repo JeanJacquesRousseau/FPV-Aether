@@ -446,6 +446,9 @@ export async function startApp(): Promise<void> {
       }
 
       const state = loop.getInterpolatedState();
+      // A paused sim does not step, so the physics armed flag lags the input.
+      // The OSD and failsafe read this frame's state, so show the input arm here.
+      if (paused) state.armed = input.isArmed();
       if (state.armed && !homeArmed) {
         homePoint = { ...state.position };
         osd.setHome(homePoint);
