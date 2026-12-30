@@ -16,6 +16,7 @@ import {
   formatLatencyMs,
   formatSpeed,
   formatVoltage,
+  HoverCurrentFilter,
   remainingFlightSeconds,
   type FlightTimeMode,
   type SpeedUnit,
@@ -36,6 +37,7 @@ export interface OsdSettings {
   trainingOverlays: boolean;
   capacityMah: number;
   usableFraction: number;
+  hoverCurrentA: number;
 }
 
 export interface OsdUpdate {
@@ -69,6 +71,8 @@ export class Osd {
   private analogLoad: Promise<void> | null = null;
   private flightTime = 0;
   private textAge = 1;
+  private currentAge = 0;
+  private readonly currentFilter = new HoverCurrentFilter();
   private lastText = new Map<string, string>();
   private home: Vec3 = { x: 0, y: 0, z: 0 };
 
@@ -122,6 +126,7 @@ export class Osd {
   update(input: OsdUpdate): void {
     const { state, settings } = input;
     if (state.armed) this.flightTime += input.dt;
+    this.currentAge += input.dt;
     this.applyLook(settings.look);
     this.updateAttitude(state, input.mode);
     this.textAge += input.dt;
@@ -150,9 +155,12 @@ export class Osd {
     const speed = displayGroundSpeedMps(Math.hypot(state.velocity.x, state.velocity.y), state.armed, state.onGround);
     const homeDist = displayHomeDistanceM(horizontalDistanceM(state.position, this.home));
     const height = displayHomeHeightM(heightAboveHomeM(state.position, this.home), state.onGround, input.tookOff);
+    const hoverCurrentA = settings.hoverCurrentA;
+    const drawA = this.currentFilter.sample(telemetry?.batteryCurrent ?? 0, this.currentAge, hoverCurrentA, state.armed);
+    this.currentAge = 0;
     const timerSeconds =
       settings.flightTime === "remaining"
-        ? remainingFlightSeconds(soc, telemetry?.batteryCurrent ?? 0, settings.capacityMah, settings.usableFraction)
+        ? remainingFlightSeconds(soc, drawA, settings.capacityMah, settings.usableFraction)
         : this.flightTime;
     const link = simulateLink(state.time, homeDist, input.signalLost);
     const prompt = resolvePrompt({
@@ -325,5 +333,5 @@ export function osdModeLabel(mode: string): string {
 }
 
 export function defaultOsdSettings(): OsdSettings {
-  return { visible: true, look: "dji", speedUnit: "kmh", flightTime: "remaining", trainingOverlays: false, capacityMah: 2000, usableFraction: 0.9 };
+  return { visible: true, look: "dji", speedUnit: "kmh", flightTime: "remaining", trainingOverlays: false, capacityMah: 2000, usableFraction: 0.9, hoverCurrentA: 6.63 };
 }

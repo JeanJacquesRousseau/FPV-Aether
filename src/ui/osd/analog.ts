@@ -4,6 +4,7 @@
  * The alignment grid is a debug guide and stays off unless the caller asks for it.
  */
 import { analogCanvasSize, planAnalogLayout } from "./analogLayout";
+import { ANALOG_CHAR_H, ANALOG_CHAR_W, analogGlyphMask } from "./analogCharset";
 
 export interface AnalogFrame {
   mode: string;
@@ -34,8 +35,8 @@ export interface AnalogBox {
   h: number;
 }
 
-const CHAR_W = 12;
-const CHAR_H = 18;
+const CHAR_W = ANALOG_CHAR_W;
+const CHAR_H = ANALOG_CHAR_H;
 
 export class AnalogOsd {
   private readonly canvas: HTMLCanvasElement;
@@ -176,16 +177,27 @@ function rasterGlyph(ch: string): ImageData {
   canvas.width = CHAR_W;
   canvas.height = CHAR_H;
   const ctx = canvas.getContext("2d")!;
-  ctx.clearRect(0, 0, CHAR_W, CHAR_H);
-  ctx.font = "bold 13px monospace";
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.lineJoin = "round";
-  ctx.miterLimit = 2;
-  ctx.lineWidth = 3;
-  ctx.strokeStyle = "#000";
-  ctx.strokeText(ch, CHAR_W / 2, CHAR_H / 2 + 0.5);
-  ctx.fillStyle = "#fff";
-  ctx.fillText(ch, CHAR_W / 2, CHAR_H / 2 + 0.5);
-  return ctx.getImageData(0, 0, CHAR_W, CHAR_H);
+  const image = ctx.createImageData(CHAR_W, CHAR_H);
+  const mask = analogGlyphMask(ch) ?? analogGlyphMask(" ")!;
+  const lit = (x: number, y: number) => {
+    if (x < 0 || y < 0 || x >= CHAR_W || y >= CHAR_H) return false;
+    return ((mask[y] ?? 0) & (1 << (CHAR_W - 1 - x))) !== 0;
+  };
+  for (let y = 0; y < CHAR_H; y++) {
+    for (let x = 0; x < CHAR_W; x++) {
+      const i = (y * CHAR_W + x) * 4;
+      if (lit(x, y)) {
+        image.data[i] = 255;
+        image.data[i + 1] = 255;
+        image.data[i + 2] = 255;
+        image.data[i + 3] = 255;
+      } else if (lit(x - 1, y) || lit(x + 1, y) || lit(x, y - 1) || lit(x, y + 1)) {
+        image.data[i] = 0;
+        image.data[i + 1] = 0;
+        image.data[i + 2] = 0;
+        image.data[i + 3] = 255;
+      }
+    }
+  }
+  return image;
 }

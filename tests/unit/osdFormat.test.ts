@@ -9,10 +9,20 @@ import {
   formatBatteryPercent,
   formatFlightTime,
   formatHomeDistanceM,
+  formatBitrateMbps,
+  formatLatencyMs,
   formatSpeed,
   formatVoltage,
+  HoverCurrentFilter,
+  catalogHoverCurrentA,
+  hoverEnduranceSeconds,
   remainingFlightSeconds,
 } from "../../src/ui/osd/format";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { analogCharset, analogGlyphHasInk, analogGlyphMask } from "../../src/ui/osd/analogCharset";
+import { resolvePrompt as resolvePromptForCharset } from "../../src/ui/osd/prompts";
 import { resolvePrompt } from "../../src/ui/osd/prompts";
 import { simulateLink } from "../../src/ui/osd/linkModel";
 
@@ -37,7 +47,89 @@ describe("OSD formatters", () => {
 
   it("estimates remaining flight time from pack capacity and current", () => {
     expect(remainingFlightSeconds(1, 9, 2000, 0.9)).toBeCloseTo(720, 5);
-    expect(remainingFlightSeconds(0.5, 0.1, 2000, 0.9)).toBeCloseTo(3240, 5);
+    expect(remainingFlightSeconds(0.5, 6.63, 2000, 0.9)).toBeCloseTo(488.7, 0);
+  });
+
+  it("reads a full disarmed DJI FPV pack as about 16 minutes of hover", () => {
+    const catalog = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../../public/data/aircraft.json"), "utf8")) as {
+      aircraft: Array<{
+        id: string;
+        derived?: { hoverCalibration?: { hoverElectricalPowerW?: number } };
+        specs?: { battery?: { nominalVoltageV?: number } };
+        physics: { battery: { capacityMah: number; usableFraction: number } };
+      }>;
+    };
+    const craft = catalog.aircraft.find((item) => item.id === "dji-fpv");
+    expect(craft).toBeTruthy();
+    const hoverA = catalogHoverCurrentA(craft!.derived!.hoverCalibration!.hoverElectricalPowerW!, craft!.specs!.battery!.nominalVoltageV!);
+    const enduranceS = hoverEnduranceSeconds(craft!.physics.battery.capacityMah, craft!.physics.battery.usableFraction, hoverA);
+    const filter = new HoverCurrentFilter();
+    const disarmedA = filter.sample(0, 0.1, hoverA, false);
+    const seconds = remainingFlightSeconds(1, disarmedA, craft!.physics.battery.capacityMah, craft!.physics.battery.usableFraction);
+    expect(formatFlightTime(seconds) >= "16'00\"" && formatFlightTime(seconds) <= "16'20\"").toBe(true);
+    expect(seconds).toBeLessThanOrEqual(enduranceS + 1e-6);
+    expect(seconds).toBeGreaterThanOrEqual(16 * 60);
+    expect(seconds).toBeLessThanOrEqual(16 * 60 + 20);
+
+    let previous = seconds;
+    let soc = 1;
+    for (let step = 0; step < 30; step++) {
+      soc -= 0.01;
+      const draw = filter.sample(hoverA, 1, hoverA, true);
+      const next = remainingFlightSeconds(soc, draw, craft!.physics.battery.capacityMah, craft!.physics.battery.usableFraction);
+      expect(next).toBeLessThan(previous);
+      expect(next).toBeLessThanOrEqual(enduranceS + 1e-6);
+      previous = next;
+    }
+  });
+
+  it("covers every character the analog OSD can emit", () => {
+    const samples = [
+      formatFlightTime(16 * 60 + 17),
+      formatSpeed(0, "kmh"),
+      formatSpeed(3.4, "mps"),
+      formatAltitudeM(-1.2),
+      formatAltitudeM(12.6),
+      formatHomeDistanceM(0),
+      formatHomeDistanceM(1250),
+      formatBatteryPercent(1),
+      formatVoltage(25.2),
+      formatBitrateMbps(49.6),
+      formatLatencyMs(28),
+      "REC",
+      "20 ||||",
+      "^H",
+      ">H",
+      "vH",
+      "<H",
+      "+",
+      "N",
+      "S",
+      "M",
+    ];
+    for (const prompt of [
+      resolvePromptForCharset({ armed: false, crashed: false, crashHint: null, signalLost: false, batteryBand: "ok", armHint: null, rth: false }),
+      resolvePromptForCharset({ armed: false, crashed: false, crashHint: null, signalLost: false, batteryBand: "ok", armHint: "THROTTLE", rth: false }),
+      resolvePromptForCharset({ armed: false, crashed: false, crashHint: null, signalLost: false, batteryBand: "ok", armHint: "BIND AXES", rth: false }),
+      resolvePromptForCharset({ armed: true, crashed: false, crashHint: null, signalLost: true, batteryBand: "ok", armHint: null, rth: false }),
+      resolvePromptForCharset({ armed: true, crashed: false, crashHint: null, signalLost: false, batteryBand: "ok", armHint: null, rth: true }),
+      resolvePromptForCharset({ armed: true, crashed: false, crashHint: null, signalLost: false, batteryBand: "low", armHint: null, rth: false }),
+      resolvePromptForCharset({ armed: true, crashed: false, crashHint: null, signalLost: false, batteryBand: "critical", armHint: null, rth: false }),
+      resolvePromptForCharset({ armed: false, crashed: true, crashHint: "CRASH", signalLost: false, batteryBand: "ok", armHint: null, rth: false }),
+      resolvePromptForCharset({ armed: false, crashed: true, crashHint: "CRASH: TIP-OVER", signalLost: false, batteryBand: "ok", armHint: null, rth: false }),
+      resolvePromptForCharset({ armed: false, crashed: true, crashHint: "CRASH: WATER", signalLost: false, batteryBand: "ok", armHint: null, rth: false }),
+    ]) {
+      samples.push((prompt?.text ?? "").toUpperCase());
+    }
+    const missing = new Set<string>();
+    for (const text of samples) {
+      for (const ch of text) {
+        if (!analogGlyphMask(ch) || (!analogGlyphHasInk(ch) && ch !== " ")) missing.add(ch);
+      }
+    }
+    expect([...missing], `charset has ${analogCharset().join("")}`).toEqual([]);
+    expect(analogGlyphHasInk('"')).toBe(true);
+    expect(formatFlightTime(16 * 60 + 17).endsWith('"')).toBe(true);
   });
 
   it("rounds altitude and home distance the way the goggle readout does", () => {

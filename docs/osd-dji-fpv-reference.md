@@ -119,7 +119,7 @@ Home is recorded when the motors arm and refreshed when the craft leaves the gro
 
 In FPV view the game toolbar hides after arming once the pointer has been idle for 2 s. Esc, the controller Options/Share button, or a pointer in the top 40 px shows it again. Chase cam keeps the toolbar.
 
-Remaining time uses `(SoC × capacity × usable fraction) / max(current, 1 A)`. The 1 A floor keeps a disarmed pack from reporting hours of flight. This is an estimate from the battery model, not a DJI prediction.
+Remaining time uses usable capacity left divided by hover current. Hover current comes from the catalog hover electrical power and nominal pack voltage. A full DJI FPV pack reads about 16 minutes, matching the catalog hover model. In flight the current is an 8 s average, floored at hover current. Disarmed, crashed, or idle samples use hover current instead of the near-zero pack current. This is an estimate from the battery model, not a DJI prediction.
 
 ## Simulated link model
 

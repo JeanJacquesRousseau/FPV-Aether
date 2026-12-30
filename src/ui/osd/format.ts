@@ -77,15 +77,40 @@ export function displayHomeDistanceM(distanceM: number): number {
   return distanceM < HOME_DISTANCE_DEADBAND_M ? 0 : distanceM;
 }
 
-/**
- * Remaining flight time from the pack model.
- * Uses live current when the motors are drawing, otherwise a 1 A floor so a
- * disarmed pack does not report hours of flight.
- */
+/** Seconds of hover left in the usable pack at the given current. */
 export function remainingFlightSeconds(soc: number, currentA: number, capacityMah: number, usableFraction: number): number {
   const remainingMah = Math.max(0, Math.min(1, soc) * capacityMah * usableFraction);
-  const drawA = Math.max(currentA, 1);
+  const drawA = Math.max(currentA, 0.05);
   return (remainingMah / (drawA * 1000)) * 3600;
+}
+
+/**
+ * Hover current from the catalog hover-power model.
+ * DJI FPV: 147.22 W at 22.2 V is about 6.63 A, and a full usable pack lasts about 16.3 min.
+ */
+export function catalogHoverCurrentA(hoverPowerW: number, nominalVoltageV: number): number {
+  return hoverPowerW / Math.max(nominalVoltageV, 1);
+}
+
+export function hoverEnduranceSeconds(capacityMah: number, usableFraction: number, hoverCurrentA: number): number {
+  return remainingFlightSeconds(1, hoverCurrentA, capacityMah, usableFraction);
+}
+
+/** 8 s EMA of pack current. Disarmed or idle samples fall back to hover current. */
+export class HoverCurrentFilter {
+  private emaA: number | null = null;
+
+  sample(currentA: number, dtS: number, hoverCurrentA: number, armed: boolean): number {
+    const hover = Math.max(hoverCurrentA, 0.05);
+    if (!armed || currentA < hover * 0.25) {
+      this.emaA = hover;
+      return hover;
+    }
+    const tauS = 8;
+    const alpha = 1 - Math.exp(-Math.max(dtS, 0) / tauS);
+    this.emaA = this.emaA == null ? Math.max(currentA, hover) : this.emaA + alpha * (currentA - this.emaA);
+    return Math.max(this.emaA, hover);
+  }
 }
 
 export function formatGpsSats(count: number): string {

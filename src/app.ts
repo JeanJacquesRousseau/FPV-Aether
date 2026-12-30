@@ -498,6 +498,7 @@ export async function startApp(): Promise<void> {
             trainingOverlays: settings.trainingOverlays,
             capacityMah: aircraft.physics.battery.capacityMah,
             usableFraction: aircraft.physics.battery.usableFraction,
+            hoverCurrentA: catalogHoverCurrentA(aircraft),
           },
         });
         syncTrainingOverlay();
@@ -1217,6 +1218,21 @@ function fillLensSelector(aircraft: AircraftDefinition, selectedIndex: number): 
 function showAircraftNote(aircraft: AircraftDefinition): void {
   requireElement("menu-aircraft-note").textContent = `${aircraft.name}. ${aircraft.notes}`;
   requireElement("flight-craft-label").textContent = aircraft.name;
+}
+
+function catalogHoverCurrentA(aircraft: AircraftDefinition): number {
+  const derived = aircraft as AircraftDefinition & {
+    derived?: { hoverCalibration?: { hoverElectricalPowerW?: number } };
+    specs?: { battery?: { nominalVoltageV?: number } };
+    referenceSpecs?: { hoverTimeMin?: { value?: number | null } };
+  };
+  const powerW = derived.derived?.hoverCalibration?.hoverElectricalPowerW;
+  const volts = derived.specs?.battery?.nominalVoltageV ?? aircraft.physics.battery.cells * 3.7;
+  if (powerW && powerW > 0 && volts > 0) return powerW / volts;
+  const hoverMin = derived.referenceSpecs?.hoverTimeMin?.value;
+  const usableMah = aircraft.physics.battery.capacityMah * aircraft.physics.battery.usableFraction;
+  if (hoverMin && hoverMin > 0) return usableMah / (hoverMin / 60) / 1000;
+  return usableMah / (16 / 60) / 1000;
 }
 
 function findAircraft(catalog: AircraftCatalog, id: string): AircraftDefinition {
