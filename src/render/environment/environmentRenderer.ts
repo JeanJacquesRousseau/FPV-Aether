@@ -9,7 +9,8 @@ import type { World } from "../../world/types";
 import { solarPositionForRender } from "./renderCoordinates";
 import { PUERTO_PLATA_CALM_SUNNY, RELEASE_EXPOSURE_COMP_EV } from "../../environment/releasePreset";
 import {
-  AutoExposure, clearSkyLighting, directSunBelowHorizonFactor, toneMappingExposureForEv100, twilightDiffuseLux, twilightSkyScale,
+  AutoExposure, clearSkyLighting, directSunBelowHorizonFactor, lowSunSkyRadianceScale, toneMappingExposureForEv100,
+  twilightDiffuseLux, twilightSkyScale,
   type ClearSkyInputs,
 } from "../../environment/clearSky";
 import {
@@ -189,7 +190,6 @@ export class EnvironmentRenderer {
   private seaEnvDirtySinceMs: number | null = null;
   private seaEnvDirtyKey = "";
   private seaEnvLastChangeMs = 0;
-  private seaEnvLastCaptureRequestMs = -Infinity;
   /** Exposure target of the last release lighting update. */
   private releaseEvTarget = PUERTO_PLATA_CALM_SUNNY.exposure.defaultEv100;
   private releaseEv = PUERTO_PLATA_CALM_SUNNY.exposure.defaultEv100;
@@ -324,8 +324,11 @@ export class EnvironmentRenderer {
     const hour = next.hour + next.minute / 60;
     const changed = !(this.timeOfDay.year === next.year && this.timeOfDay.month === next.month &&
       this.timeOfDay.day === next.day && this.timeOfDay.hour === next.hour && this.timeOfDay.minute === next.minute);
+    // F28-4: compute the instant before committing, so a rejected input leaves the state untouched.
+    const utcMs = localCivilToUtcMs(next, this.utcOffsetHours);
+    if (!Number.isFinite(utcMs)) throw new RangeError("Time of day out of range.");
     this.timeOfDay = next;
-    this.clockUtcOverrideMs = localCivilToUtcMs(next, this.utcOffsetHours);
+    this.clockUtcOverrideMs = utcMs;
     this.applyClock(date, hour, options, () => this.clockUtcOverrideMs!);
     if (changed) for (const listener of this.timeOfDayListeners) listener({ ...next });
   }
@@ -1062,7 +1065,9 @@ export class EnvironmentRenderer {
   private skyEnvironmentKey(): string {
     const d = this.releaseSunDir;
     const ill = this.releaseSky!.uniforms.uSunIlluminance!.value as THREE.Vector3;
-    return [d.x.toFixed(4), d.y.toFixed(4), d.z.toFixed(4), ill.x.toFixed(0), ill.y.toFixed(0), ill.z.toFixed(0)].join(",");
+    return [d.x.toFixed(4), d.y.toFixed(4), d.z.toFixed(4), ill.x.toFixed(0), ill.y.toFixed(0), ill.z.toFixed(0),
+      // F28-1: the low-sun sky scale changes the captured radiance; follow exposure adaptation too.
+      (this.releaseSky!.uniforms.uSkyRadianceScale!.value as number).toFixed(4)].join(",");
   }
 
   /** Advance the reflection cross-fade. Wall-clock based, independent of the physics step. */
@@ -1094,8 +1099,6 @@ export class EnvironmentRenderer {
 
   /** Quiet time after the last sun/sky change before the deferred recapture, ms. */
   private static readonly SEA_ENV_SETTLE_MS = 250;
-  /** During a continuous drag or blend, recapture at most this often, ms. */
-  private static readonly SEA_ENV_DRAG_INTERVAL_MS = 250;
 
 
   /**
@@ -1428,23 +1431,16 @@ export class EnvironmentRenderer {
       this.seaEnvDirtySinceMs = null;
       return;
     }
-    // Debounce: dragging the time slider or a sun blend changes the key every frame. Recapture when
-    // the value has settled for SEA_ENV_SETTLE_MS, or at most every SEA_ENV_DRAG_INTERVAL_MS while
-    // it keeps changing. Each recapture cross-fades from the previous capture.
+    // Trailing debounce: dragging the time slider or a sun blend changes the key every frame.
+    // Recapture only once the value has stayed unchanged for SEA_ENV_SETTLE_MS, never while it is
+    // still changing. Each recapture cross-fades from the previous capture.
     if (this.seaEnvDirtySinceMs === null || key !== this.seaEnvDirtyKey) {
-      if (this.seaEnvDirtySinceMs === null) {
-        this.seaEnvDirtySinceMs = now;
-        // A single change recaptures only once it has settled.
-        if (!Number.isFinite(this.seaEnvLastCaptureRequestMs)) this.seaEnvLastCaptureRequestMs = now;
-      }
+      this.seaEnvDirtySinceMs = now;
       this.seaEnvDirtyKey = key;
       this.seaEnvLastChangeMs = now;
     }
-    const settled = now - this.seaEnvLastChangeMs >= EnvironmentRenderer.SEA_ENV_SETTLE_MS;
-    const dragDue = now - this.seaEnvLastCaptureRequestMs >= EnvironmentRenderer.SEA_ENV_DRAG_INTERVAL_MS;
-    if (!settled && !dragDue) return;
-    if (settled) this.seaEnvDirtySinceMs = null;
-    this.seaEnvLastCaptureRequestMs = now;
+    if (now - this.seaEnvLastChangeMs < EnvironmentRenderer.SEA_ENV_SETTLE_MS) return;
+    this.seaEnvDirtySinceMs = null;
     const before = this.skyEnvironment.captures;
     const hadMap = this.seaEnvMap;
     const tex = this.skyEnvironment.update(this.releaseSky, key);
@@ -1583,6 +1579,8 @@ export class EnvironmentRenderer {
     const dir = new THREE.Vector3(Math.cos(e) * Math.sin(az), Math.sin(e), -Math.cos(e) * Math.cos(az));
     if (this.releaseSky) {
       this.releaseSky.uniforms.uMsTwilight!.value = twilightSkyScale(this.sunGeometricElevationDeg);
+      // F28-3: hide the sun disc once the upper limb has set (geometric -0.833 deg).
+      this.releaseSky.uniforms.uSunDiscVisibility!.value = directSunBelowHorizonFactor(this.sunGeometricElevationDeg);
       (this.releaseSky.uniforms.uSunDir!.value as THREE.Vector3).copy(dir);
       // The sky shader integrates atmospheric extinction itself. Using the ground-level direct
       // sun colour here would apply the morning reddening twice and wash out the blue sky.
@@ -1601,6 +1599,8 @@ export class EnvironmentRenderer {
     const compEv = this.colourProfile === "d-cinelike" ? 0 : RELEASE_EXPOSURE_COMP_EV;
     this.releaseEv = ev;
     this.renderer.toneMappingExposure = toneMappingExposureForEv100(ev) * Math.pow(2, compEv);
+    // F28-1: keep the sky radiance in step with the exposure that follows the falling ground lux.
+    if (this.releaseSky) this.releaseSky.uniforms.uSkyRadianceScale!.value = lowSunSkyRadianceScale(ev);
   }
 
   private stripForeignLights(): void {

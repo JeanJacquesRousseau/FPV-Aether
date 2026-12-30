@@ -248,3 +248,23 @@ export function twilightSkyScale(geometricElevationDeg: number): number {
   if (geometricElevationDeg >= 0) return 1;
   return Math.min(1, twilightDiffuseLux(geometricElevationDeg) / twilightDiffuseLux(0));
 }
+
+/**
+ * F28-1: low-sun sky radiance scale.
+ * Auto exposure is metered from the horizontal illuminance, which collapses as the sun nears the
+ * horizon (cosine and extinction). The sky shader's radiance, lit by the top-of-atmosphere sun,
+ * falls much more slowly, so the displayed sky (radiance x exposure) rose until Khronos PBR Neutral
+ * clipped it: from about 18:10 to dusk the sky and the sea reflection turned near-white, even while
+ * the sun was still up. Scale the sky radiance (and the aerial perspective that shares it) by
+ * 2^((EV - EV_REF) * POWER) when the displayed EV100 is below EV_REF, so the sky keeps pace with
+ * the exposure. The floor keeps late twilight from going black. Exactly 1 at and above EV_REF,
+ * including the 09:00 default (EV 14).
+ */
+export const LOW_SUN_SKY_EV_REF = 10.9;
+export const LOW_SUN_SKY_POWER = 0.8;
+export const LOW_SUN_SKY_MIN_SCALE = 0.025;
+
+export function lowSunSkyRadianceScale(ev100: number): number {
+  if (!Number.isFinite(ev100) || ev100 >= LOW_SUN_SKY_EV_REF) return 1;
+  return Math.max(LOW_SUN_SKY_MIN_SCALE, Math.pow(2, (ev100 - LOW_SUN_SKY_EV_REF) * LOW_SUN_SKY_POWER));
+}
