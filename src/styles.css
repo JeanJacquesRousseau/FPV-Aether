@@ -95,7 +95,7 @@ button:hover { border-color: var(--accent); }
 .toast-stack {
   position: absolute;
   left: 50%;
-  bottom: 84px;
+  bottom: 112px;
   transform: translateX(-50%);
   display: flex;
   flex-direction: column-reverse;
@@ -365,7 +365,7 @@ body:not(.flying) .attribution {
 .attribution {
   position: absolute;
   right: 12px;
-  bottom: 72px;
+  bottom: 64px;
   left: auto;
   top: auto;
   max-width: min(360px, calc(100% - 24px));
@@ -433,12 +433,17 @@ body.weather-open:not(.flying) .weather {
 
 @media (max-width: 720px) {
   body.flying .attribution {
-    top: calc(var(--osd-safe-top, 96px) + 64px);
-    bottom: auto;
-    left: 12px;
+    top: auto;
+    bottom: 64px;
+    left: auto;
     right: 12px;
-    max-width: none;
-    text-align: left;
+    max-width: min(220px, calc(100% - 24px));
+    max-height: 44px;
+    overflow: hidden;
+    text-align: right;
+  }
+  body.flying .toast-stack {
+    bottom: 168px;
   }
   .osd-top, .osd-bottom { font-size: 14px; left: 12px; right: 12px; }
   .topbar { align-items: stretch; }
@@ -447,17 +452,17 @@ body.weather-open:not(.flying) .weather {
 
 @media (max-height: 420px) {
   body.flying .attribution {
-    top: calc(var(--osd-safe-top, 72px) + 8px);
-    bottom: auto;
-    left: 12px;
+    top: auto;
+    bottom: 58px;
+    left: auto;
     right: 12px;
-    max-width: none;
-    max-height: 36px;
+    max-width: min(220px, calc(100% - 24px));
+    max-height: 32px;
     overflow: hidden;
-    text-align: left;
+    text-align: right;
   }
   body.flying .toast-stack {
-    bottom: 12px;
+    bottom: 96px;
   }
   .menu { place-items: start center; padding: 8px 0; }
   .menu-card {

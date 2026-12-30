@@ -3,7 +3,7 @@ import { DETAILED_FLIGHT_MODEL_ID } from "../data/aircraftCatalog";
 import { hitIsWater, InterimContactModel, type ContactModel } from "./contactModel";
 import type { AircraftParams, FlightModeId } from "./ref/aircraft-params.schema";
 import { NEUTRAL_ENVIRONMENT } from "../environment/neutral";
-import { qFromEuler, qnormalize } from "./ref/math";
+import { G, qFromEuler, qnormalize, qrotate } from "./ref/math";
 import { Simulator, type PilotInput, type Telemetry } from "./ref/simulator";
 import {
   type CollisionHit,
@@ -66,12 +66,22 @@ export class AetherPhysicsV1Model implements FlightModel {
     const previous = { x: sim.body.s.p.x, y: sim.body.s.p.y, z: sim.body.s.p.z };
     sim.environment = inputs.environment ?? NEUTRAL_ENVIRONMENT;
     sim.armed = inputs.armed;
+    if (inputs.armed && (!this.lastArmed || inputs.throttle > 0.05)) this.onGround = false;
     sim.step(toPilotInput(inputs));
     this.lastArmed = inputs.armed;
     this.lastThrottle = inputs.armed ? inputs.throttle : 0;
     this.applyContact(world, previous, inputs);
     this.applyWaterCrash(world);
-    if (!this.crashHint) this.applyGround(world);
+    if (!this.crashHint) this.applyGround(world, inputs);
+  }
+
+  /** Net upward force along world up. Positive means thrust can lift the craft. */
+  private netUpwardForceN(): number {
+    const sim = this.requireSim();
+    const mass = this.aircraft?.physics.mass.auwKg ?? 1;
+    const thrustUp = qrotate(sim.body.s.q, { x: 0, y: 0, z: -1 });
+    const liftN = sim.motorThrustSum() * Math.max(0, -thrustUp.z);
+    return liftN - mass * G;
   }
 
   getState(): RigidBodyState {
@@ -189,7 +199,10 @@ export class AetherPhysicsV1Model implements FlightModel {
       { position: sim.body.s.p, velocity: sim.body.s.v },
       radius,
       world,
-      { lowThrust: !inputs.armed || inputs.throttle <= 0.05 },
+      {
+        lowThrust: !inputs.armed || inputs.throttle <= 0.05,
+        releaseContact: inputs.armed && this.netUpwardForceN() > 0,
+      },
     );
     sim.body.s.p = { ...resolved.position };
     sim.body.s.v = { ...resolved.velocity };
@@ -242,13 +255,21 @@ export class AetherPhysicsV1Model implements FlightModel {
     sim.time += sim.dt;
   }
 
-  private applyGround(world: CollisionWorld): void {
+  private applyGround(world: CollisionWorld, inputs: FlightInputs): void {
     const sim = this.requireSim();
     const radius = this.collisionRadius();
     const groundDown = groundDownAt(world, sim.body.s.p.x, sim.body.s.p.y);
     if (groundDown === null) return;
     const restDown = groundDown - radius;
     const climbing = sim.body.s.v.z < -1e-4;
+    if (inputs.armed && this.netUpwardForceN() > 0) {
+      if (sim.body.s.p.z > restDown) {
+        sim.body.s.p = { ...sim.body.s.p, z: restDown };
+        if (sim.body.s.v.z > 0) sim.body.s.v = { ...sim.body.s.v, z: 0 };
+      }
+      this.onGround = sim.body.s.p.z >= restDown - 0.002 && !climbing;
+      return;
+    }
     // Only push the craft back out when it has gone through the surface.
     // A 2 mm settle band used to snap a climbing craft back every 1 ms step,
     // so hover-plus throttle could not leave the ground.

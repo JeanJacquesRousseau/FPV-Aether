@@ -1,6 +1,7 @@
 import { G, sampleAtmosphere } from "./atmosphere";
 import { ENVIRONMENT_LOCATIONS } from "./maps";
 import { createCalmConfig } from "./environment";
+import { PUERTO_PLATA_CALM_SUNNY } from "./releasePreset";
 import type { AtmosphereConfig, EnvironmentConfig, EnvironmentLocation, PrecipitationConfig, VisualWeatherConfig, WindConfig } from "./types";
 import { clamp } from "./types";
 
@@ -47,6 +48,32 @@ function preset(
   Object.assign(c.precipitation, precipitation);
   Object.assign(c.visual, visual);
   return { id, name, city, date, hour, config: c };
+}
+
+/**
+ * First-release golden condition. Not added to createPresets(): release/slice-1 owns the preset list
+ * and the Puerto Plata default, so this factory only converts PUERTO_PLATA_CALM_SUNNY to a WeatherPreset.
+ */
+export function releaseCalmSunny(): WeatherPreset {
+  const r = PUERTO_PLATA_CALM_SUNNY;
+  const c = createCalmConfig();
+  c.id = r.id;
+  Object.assign(c.wind, {
+    speed10Mps: r.wind.speed10Mps, gust10Mps: r.wind.gust10Mps, fromDeg: r.wind.fromDeg,
+    profile: "uniform", turbulenceEnabled: r.wind.turbulenceEnabled, convectiveSigmaMps: 0,
+  });
+  Object.assign(c.atmosphere, {
+    referenceAltitudeMslM: r.atmosphere.referenceAltitudeMslM,
+    temperatureC: r.atmosphere.temperatureC,
+    pressurePa: r.atmosphere.pressurePa,
+    relativeHumidity: r.atmosphere.relativeHumidity,
+  });
+  Object.assign(c.visual, {
+    cloudCover: r.sky.clouds.coverage, cloudBaseMslM: r.sky.clouds.baseMslM,
+    cloudThicknessM: 500, visibilityM: r.sky.visibilityM, initialWetness: 0, initialSnowDepthM: 0,
+  });
+  const [hh, mm] = r.sun.localTime.split(":").map(Number);
+  return { id: r.id, name: "Puerto Plata — calm and sunny", city: "puerto-plata", date: r.sun.localDate, hour: hh! + mm! / 60, config: c };
 }
 
 export function createPresets(): WeatherPreset[] {

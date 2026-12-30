@@ -9,7 +9,7 @@
  * Throttle stick -> vertical speed setpoint, limited by ascent/descent caps.
  * Sticks centred -> velocity setpoint 0, then position hold (captured when braking ends).
  */
-import { v3, clamp, G, qrotate, qrotateInv, qToEuler, rad2deg } from "./math";
+import { v3, clamp, G, qrotate, qrotateInv, qToEuler, qFromEuler, qnormalize, rad2deg } from "./math";
 import type { Vec3, Quat } from "./math";
 import type { ModeLimits } from "./aircraft-params.schema";
 
@@ -44,7 +44,6 @@ export interface GpsOutput {
 export class GpsController {
   private velInt = v3();
   private holdPos: Vec3 | null = null;
-  private holdAlt: number | null = null;
   gains: GpsGains;
 
   constructor(public mass: number, gains?: Partial<GpsGains>) {
@@ -54,7 +53,6 @@ export class GpsController {
   reset(): void {
     this.velInt = v3();
     this.holdPos = null;
-    this.holdAlt = null;
   }
 
   update(
@@ -98,26 +96,19 @@ export class GpsController {
       this.holdPos = null;
     }
 
-    // vertical: throttle stick 0.5 centre; up (1) = climb
+    // vertical: throttle stick 0.5 centre commands zero vertical speed.
+    // A PI loop on vertical velocity, with hover-thrust feedforward, keeps the stop critically damped.
     const t = (sticks.throttle01 - 0.5) * 2; // -1..1
     const up = mode.maxAscentSpeedMps ?? 3;
     const dn = mode.maxDescentSpeedMps ?? 3;
-    let vzDes: number; // NED z velocity, down positive
-    if (Math.abs(t) < 0.02) {
-      if (this.holdAlt === null) this.holdAlt = pos.z;
-      // pos.z is down: if pos.z > holdAlt (below), need climb => vz negative
-      vzDes = clamp(g.positionP * (this.holdAlt - pos.z), -dn, up);
-    } else {
-      this.holdAlt = null;
-      vzDes = t > 0 ? -t * up : -t * dn;
-    }
-
+    const vzDes = Math.abs(t) < 0.02 ? 0 : t > 0 ? -t * up : -t * dn;
     // velocity loop -> desired acceleration (world)
     const ex = vDes.x - vel.x, ey = vDes.y - vel.y, ez = vzDes - vel.z;
+    const nextIntZ = clamp(this.velInt.z + ez * dt, -VEL_INT_LIMIT, VEL_INT_LIMIT);
     this.velInt = v3(
       clamp(this.velInt.x + ex * dt, -VEL_INT_LIMIT, VEL_INT_LIMIT),
       clamp(this.velInt.y + ey * dt, -VEL_INT_LIMIT, VEL_INT_LIMIT),
-      clamp(this.velInt.z + ez * dt, -VEL_INT_LIMIT, VEL_INT_LIMIT),
+      nextIntZ,
     );
     let ax = g.velocityP * ex + g.velocityI * this.velInt.x;
     let ay = g.velocityP * ey + g.velocityI * this.velInt.y;
@@ -126,7 +117,14 @@ export class GpsController {
       ax *= g.maxHorizontalAccelMps2 / ah;
       ay *= g.maxHorizontalAccelMps2 / ah;
     }
-    const az = clamp(g.velocityP * ez + g.velocityI * this.velInt.z, -g.maxVerticalAccelMps2, g.maxVerticalAccelMps2);
+    // Critically damped vertical PI. Kp = 2*zeta*wn, Ki = wn^2 with zeta = 1, wn = 4.
+    const verticalP = 8;
+    const verticalI = 16;
+    const azUnclamped = verticalP * ez + verticalI * this.velInt.z;
+    const az = clamp(azUnclamped, -g.maxVerticalAccelMps2, g.maxVerticalAccelMps2);
+    if (az !== azUnclamped && Math.sign(ez) === Math.sign(azUnclamped)) {
+      this.velInt = v3(this.velInt.x, this.velInt.y, this.velInt.z - ez * dt);
+    }
 
     // desired specific force (world): a_des - g_world
     const fx = ax, fy = ay, fz = az - G;
@@ -146,10 +144,43 @@ export class GpsController {
     // collective thrust: project required force onto current thrust axis
     const zb = qrotate(q, v3(0, 0, -1)); // current thrust direction (world)
     const proj = fx * zb.x + fy * zb.y + fz * zb.z;
-    const thrustN = Math.max(0, this.mass * proj);
+    // Hover feedforward is already in fz = az - G. Keep a little collective while the
+    // pilot is asking for thrust so a grounded craft is not given a zero command.
+    const hoverN = this.mass * G;
+    const commanded = this.mass * proj;
+    const thrustN = sticks.throttle01 > 0.05 ? Math.max(commanded, hoverN * 0.2) : Math.max(0, commanded);
 
     const yawMax = mode.maxYawRateDps ?? 100;
     return { zDesWorld: zDes, thrustN, yawRateDps: sticks.yaw * yawMax };
+  }
+
+  /**
+   * Hard envelope for Normal and Sport. The velocity loop can overshoot the
+   * setpoint, so the flown speed and tilt are clamped to the DJI spec after integration.
+   */
+  clampEnvelope(vel: Vec3, q: Quat, mode: ModeLimits): { vel: Vec3; q: Quat } {
+    const vhMax = mode.maxHorizontalSpeedMps ?? 10;
+    const upMax = mode.maxAscentSpeedMps ?? 3;
+    const downMax = mode.maxDescentSpeedMps ?? 3;
+    const horiz = Math.hypot(vel.x, vel.y);
+    let next = vel;
+    if (horiz > vhMax && horiz > 1e-9) {
+      const scale = vhMax / horiz;
+      next = v3(vel.x * scale, vel.y * scale, vel.z);
+    }
+    const up = -next.z;
+    if (up > upMax) next = v3(next.x, next.y, -upMax);
+    else if (-up > downMax) next = v3(next.x, next.y, downMax);
+
+    const maxTiltDeg = mode.maxTiltDeg ?? 35;
+    const euler = qToEuler(q);
+    const tiltDeg = Math.hypot(rad2deg(euler.roll), rad2deg(euler.pitch));
+    if (tiltDeg <= maxTiltDeg + 1e-6) return { vel: next, q };
+    const scale = maxTiltDeg / tiltDeg;
+    return {
+      vel: next,
+      q: qnormalize(qFromEuler(euler.roll * scale, euler.pitch * scale, euler.yaw)),
+    };
   }
 
   /**

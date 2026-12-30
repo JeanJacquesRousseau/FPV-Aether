@@ -57,6 +57,7 @@ import {
   visibleLocations,
 } from "./release/profile";
 import { PUERTO_PLATA_CALM_SUNNY } from "./environment/releasePreset";
+import { BUILD_SHA } from "./buildInfo";
 
 export async function startApp(): Promise<void> {
   const canvas = requireElement<HTMLCanvasElement>("sim-canvas");
@@ -141,7 +142,7 @@ export async function startApp(): Promise<void> {
   }
   requireElement("weather-toggle").classList.toggle("hidden", !devCatalog);
   requireElement("weather-toggle-flight").classList.toggle("hidden", !devCatalog);
-  const wipLabel = `Aether FPV · WIP preview · ${__AETHER_BUILD_SHA__}`;
+  const wipLabel = `Aether FPV · WIP preview · ${BUILD_SHA}`;
   const wipMenu = document.getElementById("wip-preview-menu");
   const wipHud = document.getElementById("wip-preview-hud");
   if (wipMenu) wipMenu.textContent = wipLabel;
@@ -314,7 +315,8 @@ export async function startApp(): Promise<void> {
 
   let last = performance.now();
   const tick = (now: number) => {
-    const frameDt = Math.min(0.05, (now - last) / 1000);
+    // A stall or hidden tab must not dump seconds of physics into one frame.
+    const frameDt = Math.min(0.25, (now - last) / 1000);
     last = now;
     const size = resizeRenderer(renderer, canvas);
     rig.setAspect(size.aspect);
@@ -582,6 +584,9 @@ export async function startApp(): Promise<void> {
     environmentRenderer.setClock(weather.localDate, weather.localHour);
     input.resetFlightState();
     loop = new SimulationLoop(model, world, {
+      // Match the 0.25 s frame clamp so a slow headless frame still advances real time,
+      // while a multi-second stall still drops the excess instead of exploding.
+      maxStepsPerFrame: 250,
       afterStep: (state, previous) => {
         if (!world) return state;
         const radius = 0.12;

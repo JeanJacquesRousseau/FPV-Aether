@@ -112,6 +112,7 @@ describe("release profile", () => {
     const puerto = locations.locations.find((item) => item.id === "puerto-plata")!;
     expect(applyReleaseSpawns(puerto).spawns).toHaveLength(3);
     expect(applyReleaseSpawns(puerto, true).spawns).toHaveLength(6);
+    expect(visibleLocations(locations, false)[0]!.spawns).toHaveLength(3);
     expect(puerto.spawns.length).toBeGreaterThan(2);
   });
 
