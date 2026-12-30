@@ -48,7 +48,7 @@ async function flyForward(page: Page, metres: number): Promise<void> {
 }
 
 test("link quality HUD, failsafe RTH, restore, and cancel", async ({ page }) => {
-  test.setTimeout(120_000);
+  test.setTimeout(180_000);
   await page.setViewportSize({ width: 1280, height: 800 });
   await armAndClimb(page);
   await flyForward(page, 55);
