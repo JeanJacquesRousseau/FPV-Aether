@@ -27,7 +27,13 @@ const a = new THREE.Vector3();
 const b = new THREE.Vector3();
 const c = new THREE.Vector3();
 const sphere = new THREE.Sphere();
-const meshCache = new WeakMap<THREE.Object3D, CachedMesh[]>();
+const meshCache = new WeakMap<THREE.Object3D, { gen: number; meshes: CachedMesh[] }>();
+
+/** Drop the cached BVH mesh list after collision geometry changes. */
+export function invalidateSphereSweepCache(root: THREE.Object3D): void {
+  meshCache.delete(root);
+  root.userData.sweepCacheGen = (root.userData.sweepCacheGen ?? 0) + 1;
+}
 
 function surfaceOf(mesh: THREE.Mesh): SurfaceKind {
   const name = mesh.name.toLowerCase();
@@ -37,12 +43,10 @@ function surfaceOf(mesh: THREE.Mesh): SurfaceKind {
 }
 
 function meshesOf(root: THREE.Object3D): CachedMesh[] {
+  const gen = root.userData.sweepCacheGen ?? 0;
   const cached = meshCache.get(root);
-  let meshCount = 0;
-  root.traverse((obj) => {
-    if (obj instanceof THREE.Mesh && obj.geometry.boundsTree) meshCount++;
-  });
-  if (cached && cached.length === meshCount) return cached;
+  if (cached && cached.gen === gen) return cached.meshes;
+  root.updateMatrixWorld(true);
   const list: CachedMesh[] = [];
   root.traverse((obj) => {
     if (!(obj instanceof THREE.Mesh) || !obj.geometry.boundsTree) return;
@@ -50,7 +54,7 @@ function meshesOf(root: THREE.Object3D): CachedMesh[] {
     const box = obj.geometry.boundingBox!.clone().applyMatrix4(obj.matrixWorld);
     list.push({ mesh: obj, box, surface: surfaceOf(obj) });
   });
-  meshCache.set(root, list);
+  meshCache.set(root, { gen, meshes: list });
   return list;
 }
 
@@ -119,7 +123,6 @@ export function sweepSphereRoot(
   to: Vec3,
   radius: number,
 ): NativeSweepHit | null {
-  root.updateMatrixWorld(true);
   const dx = to.x - from.x;
   const dy = to.y - from.y;
   const dz = to.z - from.z;

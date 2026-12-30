@@ -4,7 +4,7 @@ import { quatFromYaw } from "../physics/math";
 import type { CollisionHit, GroundSample, NativeSweepHit, Vec3 } from "../physics/types";
 import { buildBvh, installBvh } from "./bvh";
 import { groundDownFromRay, raycastNed } from "./nedCollision";
-import { sweepSphereNed } from "./sphereSweep";
+import { invalidateSphereSweepCache, sweepSphereNed } from "./sphereSweep";
 import { alwaysReadySafety, type ClampMotionInput, type ClampMotionResult, type StreamingHold } from "./streamingSafety";
 import type { SpawnPoint, World, WorldLoadContext, WorldLoadResult } from "./types";
 
@@ -107,6 +107,7 @@ export class TestFieldWorld implements World {
 
     context.scene.add(this.root);
     buildBvh(this.root);
+    invalidateSphereSweepCache(this.root);
     this.loaded = true;
     return { ok: true, fallbackReason: null, attributions: [], attributionItems: [] };
   }

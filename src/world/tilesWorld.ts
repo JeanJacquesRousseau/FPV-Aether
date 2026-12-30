@@ -12,7 +12,7 @@ import { TILES_RENDER_BASIS } from "../physics/frames";
 import { quatFromYaw } from "../physics/math";
 import type { CollisionHit, NativeSweepHit, Vec3 } from "../physics/types";
 import { buildBvh, installBvh } from "./bvh";
-import { sweepSphereRoot } from "./sphereSweep";
+import { invalidateSphereSweepCache, sweepSphereRoot } from "./sphereSweep";
 import { tilesHeadingToYawRad } from "./heading";
 import { hasMapKey, type MapKeys } from "./mapKeys";
 import { groundHeightFromRay, raycastRoot } from "./raycast";
@@ -127,6 +127,7 @@ export class TilesWorld implements World {
       tiles.setResolutionFromRenderer(context.camera, context.renderer);
       tiles.addEventListener("load-model", ({ scene }) => {
         buildBvh(scene);
+        invalidateSphereSweepCache(this.root);
       });
 
       this.root = tiles.group;

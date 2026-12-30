@@ -9,7 +9,7 @@ import { resolveSpawn } from "../data/locationsCatalog";
 import { openDataAttributions } from "./attributions";
 import { buildBvh, installBvh } from "./bvh";
 import { raycastNedLocal } from "./nedCollision";
-import { sweepSphereRoot } from "./sphereSweep";
+import { invalidateSphereSweepCache, sweepSphereRoot } from "./sphereSweep";
 import { buildBuildingsMesh, buildTerrainSurfaces, type BuildingFootprint } from "./meshBuild";
 import { isWaterSurface, WaterPolygonIndex, type WaterPolygon } from "./waterMask";
 import {
@@ -141,6 +141,7 @@ export class GeodataWorld implements World {
     disposeGroup(this.visualRoot);
     disposeGroup(this.collisionRoot);
     this.collisionNed.clear();
+    invalidateSphereSweepCache(this.collisionNed);
     this.nedRoot.clear();
     this.loadedChunks.clear();
     this.pendingChunks.clear();
@@ -501,6 +502,7 @@ export class GeodataWorld implements World {
     buildBvh(this.collisionNed);
     this.nedRoot.updateMatrixWorld(true);
     this.collisionNed.updateMatrixWorld(true);
+    invalidateSphereSweepCache(this.collisionNed);
     this.loadedChunks.add(id);
     this.invalidateEnvironmentWater();
   }
@@ -599,6 +601,7 @@ export class GeodataWorld implements World {
       this.addNedCollider(mount.collisionRoot);
       buildBvh(this.collisionNed);
       this.collisionNed.updateMatrixWorld(true);
+      invalidateSphereSweepCache(this.collisionNed);
       this.nedRoot.updateMatrixWorld(true);
       this.landmarkCollisionReady = true;
       this.invalidateEnvironmentWater();
