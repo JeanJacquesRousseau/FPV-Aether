@@ -53,28 +53,42 @@ function nedMesh(geometry: THREE.BufferGeometry, color: number, surface: string,
   return mesh;
 }
 
+/** Visible balustrade top above the local promenade, shared by the art rail and the collider. */
+export const SEAWALL_RAIL_TOP_M = 1.15;
+
 function wallGeometry(line: Array<[number, number]>, grid: TerrainGrid, _dropM: number): THREE.BufferGeometry {
   const positions: number[] = [];
   const indices: number[] = [];
-    const thickness = 0.9;
+  // Half-thickness stays inside the 0.3 m face tolerance around the visible wall.
+  const thickness = 0.22;
+  const dense: Array<[number, number]> = [];
   for (let i = 0; i < line.length - 1; i++) {
     const a = line[i]!;
     const b = line[i + 1]!;
+    const span = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const steps = Math.max(1, Math.ceil(span / 2));
+    for (let step = 0; step < steps; step++) {
+      const t = step / steps;
+      dense.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+    }
+  }
+  if (line.length) dense.push(line[line.length - 1]!);
+  for (let i = 0; i < dense.length - 1; i++) {
+    const a = dense[i]!;
+    const b = dense[i + 1]!;
     const dn = b[0] - a[0];
     const de = b[1] - a[1];
     const len = Math.hypot(dn, de) || 1;
-    // The solid straddles the seawall line and stands above the local ground.
     const nn = (de / len) * thickness;
     const ne = (-dn / len) * thickness;
     const ha = sampleTerrainHeight(grid, a[0], a[1]) ?? grid.originElev;
     const hb = sampleTerrainHeight(grid, b[0], b[1]) ?? grid.originElev;
-    const crest = Math.max(ha, hb, 1.2) + 2.8;
-    const topA = grid.originElev - crest;
-    const topB = topA;
+    const topA = grid.originElev - (ha + SEAWALL_RAIL_TOP_M);
+    const topB = grid.originElev - (hb + SEAWALL_RAIL_TOP_M);
     const bottom = grid.originElev + 1.5;
-    // Overlap neighbouring segments so a corner cannot open a gap.
-    const padN = (dn / len) * 0.35;
-    const padE = (de / len) * 0.35;
+    // Small overlap closes corner gaps without pushing the face past 0.3 m.
+    const padN = (dn / len) * 0.08;
+    const padE = (de / len) * 0.08;
     const corners = [
       [a[0] - padN - nn, a[1] - padE - ne],
       [b[0] + padN - nn, b[1] + padE - ne],
@@ -186,6 +200,7 @@ export function buildMaleconHero(
   grid: TerrainGrid,
   backdrop: TerrainGrid | null,
   playable?: { minNorth: number; maxNorth: number; minEast: number; maxEast: number },
+  isWater: (north: number, east: number) => boolean = () => false,
 ): { visual: THREE.Group; collision: THREE.Group } {
   const visual = new THREE.Group();
   visual.name = "malecon-hero";
@@ -267,6 +282,7 @@ export function buildMaleconHero(
   if (backdrop) {
     const positions: number[] = [];
     const indices: number[] = [];
+    const waterFlags: boolean[] = [];
     const step = 2;
     const cols = Math.floor((backdrop.cols - 1) / step) + 1;
     const rows = Math.floor((backdrop.rows - 1) / step) + 1;
@@ -283,14 +299,28 @@ export function buildMaleconHero(
           east <= playable.maxEast;
         const local = insidePlayable ? sampleTerrainHeight(grid, north, east) : null;
         // Keep the coarse backdrop under the playable surface.
-        const drawn = local === null ? height - 1 : Math.min(height, local, local <= 0.2 ? -0.4 : local) - 1.5;
+        let drawn = local === null ? height - 1 : Math.min(height, local, local <= 0.2 ? -0.4 : local) - 1.5;
+        if (isWater(north, east)) drawn = Math.min(drawn, -0.6);
         positions.push(north, east, backdrop.originElev - drawn);
+        waterFlags.push(isWater(north, east));
       }
     }
     for (let r = 0; r < rows - 1; r++) {
       for (let c = 0; c < cols - 1; c++) {
         const i = r * cols + c;
-        indices.push(i, i + 1, i + cols, i + 1, i + cols + 1, i + cols);
+        const tri = [i, i + 1, i + cols, i + 1, i + cols + 1, i + cols];
+        indices.push(...tri);
+        // A triangle that touches water cannot interpolate a land vertex up over the sea.
+        for (const corner of [tri.slice(0, 3), tri.slice(3, 6)]) {
+          const north = corner.reduce((sum, index) => sum + positions[index * 3]!, 0) / 3;
+          const east = corner.reduce((sum, index) => sum + positions[index * 3 + 1]!, 0) / 3;
+          if (!corner.some((index) => waterFlags[index]) && !isWater(north, east)) continue;
+          for (const index of corner) {
+            const down = positions[index * 3 + 2]!;
+            const height = backdrop.originElev - down;
+            if (height > -0.6) positions[index * 3 + 2] = backdrop.originElev + 0.6;
+          }
+        }
       }
     }
     const geometry = new THREE.BufferGeometry();

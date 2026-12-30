@@ -83,8 +83,8 @@ export const RELEASE_PROFILE: ReleaseProfile = {
     {
       id: "pp-malecon-promenade",
       name: "Malecón promenade",
-      lat: 19.798133,
-      lon: -70.686823,
+      lat: 19.79810309,
+      lon: -70.68682372,
       headingDeg: 305,
       aglM: 2.5,
       mapsTerrainElevationM: 12.5,
@@ -93,8 +93,8 @@ export const RELEASE_PROFILE: ReleaseProfile = {
     {
       id: "pp-malecon-east",
       name: "Malecón east curve",
-      lat: 19.796862,
-      lon: -70.684991,
+      lat: 19.79684555,
+      lon: -70.68501788,
       headingDeg: 310,
       aglM: 3,
       mapsTerrainElevationM: 6.1,
@@ -103,8 +103,8 @@ export const RELEASE_PROFILE: ReleaseProfile = {
     {
       id: "pp-malecon-west",
       name: "Malecón west, toward the fort",
-      lat: 19.798653,
-      lon: -70.688834,
+      lat: 19.79862818,
+      lon: -70.68884996,
       headingDeg: 300,
       aglM: 3,
       mapsTerrainElevationM: 7.394,

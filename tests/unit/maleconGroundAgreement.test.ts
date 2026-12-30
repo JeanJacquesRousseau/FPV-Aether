@@ -86,7 +86,7 @@ describe("Malecón ground and collision agreement", () => {
 
     const promenade = geoToNed(
       { lat: location.origin.lat!, lon: location.origin.lon!, elevationM: location.origin.elevationM },
-      { lat: 19.798133, lon: -70.686823 },
+      { lat: 19.79810309, lon: -70.68682372 },
       location.origin.elevationM,
     );
     await stream(world, promenade.x, promenade.y);

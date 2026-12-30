@@ -582,12 +582,26 @@ export async function startApp(): Promise<void> {
     if (!world) return;
     const spawn = world.getSpawnPoints().find((item) => item.id === spawnId) ?? world.getSpawnPoints()[0];
     if (!spawn) return;
-    const ground = world.getGroundDown(spawn.position.x, spawn.position.y);
+    const hit = world.queryCollision(
+      { x: spawn.position.x, y: spawn.position.y, z: spawn.position.z - 40 },
+      { x: 0, y: 0, z: 1 },
+      80,
+    );
+    const terrain = world.getGroundDown(spawn.position.x, spawn.position.y);
+    // A downward hit more than 0.3 m above the terrain is a raised collider, not the promenade.
+    const raised = hit !== null && terrain !== null && hit.point.z < terrain - 0.3;
+    const ground = raised ? terrain : (hit?.point.z ?? terrain);
+    const releaseRest = spawn.id === "pp-malecon-promenade" || spawn.id === "pp-malecon-east" || spawn.id === "pp-malecon-west";
     const pose = {
       position: {
         x: spawn.position.x,
         y: spawn.position.y,
-        z: ground === null ? spawn.position.z : Math.min(spawn.position.z, ground - 0.15),
+        z:
+          ground === null
+            ? spawn.position.z
+            : releaseRest
+              ? ground - 0.15
+              : Math.min(spawn.position.z, ground - 0.15),
       },
       yawRad: spawn.yawRad,
     };

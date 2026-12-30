@@ -147,7 +147,7 @@ The Malecón raster tags the promenade, sidewalk, and seawall as `concrete`, the
 
 ## Malecón conditioned heights
 
-The promenade stays on the raw Copernicus GLO-30 surface. The written reference at `pp-malecon-promenade` is 12.5 m. The rebuilt 5 m grid samples 11.875 m there, within the 2 m SL-MAP-02 tolerance. `pp-malecon-east` samples 6.083 m against the 6.10 m reference. `pp-malecon-west` samples 7.394 m. The earlier 8.489 m promenade deck came from flattening the promenade to the median GLO-30 sample along the strip; that flattening is no longer applied.
+The promenade stays on the raw Copernicus GLO-30 surface. The written reference at `pp-malecon-promenade` is 12.5 m. The rebuilt 5 m grid samples 11.823 m at the inland release spawn, within the 2 m SL-MAP-02 tolerance. `pp-malecon-east` samples 6.439 m against the 6.10 m reference. `pp-malecon-west` samples 7.737 m. The earlier 8.489 m promenade deck came from flattening the promenade to the median GLO-30 sample along the strip; that flattening is no longer applied.
 
 Sea contact is sea level 0 m orthometric. Water cells are carved to -0.5 m so the DEM does not lift the sea. The seawall mesh is the steep drop from the promenade to that sea surface.
 

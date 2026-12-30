@@ -67,23 +67,23 @@ describe("release profile", () => {
   it("keeps the Maps hero Malecón and Fortaleza coordinates", () => {
     expect(RELEASE_PROFILE.spawns[0]).toMatchObject({
       id: "pp-malecon-promenade",
-      lat: 19.798133,
-      lon: -70.686823,
+      lat: 19.79810309,
+      lon: -70.68682372,
       headingDeg: 305,
       aglM: 2.5,
       mapsTerrainElevationM: 12.5,
     });
     expect(RELEASE_PROFILE.spawns[1]).toMatchObject({
       id: "pp-malecon-east",
-      lat: 19.796862,
-      lon: -70.684991,
+      lat: 19.79684555,
+      lon: -70.68501788,
       headingDeg: 310,
       aglM: 3,
     });
     expect(RELEASE_PROFILE.spawns[2]).toMatchObject({
       id: "pp-malecon-west",
-      lat: 19.798653,
-      lon: -70.688834,
+      lat: 19.79862818,
+      lon: -70.68884996,
       headingDeg: 300,
       aglM: 3,
     });

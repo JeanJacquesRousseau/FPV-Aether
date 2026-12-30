@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { geoToNed } from "../coords/geo";
-import type { MaleconHeroData } from "./maleconHero";
+import { SEAWALL_RAIL_TOP_M, type MaleconHeroData } from "./maleconHero";
 import { sampleTerrainHeight, type TerrainGrid } from "./terrainGrid";
 
 const ORIGIN = { lat: 19.804147, lon: -70.695883, elevationM: 9.5 };
@@ -192,7 +192,7 @@ function balustrade(line: Array<[number, number]>, grid: TerrainGrid): THREE.Gro
     carry = walked - len;
   }
   // NED boxes already use Z as down, so the post height stays on Z.
-  const geometry = new THREE.BoxGeometry(0.22, 0.22, 1.15);
+  const geometry = new THREE.BoxGeometry(0.22, 0.22, SEAWALL_RAIL_TOP_M);
   const mesh = new THREE.InstancedMesh(
     geometry,
     new THREE.MeshStandardMaterial({ color: 0xe2ddd2, roughness: 0.7 }),
@@ -200,7 +200,7 @@ function balustrade(line: Array<[number, number]>, grid: TerrainGrid): THREE.Gro
   );
   const dummy = new THREE.Object3D();
   posts.forEach((post, index) => {
-    dummy.position.set(post[0], post[1], groundDown(grid, post[0], post[1]) - 0.58);
+    dummy.position.set(post[0], post[1], groundDown(grid, post[0], post[1]) - SEAWALL_RAIL_TOP_M / 2);
     dummy.updateMatrix();
     mesh.setMatrixAt(index, dummy.matrix);
   });
@@ -210,7 +210,7 @@ function balustrade(line: Array<[number, number]>, grid: TerrainGrid): THREE.Gro
   const group = new THREE.Group();
   group.name = "art-balustrade";
   group.add(mesh);
-  group.add(rail(line, grid, 0.72));
+  group.add(rail(line, grid, SEAWALL_RAIL_TOP_M - 0.12));
   group.add(rail(line, grid, 0.28));
   return group;
 }

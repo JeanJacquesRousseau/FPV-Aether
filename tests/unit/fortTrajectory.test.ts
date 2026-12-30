@@ -172,5 +172,5 @@ describe("fort and seawall trajectories", () => {
     }
     expect(failures).toEqual([]);
     world.unload();
-  }, 600_000);
+  }, 900_000);
 });

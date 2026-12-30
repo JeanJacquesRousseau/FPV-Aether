@@ -189,7 +189,7 @@ export class GeodataWorld implements World {
         backdrop = decodeBackdrop(await fetchBuffer(this.manifest.terrain.backdropUrl));
       }
       const bounds = this.manifest?.bounds?.playable?.ned;
-      const built = buildMaleconHero(this.hero, this.grid, backdrop, bounds);
+      const built = buildMaleconHero(this.hero, this.grid, backdrop, bounds, (north, east) => this.waterIndex.contains(north, east));
       this.visualRoot.add(built.visual);
       const { dressMalecon } = await import("./maleconArt");
       const art = await dressMalecon(

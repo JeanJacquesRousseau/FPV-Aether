@@ -132,7 +132,7 @@ export function buildTerrainSurfaces(
   };
   const emit = (ia: number, ib: number, ic: number, depth: number) => {
     const mixed = waterAt[ia] !== waterAt[ib] || waterAt[ib] !== waterAt[ic];
-    if (mixed && depth < 2) {
+    if (mixed && depth < 4) {
       const mid = (a: number, b: number) => addVertex((norths[a]! + norths[b]!) / 2, (easts[a]! + easts[b]!) / 2);
       const ab = mid(ia, ib);
       const bc = mid(ib, ic);
