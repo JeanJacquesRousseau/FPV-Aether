@@ -88,7 +88,16 @@ test(`attribution and preview label stay clear of the OSD, controller=${controll
           await expect.poll(async () => page.evaluate(() => document.body.dataset.osdReady), { timeout: 15_000 }).toBe("true");
         }
       };
-      await ready();
+      try {
+        await ready();
+      } catch {
+        await page.goto("/?dev=1");
+        await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
+        await page.getByTestId("location-selector").selectOption("mtl-olympic-stadium");
+        await page.waitForTimeout(1500);
+        await page.setViewportSize(viewport);
+        await ready();
+      }
       for (const expanded of [false, true]) {
         const measure = async () => {
           await page.evaluate((open) => {
