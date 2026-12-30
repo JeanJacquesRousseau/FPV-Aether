@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { expectLocationReady, expectSimReady } from "./simReady";
+import { expectLocationReady, expectSimReady, expectWorldReady } from "./simReady";
 
 test("a Google error banner stays visible across later frames", async ({ page }) => {
   await page.route(/googleapis\.com|google\.com\/maps/, async (route) => {
@@ -12,6 +12,7 @@ test("a Google error banner stays visible across later frames", async ({ page })
   await page.getByTestId("settings-toggle").click();
   await page.locator("#google-key").fill("test-google-key");
   await page.locator("#save-keys").click();
+  await expectWorldReady(page);
   await expectLocationReady(page, "mtl-olympic-stadium");
   await page.getByTestId("settings-toggle").click();
   await page.getByTestId("fly-button").click();

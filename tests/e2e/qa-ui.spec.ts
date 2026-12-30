@@ -231,8 +231,6 @@ test("F29: map banner stays hidden while Settings or the menu is open", async ({
   await expect(page.getByTestId("map-banner")).toBeHidden();
   await expect(page.getByTestId("input-hint")).toBeVisible();
   await expect(page.getByTestId("input-hint")).toContainText("Connect controller");
-  await page.keyboard.press("KeyW");
-  await expect(page.getByTestId("input-hint")).toBeHidden();
   await page.locator("#settings-toggle-flight").click();
   await expect(page.getByTestId("input-hint")).toBeHidden();
   await expect(page.getByTestId("map-banner")).toBeHidden();

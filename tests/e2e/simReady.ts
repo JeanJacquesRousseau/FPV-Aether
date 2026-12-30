@@ -16,8 +16,14 @@ export async function expectSimReady(page: Page): Promise<void> {
   }
 }
 
+/** Wait until the map loader has finished and collision is ready at the current pose. */
+export async function expectWorldReady(page: Page): Promise<void> {
+  await expect(page.getByTestId("loading-map")).toBeHidden({ timeout: SIM_READY_TIMEOUT_MS });
+}
+
 /** Location changes reload the world while simReady can stay true from the previous map. */
 export async function expectLocationReady(page: Page, locationId: string): Promise<void> {
+  await expectWorldReady(page);
   await expect
     .poll(
       async () =>
