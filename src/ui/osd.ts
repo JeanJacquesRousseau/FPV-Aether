@@ -52,6 +52,7 @@ export interface OsdUpdate {
   settings: OsdSettings;
   horizon?: { rollDeg: number; offsetPx: number };
   armFlash?: string | null;
+  resetNeeded?: boolean;
 }
 
 const TEXT_HZ = 15;
@@ -141,7 +142,7 @@ export class Osd {
     this.updateAttitude(state, input.mode, input.horizon);
     // A paused flight still has to refresh prompts. The flight timer itself uses input.dt.
     this.textAge += input.dt > 0 ? input.dt : 1 / TEXT_HZ;
-    const promptKey = `${state.armed ? 1 : 0}|${input.hint ?? ""}|${input.signalLost ? 1 : 0}|${input.armFlash ?? ""}`;
+    const promptKey = `${state.armed ? 1 : 0}|${input.hint ?? ""}|${input.signalLost ? 1 : 0}|${input.armFlash ?? ""}|${input.resetNeeded ? 1 : 0}`;
     const promptDirty = promptKey !== this.lastPromptKey;
     const analogPending = settings.look === "analog" && document.body.dataset.osdReady !== "true";
     if (this.textAge < 1 / TEXT_HZ && !promptDirty && !analogPending) return;
@@ -210,10 +211,20 @@ export class Osd {
     const refusal = Boolean(
       prompt &&
         !state.armed &&
-        (prompt.tone !== "info" || prompt.text === "Loading arming when ready"),
+        (prompt.tone !== "info" || prompt.text === "Loading… press Space when ready"),
     );
-    const armingPrompt = !state.armed && !input.signalLost && !input.hint?.startsWith("CRASH");
-    this.setText("osd-armed", armingPrompt && !refusal ? prompt?.text ?? "" : armingPrompt ? "Motors locked" : "");
+    const crashed = Boolean(input.hint?.startsWith("CRASH"));
+    const armingPrompt = !state.armed && !input.signalLost && !crashed;
+    this.setText(
+      "osd-armed",
+      crashed && input.resetNeeded
+        ? "Reset needed"
+        : armingPrompt && !refusal
+          ? prompt?.text ?? ""
+          : armingPrompt
+            ? "Motors locked"
+            : "",
+    );
     this.setText("osd-prompt", flash || refusal ? prompt?.text ?? "" : armingPrompt ? "" : prompt?.text ?? "");
 
     const battery = this.els.get("osd-battery");

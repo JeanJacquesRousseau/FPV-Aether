@@ -158,4 +158,58 @@ test.describe("instant arm feedback", () => {
     await expect.poll(async () => `${await page.getByTestId("osd-armed").innerText()} ${await page.getByTestId("osd-prompt").innerText()}`, { timeout: 60_000 }).toMatch(/Aircraft not level/);
     expect(await page.evaluate(() => (window as unknown as { __AETHER_DEBUG__?: { armed?: boolean } }).__AETHER_DEBUG__?.armed)).toBe(false);
   });
+
+  test("a water crash keeps the Aircraft crashed in water prompt", async ({ page }) => {
+    test.setTimeout(180_000);
+    await flyReady(page);
+    await page.keyboard.down("Space");
+    await page.keyboard.up("Space");
+    await expect.poll(async () => page.evaluate(() => (window as unknown as { __AETHER_DEBUG__?: { armed?: boolean } }).__AETHER_DEBUG__?.armed), { timeout: 60_000 }).toBe(true);
+
+    const heightM = async () => {
+      const z = await page.evaluate(() => (window as unknown as { __AETHER_DEBUG__?: { position?: { z: number } } }).__AETHER_DEBUG__?.position?.z ?? 0);
+      return -z;
+    };
+    await page.keyboard.down("KeyR");
+    await expect.poll(heightM, { timeout: 60_000 }).toBeGreaterThan(6);
+    await page.keyboard.up("KeyR");
+
+    const start = await page.evaluate(() => (window as unknown as { __AETHER_DEBUG__?: { position?: { x: number; y: number } } }).__AETHER_DEBUG__?.position);
+    await page.keyboard.down("KeyW");
+    await expect.poll(async () => {
+      const pos = await page.evaluate(() => (window as unknown as { __AETHER_DEBUG__?: { position?: { x: number; y: number } } }).__AETHER_DEBUG__?.position);
+      return Math.hypot((pos?.x ?? 0) - (start?.x ?? 0), (pos?.y ?? 0) - (start?.y ?? 0));
+    }, { timeout: 90_000 }).toBeGreaterThan(180);
+    await page.keyboard.up("KeyW");
+
+    await page.keyboard.down("KeyF");
+    await expect.poll(async () => page.evaluate(() => (window as unknown as { __AETHER_DEBUG__?: { crashHint?: string | null } }).__AETHER_DEBUG__?.crashHint ?? ""), { timeout: 90_000 }).toMatch(/^CRASH/);
+    await page.keyboard.up("KeyF");
+    const crashHint = await page.evaluate(() => (window as unknown as { __AETHER_DEBUG__?: { crashHint?: string | null } }).__AETHER_DEBUG__?.crashHint ?? "");
+    expect(crashHint).toBe("CRASH: WATER");
+
+    await expect.poll(async () => page.getByTestId("osd-prompt").innerText(), { timeout: 30_000 }).toBe("Aircraft crashed in water");
+    await expect(page.getByTestId("osd-prompt")).not.toHaveText("Reset needed");
+  });
+
+  test("Space while loading refuses and does not auto-arm when ready", async ({ page }) => {
+    test.setTimeout(180_000);
+    await flyReady(page);
+    await page.evaluate(() => {
+      (window as unknown as { __AETHER_TEST__?: { setWorldReadyHold: (hold: boolean) => void } }).__AETHER_TEST__?.setWorldReadyHold(true);
+    });
+    await page.keyboard.down("Space");
+    await page.keyboard.up("Space");
+    await expect.poll(async () => `${await page.getByTestId("osd-armed").innerText()} ${await page.getByTestId("osd-prompt").innerText()}`, { timeout: 30_000 }).toMatch(/Loading… press Space when ready/);
+    expect(await page.evaluate(() => (window as unknown as { __AETHER_DEBUG__?: { armed?: boolean } }).__AETHER_DEBUG__?.armed)).toBe(false);
+    await page.evaluate(() => {
+      (window as unknown as { __AETHER_TEST__?: { setWorldReadyHold: (hold: boolean) => void } }).__AETHER_TEST__?.setWorldReadyHold(false);
+    });
+    await expect(page.getByTestId("loading-map")).toBeHidden({ timeout: 45_000 });
+    await page.waitForTimeout(500);
+    expect(await page.evaluate(() => (window as unknown as { __AETHER_DEBUG__?: { armed?: boolean } }).__AETHER_DEBUG__?.armed)).toBe(false);
+    await page.keyboard.down("Space");
+    await page.keyboard.up("Space");
+    await expect.poll(async () => page.evaluate(() => (window as unknown as { __AETHER_DEBUG__?: { armed?: boolean } }).__AETHER_DEBUG__?.armed), { timeout: 60_000 }).toBe(true);
+  });
 });

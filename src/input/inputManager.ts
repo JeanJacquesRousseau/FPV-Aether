@@ -158,18 +158,6 @@ export class InputManager {
     this.armBlockReason = reason;
   }
 
-  /** Arm with the current throttle after a deferred ready-state request. */
-  requestArm(): boolean {
-    if (this.armed) return true;
-    const processed = this.lastProcessed;
-    const throttle = processed?.throttle ?? this.incrementalThrottle;
-    const source = processed?.source ?? "keyboard";
-    const pad = this.readPad();
-    const needsBind = resolveInputConfig(this.settings, pad, this.store).needsBind;
-    this.tryArm(pad, throttle, source, needsBind, false);
-    return this.armed;
-  }
-
   needsBind(): boolean {
     const pad = this.readPad();
     return resolveInputConfig(this.settings, pad, this.store).needsBind;

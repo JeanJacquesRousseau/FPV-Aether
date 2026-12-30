@@ -25,7 +25,7 @@ export function refusalPrompt(reason: string | null): OsdPrompt | null {
     return { text: "Aircraft not level", tone: "warn" };
   }
   if (reason === "LOADING" || reason.startsWith("LOADING")) {
-    return { text: "Loading arming when ready", tone: "warn" };
+    return { text: "Loading… press Space when ready", tone: "warn" };
   }
   if (reason === "RX LOSS / FAILSAFE" || reason === "Signal lost") {
     return { text: "Signal lost", tone: "critical" };
@@ -39,18 +39,22 @@ export function refusalPrompt(reason: string | null): OsdPrompt | null {
   return null;
 }
 
+export function crashClassPrompt(crashHint: string | null): OsdPrompt {
+  // The DJI FPV UM lists goggle warnings such as "Warning: Height limit reached"
+  // and does not print a crash or tip-over prompt. These two lines keep those cases distinct.
+  if (crashHint?.includes("TIP")) return { text: "Aircraft tipped over", tone: "critical" };
+  const water = crashHint?.includes("WATER");
+  return { text: water ? "Aircraft crashed in water" : "Aircraft crashed", tone: "critical" };
+}
+
 export function resolvePrompt(input: PromptInput): OsdPrompt | null {
+  if (input.crashed || input.crashHint?.startsWith("CRASH") || input.armHint?.startsWith("CRASH")) {
+    return crashClassPrompt(input.crashHint ?? input.armHint);
+  }
   const refused = refusalPrompt(input.armHint);
   if (refused && input.armHint !== "BIND AXES") return refused;
   if (input.armHint?.startsWith("NOT LEVEL")) {
     return { text: "Aircraft not level", tone: "warn" };
-  }
-  if (input.crashed) {
-    // The DJI FPV UM lists goggle warnings such as "Warning: Height limit reached"
-    // and does not print a crash or tip-over prompt. These two lines keep those cases distinct.
-    if (input.crashHint?.includes("TIP")) return { text: "Aircraft tipped over", tone: "critical" };
-    const water = input.crashHint?.includes("WATER");
-    return { text: water ? "Aircraft crashed in water" : "Aircraft crashed", tone: "critical" };
   }
   if (input.signalLost) return { text: "RC signal lost", tone: "critical" };
   if (input.rth) return { text: "Low battery RTH", tone: "critical" };

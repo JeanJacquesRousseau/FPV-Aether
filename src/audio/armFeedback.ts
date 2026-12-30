@@ -4,11 +4,24 @@ let context: AudioContext | null = null;
 let unlocked = false;
 
 function audioContext(): AudioContext | null {
-  if (typeof AudioContext === "undefined" && typeof window === "undefined") return null;
+  if (typeof window === "undefined") return null;
   const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
   if (!Ctor) return null;
-  if (!context) context = new Ctor();
-  return context;
+  try {
+    if (!context) context = new Ctor();
+    return context;
+  } catch {
+    return null;
+  }
+}
+
+function resumeContext(ctx: AudioContext): void {
+  if (ctx.state !== "suspended") return;
+  try {
+    void ctx.resume().catch(() => undefined);
+  } catch {
+    // Autoplay policy can reject resume before a user gesture.
+  }
 }
 
 /** Call from the first user gesture so the context can start. */
@@ -16,7 +29,7 @@ export function unlockArmAudio(): void {
   const ctx = audioContext();
   if (!ctx) return;
   unlocked = true;
-  if (ctx.state === "suspended") void ctx.resume();
+  resumeContext(ctx);
 }
 
 function tone(ctx: AudioContext, startHz: number, endHz: number, durationS: number, gain: number): void {
@@ -36,10 +49,14 @@ function tone(ctx: AudioContext, startHz: number, endHz: number, durationS: numb
 }
 
 export function playArmFeedback(armed: boolean): void {
-  if (!unlocked) unlockArmAudio();
-  const ctx = audioContext();
-  if (!ctx) return;
-  if (ctx.state === "suspended") void ctx.resume();
-  if (armed) tone(ctx, 90, 420, 0.28, 0.07);
-  else tone(ctx, 380, 80, 0.32, 0.06);
+  try {
+    if (!unlocked) unlockArmAudio();
+    const ctx = audioContext();
+    if (!ctx) return;
+    resumeContext(ctx);
+    if (armed) tone(ctx, 90, 420, 0.28, 0.07);
+    else tone(ctx, 380, 80, 0.32, 0.06);
+  } catch {
+    // Blocked audio must not surface as an unhandled rejection or console error.
+  }
 }

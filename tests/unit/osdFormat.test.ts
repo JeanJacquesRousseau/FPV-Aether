@@ -134,6 +134,9 @@ describe("OSD formatters", () => {
       resolvePromptForCharset({ armed: false, crashed: true, crashHint: "CRASH", signalLost: false, batteryBand: "ok", armHint: null, rth: false }),
       resolvePromptForCharset({ armed: false, crashed: true, crashHint: "CRASH: TIP-OVER", signalLost: false, batteryBand: "ok", armHint: null, rth: false }),
       resolvePromptForCharset({ armed: false, crashed: true, crashHint: "CRASH: WATER", signalLost: false, batteryBand: "ok", armHint: null, rth: false }),
+      resolvePromptForCharset({ armed: false, crashed: true, crashHint: "CRASH", signalLost: false, batteryBand: "ok", armHint: "CRASH", rth: false }),
+      resolvePromptForCharset({ armed: false, crashed: true, crashHint: "CRASH: TIP-OVER", signalLost: false, batteryBand: "ok", armHint: "CRASH: TIP-OVER", rth: false }),
+      resolvePromptForCharset({ armed: false, crashed: true, crashHint: "CRASH: WATER", signalLost: false, batteryBand: "ok", armHint: "CRASH: WATER", rth: false }),
       resolvePromptForCharset({ armed: true, crashed: false, crashHint: null, signalLost: false, batteryBand: "ok", armHint: "Leaving the Malecón area", rth: false }),
       resolvePromptForCharset({ armed: true, crashed: false, crashHint: null, signalLost: false, batteryBand: "ok", armHint: null, rth: false, armFlash: "Motors armed" }),
       resolvePromptForCharset({ armed: false, crashed: false, crashHint: null, signalLost: false, batteryBand: "ok", armHint: "LOADING", rth: false }),
@@ -194,7 +197,7 @@ describe("OSD formatters", () => {
     })?.text).toBe("Lower throttle to arm");
     expect(resolvePrompt({
       armed: false, crashed: false, crashHint: null, signalLost: false, batteryBand: "ok", armHint: "LOADING", rth: false,
-    })?.text).toBe("Loading arming when ready");
+    })?.text).toBe("Loading… press Space when ready");
     expect(resolvePrompt({
       armed: true, crashed: false, crashHint: null, signalLost: false, batteryBand: "low", armHint: null, rth: false,
     })?.text).toBe("Aircraft battery low");
@@ -209,6 +212,15 @@ describe("OSD formatters", () => {
     })?.text).toBe("Aircraft tipped over");
     expect(resolvePrompt({
       armed: false, crashed: true, crashHint: "CRASH", signalLost: false, batteryBand: "ok", armHint: null, rth: false,
+    })?.text).toBe("Aircraft crashed");
+    expect(resolvePrompt({
+      armed: false, crashed: true, crashHint: "CRASH: WATER", signalLost: false, batteryBand: "ok", armHint: "CRASH: WATER", rth: false,
+    })?.text).toBe("Aircraft crashed in water");
+    expect(resolvePrompt({
+      armed: false, crashed: true, crashHint: "CRASH: TIP-OVER", signalLost: false, batteryBand: "ok", armHint: "CRASH: TIP-OVER", rth: false,
+    })?.text).toBe("Aircraft tipped over");
+    expect(resolvePrompt({
+      armed: false, crashed: true, crashHint: "CRASH", signalLost: false, batteryBand: "ok", armHint: "CRASH", rth: false,
     })?.text).toBe("Aircraft crashed");
     expect(resolvePrompt({
       armed: false, crashed: false, crashHint: null, signalLost: true, batteryBand: "ok", armHint: null, rth: false,
