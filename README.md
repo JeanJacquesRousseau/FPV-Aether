@@ -11,10 +11,13 @@ npm run dev
 
 Open the local URL Vite prints. `npm install` and `npm run build` copy Draco and Basis decoders into `public/` for 3D Tiles, so a production static build includes them.
 
+The default build is served from `/`. Set `AETHER_BASE` (for example `/fpv/`) to host the same app under a sub-path. Runtime fetches, workers, fonts, maps, and `/version.json` follow `import.meta.env.BASE_URL`.
+
 | Script | Purpose |
 | --- | --- |
 | `npm run dev` | Vite dev server |
 | `npm run build` | Typecheck and production build |
+| `npm run build:cf` | Production build for Cloudflare under `/fpv/` into `dist-cf/` |
 | `npm test` | Vitest unit tests |
 | `npm run e2e` | Playwright smoke test |
 | `npm run e2e:osd` | Production-build OSD visual tests |

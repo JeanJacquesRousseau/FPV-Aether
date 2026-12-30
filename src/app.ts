@@ -63,6 +63,7 @@ import {
 } from "./release/profile";
 import { PUERTO_PLATA_CALM_SUNNY } from "./environment/releasePreset";
 import { BUILD_SHA } from "./buildInfo";
+import { appBaseUrl, assetUrl } from "./assetUrl";
 
 export async function startApp(): Promise<void> {
   const canvas = requireElement<HTMLCanvasElement>("sim-canvas");
@@ -1015,6 +1016,8 @@ export async function startApp(): Promise<void> {
       flying,
       simTimeS: loop ? loop.getCurrentState().time : 0,
       envTimeS: envModel.state.timeS,
+      baseUrl: appBaseUrl(),
+      versionUrl: assetUrl("/version.json"),
     };
   }
 
@@ -1195,7 +1198,7 @@ function renderAttributions(open: Attribution[], google: Attribution[]): void {
   for (const item of items) {
     if (item.type === "image") {
       const img = document.createElement("img");
-      img.src = item.url;
+      img.src = assetUrl(item.url);
       img.alt = item.alt;
       img.height = 18;
       detail.append(img);

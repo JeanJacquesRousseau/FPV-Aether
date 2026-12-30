@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { assetUrl } from "../assetUrl";
 import {
   AIRCRAFT_CLASSES,
   aircraftParamsSchema,
@@ -381,7 +382,7 @@ export function parseAircraftCatalog(data: unknown): AircraftCatalog {
 }
 
 export async function loadAircraftCatalog(url = "/data/aircraft.json"): Promise<AircraftCatalog> {
-  const response = await fetch(url);
+  const response = await fetch(assetUrl(url));
   if (!response.ok) {
     throw new Error(`Failed to load aircraft catalog (${response.status})`);
   }

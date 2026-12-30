@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { assetUrl } from "../assetUrl";
 import { geoToNed } from "../coords/geo";
 import { pointInRing, SEAWALL_RAIL_TOP_M, type MaleconHeroData } from "./maleconHero";
 import type { SurfaceWay } from "./surfaceMaterial";
@@ -68,7 +69,7 @@ async function loadTextures(): Promise<Record<string, THREE.Texture | null>> {
   const load = (name: string) =>
     new Promise<THREE.Texture | null>((resolve) => {
       loader.load(
-        `${TEXTURE_ROOT}/${name}.webp`,
+        assetUrl(`${TEXTURE_ROOT}/${name}.webp`),
         (texture) => {
           texture.colorSpace = THREE.SRGBColorSpace;
           texture.wrapS = THREE.RepeatWrapping;

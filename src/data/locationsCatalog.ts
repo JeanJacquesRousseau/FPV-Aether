@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { assetUrl } from "../assetUrl";
 import { spawnAltitudeM } from "../coords/geo";
 
 const frameSchema = z.object({
@@ -100,7 +101,7 @@ export function parseLocationsCatalog(data: unknown): LocationsCatalog {
 }
 
 export async function loadLocationsCatalog(url = "/data/locations.json"): Promise<LocationsCatalog> {
-  const response = await fetch(url);
+  const response = await fetch(assetUrl(url));
   if (!response.ok) {
     throw new Error(`Failed to load locations catalog (${response.status})`);
   }
