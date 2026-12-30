@@ -130,6 +130,8 @@ describe("Malecón shore stays dry", () => {
       if (north >= 1120 || east >= 2120 || east <= -1520) outside += 1;
     }
     expect(outside).toBeGreaterThan(0);
+    const seaMaterial = sea.material as THREE.MeshStandardMaterial;
+    expect(seaMaterial.polygonOffset).toBe(true);
 
     const normal = sea.geometry.getAttribute("normal");
     expect(normal).toBeTruthy();
@@ -176,6 +178,40 @@ describe("Malecón shore stays dry", () => {
     expect(example!.elevationM).toBeGreaterThan(1.5);
     world.unload();
   }, 60_000);
+
+  it("matches render and collision on the raised outer coastal fringe", async () => {
+    const world = await loadWorld();
+    const dem = decodeTerrainBin(readFileSync(join(root, "public/maps/puerto-plata/terrain.bin")).buffer);
+    const visual = world.getRoot().getObjectByName("geodata-visual");
+    expect(visual).toBeTruthy();
+    const samples: Array<[number, number]> = [[1179, -1860]];
+    for (let north = 1139; north <= 1229; north += 10) {
+      for (let east = -1890; east <= -1590; east += 10) samples.push([north, east]);
+    }
+    for (let north = -1921; north <= -1251; north += 10) {
+      for (let east = 2159; east <= 2979; east += 10) samples.push([north, east]);
+    }
+    let raised = 0;
+    for (const [north, east] of samples) {
+      if (sampleTerrainHeight(dem, north, east) !== null) continue;
+      const hit = firstRenderHit(visual!, north, east);
+      if (!hit || hit.water || hit.elevationM <= 0) continue;
+      const ground = world.sampleGround(north, east);
+      const collision = world.queryCollision({ x: north, y: east, z: -40 }, { x: 0, y: 0, z: 1 }, 80);
+      expect(ground.loaded && !ground.water, `${north},${east} sampleGround land`).toBe(true);
+      expect(collision?.surface, `${north},${east} collision surface`).not.toBe("water");
+      const groundElev = ground.down === null ? Number.NaN : ORIGIN_ELEV_M - ground.down;
+      const hitElev = collision ? ORIGIN_ELEV_M - collision.point.z : Number.NaN;
+      expect(Math.abs(hit!.elevationM - groundElev), `${north},${east} sample height`).toBeLessThanOrEqual(0.1);
+      expect(Math.abs(hit!.elevationM - hitElev), `${north},${east} ray height`).toBeLessThanOrEqual(0.1);
+      raised += 1;
+    }
+    expect(raised).toBeGreaterThanOrEqual(111);
+    const repro = world.queryCollision({ x: 1179, y: -1860, z: -40 }, { x: 0, y: 0, z: 1 }, 80);
+    expect(repro?.surface).not.toBe("water");
+    expect(ORIGIN_ELEV_M - (repro?.point.z ?? 0)).toBeGreaterThan(1);
+    world.unload();
+  }, 120_000);
 
   it("applies the calm-sea material to water chunks streamed in later", async () => {
     const world = await loadWorld();

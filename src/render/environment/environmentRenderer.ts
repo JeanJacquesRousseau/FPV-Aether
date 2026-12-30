@@ -726,6 +726,7 @@ export class EnvironmentRenderer {
     this.seaRevision = worldEnvironmentRevision(this.world);
     const sampler = waterDepthSampler(this.world);
     this.seaMaterials = applyCalmSea(this.world.getRoot(), {}, sampler);
+    biasOpenSeaSheet(this.world.getRoot());
     const table = materialTableFromWorld(this.world);
     applyMapMaterialAlbedos(this.world.getRoot(), table);
     this.mapGroundAlbedo = meanTableAlbedo(table);
@@ -746,6 +747,7 @@ export class EnvironmentRenderer {
     if (revision === this.seaRevision) return;
     this.seaRevision = revision;
     const created = applyCalmSea(this.world.getRoot(), {}, waterDepthSampler(this.world));
+    biasOpenSeaSheet(this.world.getRoot());
     if (created.length === 0) return;
     this.seaMaterials.push(...created);
     if (this.releaseSky) {
@@ -920,6 +922,17 @@ function createSkyDome(): THREE.Mesh {
 function waterDepthSampler(world: World): WaterDepthSampler | null {
   const candidate = world as World & { getWaterDepth?: (north: number, east: number) => number | null };
   return typeof candidate.getWaterDepth === "function" ? (n, e) => candidate.getWaterDepth!(n, e) : null;
+}
+
+function biasOpenSeaSheet(root: THREE.Object3D): void {
+  const mesh = root.getObjectByName("malecon-open-sea");
+  if (!(mesh instanceof THREE.Mesh)) return;
+  const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+  for (const material of materials) {
+    material.polygonOffset = true;
+    material.polygonOffsetFactor = 1;
+    material.polygonOffsetUnits = 2;
+  }
 }
 
 function worldEnvironmentRevision(world: World): number {
