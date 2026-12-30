@@ -26,7 +26,7 @@ export function simulateLink(
   const wander = Math.sin(t * 0.17) * 1.4 + Math.sin(t * 0.041) * 0.6;
   const gpsSats = clampInt(Math.round(20 + wander), 18, 22);
   const quality = link ? clamp(link.quality, 0, 1) : 1;
-  const signalBars = link ? Math.max(0, Math.min(5, Math.round(link.bars))) : 5;
+  const signalBars = link ? Math.max(0, Math.min(4, Math.round(link.bars))) : 4;
   const fade = 1 - quality;
   const bitrateMbps = clamp(49.6 - fade * 18 - (5 - signalBars) * 1.1 + Math.sin(t * 0.3) * 0.25, 18, 50);
   const latencyMs = clamp(28 + fade * 16 + (5 - signalBars) * 1.5 + Math.sin(t * 0.21) * 0.4, 24, 60);

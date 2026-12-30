@@ -51,8 +51,8 @@ describe("F31 wall-clock failsafe grace", () => {
     clock.now = 1210;
     current = pad({ axes: [0, 1, 0, 0], timestamp: 2 });
     input.sample(0.001);
-    expect(input.isArmed()).toBe(false);
-    expect(input.isFailsafe()).toBe(true);
+    expect(input.isArmed()).toBe(true);
+    expect(input.isFailsafe()).toBe(false);
   });
 
   it("recovers from a 150 ms loss when the same pad reconnects promptly", () => {

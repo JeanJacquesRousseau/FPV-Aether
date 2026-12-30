@@ -16,6 +16,7 @@ export interface AnalogFrame {
   timer: string;
   gps: string;
   signalBars: number;
+  videoBars?: number;
   signalTone?: "good" | "weak" | "critical";
   bitrate: string;
   latency: string;
@@ -116,6 +117,7 @@ export class AnalogOsd {
       timer: frame.timer,
       gps: frame.gps,
       signalBars: frame.signalBars,
+      videoBars: frame.videoBars,
       bitrate: frame.bitrate,
       latency: frame.latency,
       rec: frame.rec,

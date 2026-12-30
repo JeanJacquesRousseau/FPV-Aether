@@ -54,8 +54,8 @@ describe("F33 loss timestamp during a frame stall", () => {
     current = pad({ timestamp: 2 });
     listeners.get("gamepadconnected")?.({ gamepad: { id: current.id, index: 0 } });
     input.sample(0.001);
-    expect(input.isArmed()).toBe(false);
-    expect(input.isFailsafe()).toBe(true);
+    expect(input.isArmed()).toBe(true);
+    expect(input.isFailsafe()).toBe(false);
   });
 
   it("failsafes a silent loss whose last present frame is older than the grace", () => {
@@ -76,7 +76,7 @@ describe("F33 loss timestamp during a frame stall", () => {
     current = disconnected();
     clock.now = 1150;
     input.sample(0.001);
-    expect(input.isArmed()).toBe(false);
+    expect(input.isArmed()).toBe(true);
     expect(input.isFailsafe()).toBe(true);
   });
 

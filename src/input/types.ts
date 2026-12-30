@@ -42,6 +42,9 @@ export interface InputSettings {
   osdFlightTime: "elapsed" | "remaining";
   trainingOverlays: boolean;
   radioRegion: RadioRegionSetting;
+  rthAltitudeM: number;
+  signalLostAction: "rth" | "hover" | "land";
+  gpsAvailable: boolean;
 }
 
 export interface RawGamepadSnapshot {

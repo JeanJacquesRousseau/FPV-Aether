@@ -53,6 +53,8 @@ export interface OsdUpdate {
   rthCancelHint?: string | null;
   failsafeHover?: boolean;
   linkBars?: number;
+  videoBars?: number;
+  controllerReconnected?: boolean;
   linkQuality?: number;
   tookOff: boolean;
   settings: OsdSettings;
@@ -185,6 +187,7 @@ export class Osd {
       signalLost: input.signalLost,
       weakSignal: Boolean(input.weakSignal),
       controllerDisconnected: Boolean(input.controllerDisconnected),
+      controllerReconnected: Boolean(input.controllerReconnected),
       batteryBand: band,
       armHint: input.hint,
       rth: band === "critical" && homeDist > 30,
@@ -200,7 +203,7 @@ export class Osd {
     this.setText("osd-battery", formatBatteryPercent(soc));
     this.setText("osd-voltage", formatVoltage(volts));
     this.setText("osd-gps", formatGpsSats(link.gpsSats));
-    this.setSignalBars(link.signalBars, linkTone(link.signalBars, input.signalLost || Boolean(input.controllerDisconnected)));
+    this.setSignalBars(link.signalBars, input.videoBars ?? link.signalBars, linkTone(link.signalBars, input.signalLost));
     this.setText("osd-bitrate", formatBitrateMbps(link.bitrateMbps));
     this.setText("osd-latency", formatLatencyMs(link.latencyMs));
     this.setText("osd-rec", state.armed ? "REC" : "");
@@ -234,11 +237,12 @@ export class Osd {
             timer: formatFlightTime(timerSeconds),
             gps: formatGpsSats(link.gpsSats),
             signalBars: link.signalBars,
-            signalTone: linkTone(link.signalBars, input.signalLost || Boolean(input.controllerDisconnected)),
+            videoBars: input.videoBars ?? lastVideoBars(link.signalBars),
+            signalTone: linkTone(Math.min(link.signalBars, input.videoBars ?? link.signalBars), input.signalLost),
             bitrate: formatBitrateMbps(link.bitrateMbps),
             latency: formatLatencyMs(link.latencyMs),
             rec: state.armed,
-            prompt: prompt?.text ? prompt.text.toUpperCase() : null,
+            prompt: prompt?.text ? prompt.text.toUpperCase().replaceAll("△", "TRI").replaceAll("—", "-") : null,
             armed: state.armed,
             homeArrowDeg: homeArrowDeg(attitude.yawRad, state.position, this.home),
             pal: true,
@@ -267,23 +271,19 @@ export class Osd {
     return this.analogLoad;
   }
 
-  private setSignalBars(bars: number, tone: "good" | "weak" | "critical"): void {
+  private setSignalBars(rcBars: number, videoBars: number, tone: "good" | "weak" | "critical"): void {
     const el = this.els.get("osd-signal");
     if (!el) return;
-    const key = `${bars}:${tone}`;
+    const key = `${rcBars}:${videoBars}:${tone}`;
     if (this.lastText.get("osd-signal") === key) return;
     this.lastText.set("osd-signal", key);
     el.replaceChildren();
-    el.dataset.bars = String(bars);
+    el.dataset.bars = String(rcBars);
+    el.dataset.videoBars = String(videoBars);
     el.dataset.tone = tone;
     el.classList.toggle("osd-warn", tone === "weak");
     el.classList.toggle("osd-critical", tone === "critical");
-    for (let i = 1; i <= 5; i++) {
-      const bar = document.createElement("span");
-      bar.className = "osd-signal-bar" + (i <= bars ? " is-on" : "");
-      bar.style.height = `${28 + i * 14}%`;
-      el.append(bar);
-    }
+    el.append(barGroup("RC", rcBars), barGroup("VID", videoBars));
   }
 
   private setText(id: string, value: string): void {
@@ -361,6 +361,26 @@ export class Osd {
     canvas.dataset.testid = "osd-analog-canvas";
     this.root.append(digital, canvas);
   }
+}
+
+function barGroup(label: string, bars: number): HTMLElement {
+  const group = document.createElement("span");
+  group.className = "osd-signal-group";
+  const tag = document.createElement("span");
+  tag.className = "osd-signal-label";
+  tag.textContent = label;
+  group.append(tag);
+  for (let i = 1; i <= 4; i++) {
+    const bar = document.createElement("span");
+    bar.className = "osd-signal-bar" + (i <= bars ? " is-on" : "");
+    bar.style.height = `${34 + i * 16}%`;
+    group.append(bar);
+  }
+  return group;
+}
+
+function lastVideoBars(fallback: number): number {
+  return fallback;
 }
 
 function analogTopInset(frame: HTMLElement): number {

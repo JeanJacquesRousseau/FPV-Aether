@@ -47,6 +47,9 @@ export function defaultSettings(): InputSettings {
     osdFlightTime: "remaining",
     trainingOverlays: false,
     radioRegion: "CE",
+    rthAltitudeM: 30,
+    signalLostAction: "rth",
+    gpsAvailable: true,
   };
 }
 
@@ -129,6 +132,13 @@ function mergeSettings(defaults: InputSettings, parsed: Record<string, unknown>)
   if (parsed.osdFlightTime === "elapsed" || parsed.osdFlightTime === "remaining") next.osdFlightTime = parsed.osdFlightTime;
   if (typeof parsed.trainingOverlays === "boolean") next.trainingOverlays = parsed.trainingOverlays;
   if (parsed.radioRegion === "CE" || parsed.radioRegion === "FCC") next.radioRegion = parsed.radioRegion;
+  if (typeof parsed.rthAltitudeM === "number" && Number.isFinite(parsed.rthAltitudeM)) {
+    next.rthAltitudeM = Math.min(120, Math.max(20, parsed.rthAltitudeM));
+  }
+  if (parsed.signalLostAction === "rth" || parsed.signalLostAction === "hover" || parsed.signalLostAction === "land") {
+    next.signalLostAction = parsed.signalLostAction;
+  }
+  if (typeof parsed.gpsAvailable === "boolean") next.gpsAvailable = parsed.gpsAvailable;
 
   if (isRecord(parsed.buttons)) {
     for (const key of ["arm", "reset", "camera", "debug", "rth"] as const) {

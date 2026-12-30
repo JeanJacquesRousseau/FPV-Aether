@@ -216,6 +216,6 @@ describe("OSD formatters", () => {
     expect(a.latencyMs).toBeGreaterThanOrEqual(24);
     expect(simulateLink(12, 40, true).signalBars).toBe(0);
     expect(simulateLink(12, 1600, false, { bars: 2, quality: 0.3, lost: false }).signalBars).toBe(2);
-    expect(simulateLink(12, 10, false, { bars: 5, quality: 1, lost: false }).signalBars).toBe(5);
+    expect(simulateLink(12, 10, false, { bars: 4, quality: 1, lost: false }).signalBars).toBe(4);
   });
 });

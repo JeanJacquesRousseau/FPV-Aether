@@ -70,6 +70,8 @@ export class InputManager {
   private seenPad = false;
   private failsafe = false;
   private failsafeStage: 0 | 1 | 2 = 0;
+  private throttleGate = false;
+  private reconnectPromptUntilMs = 0;
   private lossStartedMs: number | null = null;
   private requireRearm = false;
   private armBlockReason: string | null = null;
@@ -105,6 +107,7 @@ export class InputManager {
     this.readPad = options.readPad ?? (() => readPreferredGamepad(this.armed ? this.latchedPad : null));
     this.now = options.now ?? (() => (typeof performance === "undefined" ? Date.now() : performance.now()));
     this.failsafeGraceS = options.failsafeGraceS ?? DEFAULT_FAILSAFE_GRACE_S;
+    void this.failsafeGraceS;
     this.beginArmGate();
     target.addEventListener("gamepadconnected", (event) => {
       this.watch.noteConnected(event.gamepad.id, event.gamepad.index);
@@ -153,6 +156,20 @@ export class InputManager {
 
   isFailsafe(): boolean {
     return this.failsafe;
+  }
+
+  isPadLost(): boolean {
+    return this.failsafeStage === 1 || this.failsafe;
+  }
+
+  padLostForS(): number {
+    if (this.lossStartedMs === null) return 0;
+    return Math.max(0, (this.now() - this.lossStartedMs) / 1000);
+  }
+
+  consumeReconnectPrompt(): boolean {
+    if (this.now() > this.reconnectPromptUntilMs) return false;
+    return this.reconnectPromptUntilMs > 0;
   }
 
   getArmBlockReason(): string | null {
@@ -323,7 +340,7 @@ export class InputManager {
     const presence = this.watch.observe(pad, this.now());
     this.timestampWarning = presence.timestampWarning;
     this.notePadConnection(pad);
-    setMappingLocked(this.armed);
+    setMappingLocked(this.armed && !(this.failsafeStage === 1 && this.needsBind()));
     const savedBinding = Boolean(this.store && pad.id && loadPadBindings(this.store, pad.id, pad));
     observeRestProof(pad, this.now(), savedBinding);
 
@@ -410,27 +427,38 @@ export class InputManager {
         pad.connected &&
         this.latchedPad !== null &&
         pad.id === this.latchedPad.id &&
-        pad.index === this.latchedPad.index;
+        pad.index === this.latchedPad.index &&
+        !this.needsBind();
       // Wall-clock grace: a stalled frame that resumes after the grace disarms
       // before any physics step, even if the pad is already back.
-      if (wallElapsedS >= this.failsafeGraceS) {
-        this.enterFailsafeStage2();
-      } else if (samePadBack) {
+      if (samePadBack) {
         this.failsafeStage = 0;
         this.lossStartedMs = null;
         this.eventLossStartMs = null;
         this.requireRearm = false;
         this.failsafe = false;
-      } else if (this.keyboard.takeReset()) {
+        this.throttleGate = true;
+        this.reconnectPromptUntilMs = this.now() + 1500;
+      } else if (wallElapsedS >= 0) {
+        // Pad loss no longer disarms. The aircraft stays armed and the sim
+        // failsafe treats the missing pad as RC signal loss after 3.5 s.
+        this.failsafe = true;
+        this.failsafeStage = 1;
+      }
+      if (this.failsafeStage === 1 && this.keyboard.takeReset()) {
         this.resetFlightState();
         this.latchedEvents.reset = true;
-      } else if (this.lastCommand) {
-        return this.holdLastCommand(pad);
       }
     }
 
+    if (this.failsafeStage === 1 && this.needsBind()) setMappingLocked(false);
     this.syncBindings(pad);
-    if (this.armed && this.lockedBindings) this.bindings = cloneBindings(this.lockedBindings);
+    if (this.armed && !this.needsBind() && pad.connected) {
+      this.lockedBindings = cloneBindings(this.bindings);
+      this.lockedShape = { axes: pad.axes.length, buttons: pad.buttons.length, mapping: pad.mapping };
+    } else if (this.armed && this.lockedBindings && this.failsafeStage !== 1) {
+      this.bindings = cloneBindings(this.lockedBindings);
+    }
     if (this.calibration.phase === "bind") {
       const finished = this.calibration.observeBind(pad);
       if (finished && pad.id) {
@@ -535,16 +563,23 @@ export class InputManager {
     this.prevButtons = pad.buttons;
 
     const stickThrottle = throttle;
-    if (this.failsafe) {
-      throttle = 0;
-      this.armed = false;
-      this.incrementalThrottle = 0;
+    if (this.throttleGate) {
+      const hover = this.flightMode === "acro" || this.flightMode === "manual" ? this.manualHoverThrottle : 0.5;
+      const crossed = (this.lastCommand?.throttle ?? hover) <= hover ? throttle >= hover : throttle <= hover;
+      if (crossed || Math.abs(throttle - hover) < 0.04) this.throttleGate = false;
+      else throttle = hover;
+    }
+    if (this.failsafe && this.failsafeStage === 1) {
+      throttle = this.flightMode === "acro" || this.flightMode === "manual" ? this.manualHoverThrottle : 0.5;
+      roll = 0;
+      pitch = 0;
+      yaw = 0;
     }
 
     if (this.armBlockReason === "BIND AXES" && !resolved.needsBind) this.armBlockReason = null;
     if (this.armBlockReason === "THROTTLE" && stickThrottle <= ARM_THROTTLE_MAX) this.armBlockReason = null;
 
-    if (armToggle) {
+    if (armToggle && this.failsafeStage !== 1) {
       this.tryArm(pad, stickThrottle, source, resolved.needsBind, presence.lost);
     }
     if (reset) {
@@ -583,6 +618,7 @@ export class InputManager {
       rthPressed,
       rthHeldS: this.rthHeldS,
     };
+    if (this.failsafeStage === 1) return this.holdHoverCommand(pad);
     this.lastCommand = command;
     return command;
   }
@@ -675,39 +711,35 @@ export class InputManager {
     }
   }
 
-  private enterFailsafeStage2(): void {
-    this.failsafe = true;
-    this.failsafeStage = 2;
-    this.requireRearm = true;
-    this.lossStartedMs = null;
-    this.eventLossStartMs = null;
-    this.lockedBindings = null;
-    this.lockedShape = null;
-    this.armed = false;
-    this.incrementalThrottle = 0;
-    const lostId = this.latchedPad?.id;
-    const lostIndex = this.latchedPad?.index;
-    this.latchedPad = null;
-    this.watch.reset();
-    this.beginArmGate();
-    if (lostId) dropConfirmedLayout(lostId, lostIndex);
-    setMappingLocked(false);
-  }
-
-  private holdLastCommand(pad: RawGamepadSnapshot): PilotCommand {
-    const held = this.lastCommand!;
+  private holdHoverCommand(pad: RawGamepadSnapshot): PilotCommand {
+    const hover = this.flightMode === "acro" || this.flightMode === "manual" ? this.manualHoverThrottle : 0.5;
     this.lastProcessed = {
-      throttle: held.throttle,
-      yaw: held.yaw,
-      pitch: held.pitch,
-      roll: held.roll,
-      armed: true,
+      throttle: hover,
+      yaw: 0,
+      pitch: 0,
+      roll: 0,
+      armed: this.armed,
       raw: pad,
-      processedAxes: this.lastProcessed?.processedAxes ?? { throttle: 0, yaw: 0, pitch: 0, roll: 0 },
+      processedAxes: { throttle: 0, yaw: 0, pitch: 0, roll: 0 },
       keyboardActive: false,
       source: "gamepad",
     };
-    return { ...held, armToggle: false, reset: false, cameraToggle: false, debugToggle: false, modeToggle: false, hudToggle: false, rthPressed: false, rthHeldS: 0 };
+    const command = {
+      throttle: hover,
+      roll: 0,
+      pitch: 0,
+      yaw: 0,
+      armToggle: false,
+      reset: false,
+      cameraToggle: false,
+      debugToggle: false,
+      modeToggle: false,
+      hudToggle: false,
+      rthPressed: false,
+      rthHeldS: 0,
+    };
+    this.lastCommand = command;
+    return command;
   }
 
   private syncBindings(pad: RawGamepadSnapshot): void {

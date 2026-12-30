@@ -36,7 +36,7 @@ test("link quality HUD, failsafe RTH, restore, and cancel", async ({ page }) => 
   await page.keyboard.up("KeyW");
 
   await expect(page.locator("#osd-signal")).toHaveAttribute("data-tone", "good");
-  await expect(page.locator("#osd-signal .osd-signal-bar.is-on")).toHaveCount(5);
+  await expect(page.locator("#osd-signal")).toHaveAttribute("data-bars", "4");
 
   await hook(page, "setLinkQuality", 0.3);
   await expect(page.getByTestId("osd-prompt")).toHaveText("Weak signal");
@@ -48,7 +48,7 @@ test("link quality HUD, failsafe RTH, restore, and cancel", async ({ page }) => 
   await expect.poll(async () => page.evaluate(() => (window as unknown as { __AETHER_DEBUG__?: { rthActive?: boolean } }).__AETHER_DEBUG__?.rthActive), { timeout: 8000 }).toBe(true);
 
   await hook(page, "setLinkQuality", 1);
-  await expect(page.getByTestId("osd-prompt")).toHaveText(/RTH — press G to cancel/);
+  await expect(page.getByTestId("osd-prompt")).toHaveText(/Signal restored — press G to cancel RTH/);
   await page.keyboard.press("KeyG");
   await expect.poll(async () => page.evaluate(() => (window as unknown as { __AETHER_DEBUG__?: { rthActive?: boolean } }).__AETHER_DEBUG__?.rthActive)).toBe(false);
 

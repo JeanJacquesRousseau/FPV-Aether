@@ -33,10 +33,13 @@ export interface LinkQualitySample {
   quality: number;
   rawQuality: number;
   bars: number;
+  videoBars: number;
+  videoQuality: number;
   lost: boolean;
   weak: boolean;
   distanceM: number;
   obstructions: number;
+  blocker: string | null;
   region: RadioRegion;
 }
 
@@ -48,6 +51,8 @@ export interface LinkQualityInput {
   dt: number;
   /** Test override in 0..1. When set, path loss and raycasts are skipped. */
   forcedQuality?: number | null;
+  forcedVideoQuality?: number | null;
+  pilot?: Vec3 | null;
 }
 
 export function pathLossDb(distanceM: number, exponent = PATH_LOSS_EXPONENT): number {
@@ -55,22 +60,40 @@ export function pathLossDb(distanceM: number, exponent = PATH_LOSS_EXPONENT): nu
   return 10 * exponent * Math.log10(d);
 }
 
-export function losQuality(distanceM: number, region: RadioRegion): number {
-  const range = DJI_FPV_RANGE_M[region];
-  const d = Math.max(0, distanceM);
-  if (d <= range) return 1;
+export function losQuality(distanceM: number, region: RadioRegion, video = false): number {
+  const range = DJI_FPV_RANGE_M[region] * (video ? 0.92 : 1);
+  const d = Number.isFinite(distanceM) ? Math.max(0, distanceM) : range + 1;
+  if (d <= range) {
+    const frac = d / range;
+    // Clear LOS stays connected through the published range, with a gentle log fade.
+    return clamp01(1 - 0.18 * Math.log10(1 + 9 * frac));
+  }
   const extraDb = pathLossDb(d) - pathLossDb(range);
-  return clamp01(1 - extraDb / POST_RANGE_FADE_DB);
+  return clamp01(0.2 - extraDb / POST_RANGE_FADE_DB);
 }
 
-export function barsFromQuality(quality: number, previousBars = 5): number {
+export const RC_BAR_THRESHOLDS = [0.25, 0.5, 0.75, 1] as const;
+export const VIDEO_BAR_THRESHOLDS = [0.2, 0.42, 0.66, 0.9] as const;
+
+export function barsFromQuality(quality: number, previousBars = 4): number {
   const q = clamp01(quality);
-  const rising = [0.12, 0.28, 0.44, 0.6, 0.78];
-  const falling = [0.08, 0.22, 0.38, 0.54, 0.72];
-  let bars = previousBars;
-  while (bars < 5 && q >= rising[bars]!) bars += 1;
+  const rising = [0.1, 0.28, 0.48, 0.7];
+  const falling = [0.06, 0.22, 0.42, 0.64];
+  let bars = Math.min(4, previousBars);
+  while (bars < 4 && q >= rising[bars]!) bars += 1;
   while (bars > 0 && q < falling[bars - 1]!) bars -= 1;
   return bars;
+}
+
+export function barsFromDistance(distanceM: number, region: RadioRegion, video = false): number {
+  const range = DJI_FPV_RANGE_M[region];
+  const cuts = video ? VIDEO_BAR_THRESHOLDS : RC_BAR_THRESHOLDS;
+  if (distanceM > range) return 0;
+  const frac = Math.max(0, distanceM) / range;
+  if (frac < cuts[0]) return 4;
+  if (frac < cuts[1]) return 3;
+  if (frac < cuts[2]) return 2;
+  return 1;
 }
 
 export function fresnelRadiusM(distanceM: number): number {
@@ -130,31 +153,46 @@ export function antennaAtHome(home: Vec3, world?: CollisionWorld | null): Vec3 {
 
 export class LinkQualityTracker {
   private filtered = 1;
-  private bars = 5;
+  private bars = 4;
+  private videoBars = 4;
+  lastLosMs = 0;
+  lastRaycasts = 0;
+  private losAgeS = 1;
+  private cachedHits = 0;
+  private cachedSoft = 0;
+  private cachedBlocker: string | null = null;
   private lost = false;
   private last: LinkQualitySample = {
     quality: 1,
     rawQuality: 1,
-    bars: 5,
+    bars: 4,
+    videoBars: 4,
+    videoQuality: 1,
     lost: false,
     weak: false,
     distanceM: 0,
     obstructions: 0,
+    blocker: null,
     region: "CE",
   };
 
   reset(): void {
     this.filtered = 1;
-    this.bars = 5;
+    this.bars = 4;
+    this.videoBars = 4;
     this.lost = false;
+    this.losAgeS = 1;
     this.last = {
       quality: 1,
       rawQuality: 1,
-      bars: 5,
+      bars: 4,
+      videoBars: 4,
+      videoQuality: 1,
       lost: false,
       weak: false,
       distanceM: 0,
       obstructions: 0,
+      blocker: null,
       region: "CE",
     };
   }
@@ -164,27 +202,55 @@ export class LinkQualityTracker {
   }
 
   step(input: LinkQualityInput): LinkQualitySample {
-    const distanceM = Math.hypot(input.craft.x - input.home.x, input.craft.y - input.home.y, input.craft.z - input.home.z);
+    const pilot = input.pilot ?? antennaAtHome(input.home, input.world);
+    const distanceM = Math.hypot(input.craft.x - pilot.x, input.craft.y - pilot.y, input.craft.z - pilot.z);
     let raw: number;
+    let videoRaw: number;
     let obstructions = 0;
     if (input.forcedQuality !== undefined && input.forcedQuality !== null) {
       raw = clamp01(input.forcedQuality);
+      videoRaw = input.forcedVideoQuality == null ? raw : clamp01(input.forcedVideoQuality);
     } else {
-      raw = losQuality(distanceM, input.region);
-      const antenna = antennaAtHome(input.home, input.world);
-      const observed = countObstructions(input.world, antenna, input.craft);
-      obstructions = observed.hits;
-      raw = clamp01(raw - observed.hits * OBSTRUCTION_LOSS - observed.fresnelSoft * FRESNEL_SOFT_LOSS);
+      raw = losQuality(distanceM, input.region, false);
+      videoRaw = losQuality(distanceM, input.region, true);
+      this.losAgeS += Math.max(0, input.dt);
+      if (this.losAgeS >= 0.1) {
+        const t0 = typeof performance !== "undefined" ? performance.now() : 0;
+        const observed = countObstructions(input.world, pilot, input.craft);
+        this.lastLosMs = typeof performance !== "undefined" ? performance.now() - t0 : 0;
+        this.lastRaycasts = observed.hits + 1;
+        this.cachedHits = observed.hits;
+        this.cachedSoft = observed.fresnelSoft;
+        this.cachedBlocker = observed.hits > 0 ? "obstruction" : null;
+        this.losAgeS = 0;
+      }
+      obstructions = this.cachedHits;
+      const penalty = this.cachedHits * OBSTRUCTION_LOSS + this.cachedSoft * FRESNEL_SOFT_LOSS;
+      raw = clamp01(raw - penalty);
+      videoRaw = clamp01(videoRaw - penalty * 1.15);
       const ground = input.world ? groundDownAt(input.world, input.craft.x, input.craft.y) : null;
       const agl = ground === null ? -input.craft.z : ground - input.craft.z;
-      if (observed.hits > 0 && agl < 2.5) raw = clamp01(raw - LOW_ALTITUDE_BLOCK_LOSS);
+      if (this.cachedHits > 0 && agl < 2.5) {
+        raw = clamp01(raw - LOW_ALTITUDE_BLOCK_LOSS);
+        videoRaw = clamp01(videoRaw - LOW_ALTITUDE_BLOCK_LOSS);
+      }
+      if (distanceM <= DJI_FPV_RANGE_M[input.region] && this.cachedHits === 0) {
+        raw = Math.max(raw, 0.22);
+      }
     }
 
     const dt = Math.max(0, input.dt);
     const forced = input.forcedQuality !== undefined && input.forcedQuality !== null;
     const alpha = forced || dt <= 0 ? 1 : 1 - Math.exp(-dt / LINK_FILTER_TAU_S);
     this.filtered = this.filtered + (raw - this.filtered) * alpha;
-    this.bars = barsFromQuality(this.filtered, this.bars);
+    this.bars = input.forcedQuality == null ? barsFromDistance(distanceM, input.region, false) : barsFromQuality(this.filtered, this.bars);
+    this.videoBars = input.forcedVideoQuality == null && input.forcedQuality == null
+      ? barsFromDistance(distanceM, input.region, true)
+      : barsFromQuality(videoRaw, this.videoBars);
+    if (this.cachedHits > 0 && input.forcedQuality == null) {
+      this.bars = Math.min(this.bars, barsFromQuality(this.filtered, this.bars));
+      this.videoBars = Math.min(this.videoBars, barsFromQuality(videoRaw, this.videoBars));
+    }
     if (!this.lost && this.filtered < LINK_LOSS_QUALITY) this.lost = true;
     if (this.lost && this.filtered > LINK_RESTORE_QUALITY) this.lost = false;
 
@@ -192,10 +258,13 @@ export class LinkQualityTracker {
       quality: this.filtered,
       rawQuality: raw,
       bars: this.lost ? 0 : this.bars,
+      videoBars: this.lost ? 0 : this.videoBars,
+      videoQuality: videoRaw,
       lost: this.lost,
-      weak: !this.lost && this.filtered < LINK_WEAK_QUALITY,
+      weak: !this.lost && (this.bars <= 2 || this.filtered < LINK_WEAK_QUALITY),
       distanceM,
       obstructions,
+      blocker: this.cachedBlocker,
       region: input.region,
     };
     return this.snapshot();

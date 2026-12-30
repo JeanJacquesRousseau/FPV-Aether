@@ -5,6 +5,7 @@ export interface PromptInput {
   signalLost: boolean;
   weakSignal?: boolean;
   controllerDisconnected?: boolean;
+  controllerReconnected?: boolean;
   batteryBand: "ok" | "low" | "critical";
   armHint: string | null;
   rth: boolean;
@@ -30,6 +31,7 @@ export function resolvePrompt(input: PromptInput): OsdPrompt | null {
   }
   if (input.controllerDisconnected) return { text: "Controller disconnected", tone: "critical" };
   if (input.rthCancelHint) return { text: input.rthCancelHint, tone: "warn" };
+  if (input.controllerReconnected) return { text: "Controller reconnected", tone: "info" };
   if (input.signalLost) return { text: input.failsafeHover ? "Signal lost" : "Signal lost. RTH", tone: "critical" };
   if (input.rth) return { text: "Low battery RTH", tone: "critical" };
   if (input.weakSignal) return { text: "Weak signal", tone: "warn" };

@@ -1,52 +1,77 @@
 /**
- * DJI FPV Failsafe RTH state machine.
- * UM p.18: Failsafe RTH after RC signal lost for more than 3.5 s if home is recorded.
- * Restore alone continues RTH; the pilot cancels with the RTH button.
+ * DJI FPV Failsafe RTH.
+ * UM p.18: after RC loss longer than 3.5 s, retrace about 50 m, then Straight Line RTH.
+ * Restoring the signal switches to Straight Line RTH and does not cancel it.
+ * UM p.19 distance bands and p.36 signal-lost action.
  */
-import type { FlightInputs, RigidBodyState, Vec3 } from "../physics/types";
-import { FAILSAFE_LOSS_S, RTH_ALTITUDE_M } from "./failsafeConstants";
+import type { CollisionWorld, FlightInputs, RigidBodyState, Vec3 } from "../physics/types";
+import {
+  FAILSAFE_LOSS_S,
+  RTH_CLOSE_M,
+  RTH_CRUISE_SPEED_MPS,
+  RTH_MID_M,
+  RTH_MID_SPEED_MPS,
+  RTH_RETRACE_M,
+} from "./failsafeConstants";
 
-export { FAILSAFE_LOSS_S, RTH_ALTITUDE_M };
-
-export type FailsafePhase = "idle" | "pending" | "rth-brake" | "rth-climb" | "rth-cruise" | "rth-land" | "hover" | "land";
+export type SignalLostAction = "rth" | "hover" | "land";
+export type FailsafePhase =
+  | "idle"
+  | "pending"
+  | "rth-retrace"
+  | "rth-climb"
+  | "rth-cruise"
+  | "rth-land"
+  | "hover"
+  | "land";
 
 export interface FailsafeStepInput {
   dt: number;
   armed: boolean;
   homeRecorded: boolean;
+  gpsAvailable: boolean;
   linkLost: boolean;
   linkRestored: boolean;
   rthPressed: boolean;
   rthHeldS: number;
   flightMode: string;
+  signalLostAction: SignalLostAction;
+  rthAltitudeM: number;
   state: RigidBodyState;
   home: Vec3;
+  route: Vec3[];
+  world?: CollisionWorld | null;
 }
 
 export interface FailsafeStepResult {
   phase: FailsafePhase;
   rthActive: boolean;
   hoverActive: boolean;
-  prompt: "weak" | "lost-rth" | "rth-cancel" | "hover" | null;
+  prompt: "lost-rth" | "rth-cancel" | "hover" | "land" | null;
   override: FlightInputs | null;
   switchToNormal: boolean;
   disarm: boolean;
+  rthStarts: number;
 }
 
-const BRAKE_S = 0.6;
 const HOLD_RTH_S = 1;
 
 export class FailsafeRthController {
   phase: FailsafePhase = "idle";
+  rthStarts = 0;
   private lossS = 0;
-  private brakeS = 0;
+  private retraceLeftM = RTH_RETRACE_M;
+  private straight = false;
   private manualRth = false;
+  private hoverS = 0;
 
   reset(): void {
     this.phase = "idle";
     this.lossS = 0;
-    this.brakeS = 0;
+    this.retraceLeftM = RTH_RETRACE_M;
+    this.straight = false;
     this.manualRth = false;
+    this.hoverS = 0;
   }
 
   isActive(): boolean {
@@ -57,169 +82,200 @@ export class FailsafeRthController {
     const dt = Math.max(0, input.dt);
     if (!input.armed) {
       this.reset();
-      return idleResult();
+      return this.result(input, null, false);
     }
 
     if (input.linkLost) this.lossS += dt;
     else this.lossS = 0;
 
-    const wantManual = input.rthHeldS >= HOLD_RTH_S && !input.linkLost;
-    if (wantManual && (this.phase === "idle" || this.phase === "pending")) {
+    const canCancel = input.linkRestored && input.rthPressed && !input.linkLost;
+    if (this.isActive() && canCancel) {
+      this.reset();
+      return this.result(input, null, false);
+    }
+
+    if ((this.phase === "idle" || this.phase === "pending") && input.rthHeldS >= HOLD_RTH_S && !input.linkLost) {
       this.manualRth = true;
-      this.beginRth();
+      this.beginRth(input);
     }
 
     if (this.phase === "idle" || this.phase === "pending") {
-      if (input.linkLost && this.lossS >= FAILSAFE_LOSS_S) {
-        if (input.homeRecorded) this.beginRth();
-        else this.phase = "hover";
-      } else if (input.linkLost) {
-        this.phase = "pending";
-      } else {
-        this.phase = "idle";
+      if (input.linkLost && this.lossS > FAILSAFE_LOSS_S) this.beginAction(input);
+      else if (input.linkLost) this.phase = "pending";
+      else this.phase = "idle";
+    }
+
+    if (input.linkRestored && isRth(this.phase)) this.straight = true;
+
+    if (this.phase === "hover") {
+      this.hoverS += dt;
+      if (!input.homeRecorded && this.hoverS > 8) this.phase = "land";
+    }
+
+    if (this.phase === "rth-retrace") {
+      this.retraceLeftM -= Math.hypot(input.state.velocity.x, input.state.velocity.y) * dt;
+      if (this.straight || this.retraceLeftM <= 0 || input.route.length < 2) {
+        this.phase = bandPhase(input);
       }
-    } else if (this.phase === "hover" && !input.homeRecorded && input.linkLost) {
-      // Stay hovering until the link returns or the pilot resets.
+    } else if (isRth(this.phase)) {
+      this.phase = bandPhase(input);
     }
 
-    const rthActive = isRthPhase(this.phase);
-    if (rthActive && input.linkRestored && input.rthPressed) {
+    if ((this.phase === "rth-land" || this.phase === "land") && input.state.onGround) {
+      const disarm = true;
       this.reset();
-      return idleResult();
+      return { ...this.result(input, null, false), disarm };
     }
 
-    if (this.phase === "hover" && input.linkRestored && input.rthPressed) {
-      this.reset();
-      return idleResult();
-    }
+    const override = this.isActive() ? guide(this, input) : null;
+    return this.result(input, override, this.isActive() && isManual(input.flightMode));
+  }
 
-    if (this.phase === "rth-brake") {
-      this.brakeS += dt;
-      if (this.brakeS >= BRAKE_S) this.phase = nextRthPhase(input.state, input.home);
-    } else if (isRthPhase(this.phase)) {
-      this.phase = nextRthPhase(input.state, input.home);
+  private beginAction(input: FailsafeStepInput): void {
+    const action = input.signalLostAction;
+    if (action === "hover" || !input.homeRecorded || !input.gpsAvailable) {
+      this.phase = action === "land" ? "land" : "hover";
+      this.hoverS = 0;
+      return;
     }
-
-    if (this.phase === "rth-land" && input.state.onGround) {
-      this.phase = "idle";
-      this.manualRth = false;
-      return { ...idleResult(), disarm: true };
+    if (action === "land") {
+      this.phase = "land";
+      return;
     }
+    this.beginRth(input);
+  }
 
-    const override = this.isActive() ? guide(this.phase, input.state, input.home) : null;
+  private beginRth(input: FailsafeStepInput): void {
+    this.rthStarts += 1;
+    this.retraceLeftM = Math.min(RTH_RETRACE_M, routeLength(input.route));
+    this.straight = input.linkRestored;
+    this.phase = this.straight || this.retraceLeftM < 1 ? bandPhase(input) : "rth-retrace";
+  }
+
+  private result(input: FailsafeStepInput, override: FlightInputs | null, switchToNormal: boolean): FailsafeStepResult {
     return {
       phase: this.phase,
-      rthActive: isRthPhase(this.phase),
+      rthActive: isRth(this.phase),
       hoverActive: this.phase === "hover" || this.phase === "land",
-      prompt: promptFor(this.phase, input.linkLost, input.linkRestored, this.manualRth),
+      prompt: promptFor(this.phase, input.linkLost, this.manualRth),
       override,
-      switchToNormal: this.isActive() && (input.flightMode === "acro" || input.flightMode === "manual"),
+      switchToNormal,
       disarm: false,
+      rthStarts: this.rthStarts,
     };
   }
-
-  private beginRth(): void {
-    this.phase = "rth-brake";
-    this.brakeS = 0;
-  }
 }
 
-export function homeDistanceM(state: RigidBodyState, home: Vec3): number {
-  return Math.hypot(state.position.x - home.x, state.position.y - home.y);
+export function bandPhase(input: Pick<FailsafeStepInput, "state" | "home" | "rthAltitudeM">): FailsafePhase {
+  const dist = Math.hypot(input.state.position.x - input.home.x, input.state.position.y - input.home.y);
+  const height = input.home.z - input.state.position.z;
+  if (dist < RTH_CLOSE_M) return "rth-land";
+  if (dist <= RTH_MID_M) return "rth-cruise";
+  const target = Math.max(input.rthAltitudeM, height);
+  if (height < target - 1) return "rth-climb";
+  return "rth-cruise";
 }
 
-export function heightAboveHomeM(state: RigidBodyState, home: Vec3): number {
-  return home.z - state.position.z;
-}
-
-function nextRthPhase(state: RigidBodyState, home: Vec3): FailsafePhase {
-  const dist = homeDistanceM(state, home);
-  const height = heightAboveHomeM(state, home);
-  if (dist <= 5) return "rth-land";
-  if (dist > 50 && height < RTH_ALTITUDE_M - 1) return "rth-climb";
-  if (dist > 5) return "rth-cruise";
-  return "rth-land";
-}
-
-function guide(phase: FailsafePhase, state: RigidBodyState, home: Vec3): FlightInputs {
+function guide(controller: FailsafeRthController, input: FailsafeStepInput): FlightInputs {
   const hover = 0.5;
-  if (phase === "rth-brake" || phase === "hover") {
-    return stick(hover, 0, 0, 0, true);
+  if (controller.phase === "hover") return stick(hover, 0, 0, 0);
+  if (controller.phase === "land" || controller.phase === "rth-land") {
+    return stick(0.36, 0, 0, yawToward(input.state, input.home));
   }
-  if (phase === "land" || phase === "rth-land") {
-    const dist = homeDistanceM(state, home);
-    const yaw = yawToward(state, home);
-    const pitch = dist > 1.2 ? 0.18 : 0;
-    return stick(0.38, 0, pitch, yaw, true);
+  const avoid = obstacleClimb(input);
+  if (controller.phase === "rth-retrace") {
+    const target = retraceTarget(input.route, RTH_RETRACE_M - controller["retraceLeftM"]);
+    return stick(hover + avoid, 0, 0.35, yawToward(input.state, target));
   }
-  const height = heightAboveHomeM(state, home);
-  const yaw = yawToward(state, home);
-  if (phase === "rth-climb") {
-    const climb = height < RTH_ALTITUDE_M ? 0.72 : hover;
-    return stick(climb, 0, 0.05, yaw, true);
+  const dist = Math.hypot(input.state.position.x - input.home.x, input.state.position.y - input.home.y);
+  const height = input.home.z - input.state.position.z;
+  const yaw = yawToward(input.state, input.home);
+  if (controller.phase === "rth-climb") {
+    return stick(0.74 + avoid, 0, 0.02, yaw);
   }
-  const dist = homeDistanceM(state, home);
-  const pitch = dist > 50 ? 0.28 : 0.16;
-  const throttle = height < RTH_ALTITUDE_M - 2 ? 0.62 : hover;
-  return stick(throttle, 0, pitch, yaw, true);
+  const pitch = dist > RTH_MID_M ? speedPitch(RTH_CRUISE_SPEED_MPS) : speedPitch(RTH_MID_SPEED_MPS);
+  const hold = dist > RTH_MID_M ? Math.max(input.rthAltitudeM, height) : height;
+  const throttle = height < hold - 1.5 ? 0.64 : hover;
+  return stick(throttle + avoid, 0, pitch, yaw);
 }
 
-function yawToward(state: RigidBodyState, home: Vec3): number {
-  const north = home.x - state.position.x;
-  const east = home.y - state.position.y;
-  const desired = Math.atan2(east, north);
-  const yaw = yawFromQuat(state.orientation);
-  let err = desired - yaw;
+function obstacleClimb(input: FailsafeStepInput): number {
+  if (!input.world) return 0;
+  const yaw = yawFromQuat(input.state.orientation);
+  const forward = { x: Math.cos(yaw), y: Math.sin(yaw), z: 0 };
+  const ahead = input.world.queryCollision(input.state.position, forward, 18);
+  const below = input.world.queryCollision(input.state.position, { x: 0, y: 0, z: 1 }, 8);
+  if (ahead || below) return 0.22;
+  return 0;
+}
+
+function retraceTarget(route: Vec3[], alongM: number): Vec3 {
+  if (route.length === 0) return { x: 0, y: 0, z: 0 };
+  let left = Math.max(0, alongM);
+  for (let i = route.length - 1; i > 0; i--) {
+    const a = route[i]!;
+    const b = route[i - 1]!;
+    const seg = Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+    if (left <= seg) {
+      const t = seg < 1e-6 ? 0 : left / seg;
+      return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: a.z + (b.z - a.z) * t };
+    }
+    left -= seg;
+  }
+  return route[0]!;
+}
+
+function routeLength(route: Vec3[]): number {
+  let sum = 0;
+  for (let i = 1; i < route.length; i++) {
+    const a = route[i - 1]!;
+    const b = route[i]!;
+    sum += Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+  }
+  return sum;
+}
+
+function speedPitch(speedMps: number): number {
+  return Math.min(0.7, speedMps / 20);
+}
+
+function yawToward(state: RigidBodyState, target: Vec3): number {
+  const desired = Math.atan2(target.y - state.position.y, target.x - state.position.x);
+  let err = desired - yawFromQuat(state.orientation);
   while (err > Math.PI) err -= Math.PI * 2;
   while (err < -Math.PI) err += Math.PI * 2;
-  return clamp(err / 0.7, -1, 1);
+  return Math.min(1, Math.max(-1, err / 0.7));
 }
 
 function yawFromQuat(q: { w: number; x: number; y: number; z: number }): number {
   return Math.atan2(2 * (q.w * q.z + q.x * q.y), 1 - 2 * (q.y * q.y + q.z * q.z));
 }
 
-function stick(throttle: number, roll: number, pitch: number, yaw: number, armed: boolean): FlightInputs {
+function stick(throttle: number, roll: number, pitch: number, yaw: number): FlightInputs {
   return {
-    throttle,
+    throttle: Math.min(1, Math.max(0, throttle)),
     roll,
     pitch,
     yaw,
-    armed,
+    armed: true,
     environment: null as unknown as FlightInputs["environment"],
   };
 }
 
-function promptFor(
-  phase: FailsafePhase,
-  linkLost: boolean,
-  linkRestored: boolean,
-  manualRth: boolean,
-): FailsafeStepResult["prompt"] {
-  if (phase === "pending") return "lost-rth";
-  if (isRthPhase(phase) || phase === "hover") {
-    if (linkLost) return phase === "hover" ? "hover" : "lost-rth";
-    if (linkRestored || manualRth || !linkLost) return "rth-cancel";
+function promptFor(phase: FailsafePhase, linkLost: boolean, manualRth: boolean): FailsafeStepResult["prompt"] {
+  if (phase === "pending" || ((isRth(phase) || phase === "hover" || phase === "land") && linkLost)) {
+    if (phase === "hover") return "hover";
+    if (phase === "land") return "land";
+    return "lost-rth";
   }
+  if ((isRth(phase) || phase === "hover") && (!linkLost || manualRth)) return "rth-cancel";
   return null;
 }
 
-function isRthPhase(phase: FailsafePhase): boolean {
-  return phase === "rth-brake" || phase === "rth-climb" || phase === "rth-cruise" || phase === "rth-land";
+function isRth(phase: FailsafePhase): boolean {
+  return phase === "rth-retrace" || phase === "rth-climb" || phase === "rth-cruise" || phase === "rth-land";
 }
 
-function idleResult(): FailsafeStepResult {
-  return {
-    phase: "idle",
-    rthActive: false,
-    hoverActive: false,
-    prompt: null,
-    override: null,
-    switchToNormal: false,
-    disarm: false,
-  };
-}
-
-function clamp(value: number, min: number, max: number): number {
-  return Math.min(max, Math.max(min, value));
+function isManual(mode: string): boolean {
+  return mode === "acro" || mode === "manual";
 }

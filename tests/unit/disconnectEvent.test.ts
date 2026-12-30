@@ -47,7 +47,7 @@ describe("F30 disconnect event over a stale pad list", () => {
       now += 1;
       input.sample(0.001);
     }
-    expect(input.isArmed()).toBe(false);
+    expect(input.isArmed()).toBe(true);
     expect(input.isFailsafe()).toBe(true);
   });
 

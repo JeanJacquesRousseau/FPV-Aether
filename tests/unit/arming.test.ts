@@ -87,7 +87,7 @@ describe("arming and pad latch", () => {
       now += 1;
       command = input.sample(0.001);
     }
-    expect(input.isArmed()).toBe(false);
+    expect(input.isArmed()).toBe(true);
     expect(input.isFailsafe()).toBe(true);
   });
 });

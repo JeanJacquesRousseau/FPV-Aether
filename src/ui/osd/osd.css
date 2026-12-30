@@ -86,9 +86,21 @@
 .osd-signal-bars {
   display: inline-flex;
   align-items: flex-end;
-  gap: 0.12em;
+  gap: 0.28em;
   height: 0.95em;
-  min-width: 1.35em;
+  min-width: 2.4em;
+}
+
+.osd-signal-group {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 0.08em;
+}
+
+.osd-signal-label {
+  font-size: 0.55em;
+  margin-right: 0.08em;
+  opacity: 0.85;
 }
 
 .osd-signal-bar {

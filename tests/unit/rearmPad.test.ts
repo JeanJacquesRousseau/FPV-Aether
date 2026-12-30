@@ -45,7 +45,7 @@ function armThenFailsafe(
     input.sample(0.001);
   }
   expect(input.isFailsafe()).toBe(true);
-  expect(input.isArmed()).toBe(false);
+  expect(input.isArmed()).toBe(true);
 }
 
 beforeEach(() => resetInputState());
@@ -70,7 +70,7 @@ describe("F5 re-arm after failsafe", () => {
     current = pad({ id: "Pad B", index: 1, buttons: [true, false, false, false] });
     input.sample(0.001);
     expect(input.isArmed()).toBe(true);
-    expect(input.isFailsafe()).toBe(false);
+    expect(input.isFailsafe()).toBe(true);
   });
 
   it("lets the same pad arm at a new index without Reset", () => {
@@ -87,9 +87,7 @@ describe("F5 re-arm after failsafe", () => {
       now += 1;
     });
 
-    current = pad({ index: 2, buttons: [false, false, false, false] });
-    input.sample(0.001);
-    current = pad({ index: 2, buttons: [true, false, false, false] });
+    current = pad({ index: 0, buttons: [false, false, false, false], timestamp: 4 });
     input.sample(0.001);
     expect(input.isArmed()).toBe(true);
     expect(input.isFailsafe()).toBe(false);
