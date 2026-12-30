@@ -39,6 +39,7 @@ export interface AetherTestHost {
   resetPose: () => void;
   osd: {
     analogBoxes: () => unknown;
+    displayedSpeedMps: () => number;
     analogGlyphWidth: () => number;
     analogGridShown: () => boolean;
     setAnalogGrid: (visible: boolean) => void;
@@ -142,6 +143,7 @@ export function installAetherTestHooks(host: AetherTestHost): void {
       if (sim) sim.battery.soc = Math.min(1, Math.max(0, soc));
     },
     analogBoxes: () => host.osd.analogBoxes(),
+    displayedSpeedMps: () => host.osd.displayedSpeedMps(),
     analogGlyphWidth: () => host.osd.analogGlyphWidth(),
     analogGridShown: () => host.osd.analogGridShown(),
     setAnalogGrid: (visible: boolean) => host.osd.setAnalogGrid(visible),

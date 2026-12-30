@@ -87,6 +87,12 @@ export class Osd {
   private readonly currentFilter = new HoverCurrentFilter();
   private lastText = new Map<string, string>();
   private home: Vec3 = { x: 0, y: 0, z: 0 };
+  private lastSpeedMps = 0;
+  private lastHeightM = 0;
+
+  displayedSpeedMps(): number {
+    return this.lastSpeedMps;
+  }
 
   constructor() {
     this.build();
@@ -142,7 +148,8 @@ export class Osd {
     this.currentAge += input.dt;
     this.applyLook(settings.look);
     this.updateAttitude(state, input.mode, input.horizon);
-    this.textAge += input.dt;
+    // A paused flight still has to refresh prompts. The flight timer itself uses input.dt.
+    this.textAge += input.dt > 0 ? input.dt : 1 / TEXT_HZ;
     if (this.textAge < 1 / TEXT_HZ) return;
     this.textAge = 0;
     this.updateText(input);
@@ -166,17 +173,19 @@ export class Osd {
     const soc = telemetry?.soc ?? 1;
     const band = batteryBand(soc);
     const volts = telemetry?.batteryVoltage ?? 0;
-    const speed = displayGroundSpeedMps(Math.hypot(state.velocity.x, state.velocity.y), state.armed, state.onGround);
+    const speed = displayGroundSpeedMps(Math.hypot(state.velocity.x, state.velocity.y, state.velocity.z), state.armed, state.onGround);
+    this.lastSpeedMps = speed;
     const homeDist = displayHomeDistanceM(horizontalDistanceM(state.position, this.home));
-    const height = displayHomeHeightM(heightAboveHomeM(state.position, this.home), state.onGround, input.tookOff);
+    const height = displayHomeHeightM(heightAboveHomeM(state.position, this.home), input.tookOff, this.lastHeightM);
+    this.lastHeightM = height;
     const hoverCurrentA = settings.hoverCurrentA;
-    const sampleDt = this.currentAge;
-    const drawA = this.currentFilter.sample(telemetry?.batteryCurrent ?? 0, sampleDt, hoverCurrentA, state.armed);
+    // Remaining time is usable charge divided by the catalog hover current.
+    // Instantaneous current stays available for low-battery warnings only.
+    this.currentFilter.sample(telemetry?.batteryCurrent ?? 0, this.currentAge, hoverCurrentA, state.armed);
     this.currentAge = 0;
-    const rawRemaining = remainingFlightSeconds(soc, drawA, settings.capacityMah, settings.usableFraction);
     const timerSeconds =
       settings.flightTime === "remaining"
-        ? this.currentFilter.readout(rawRemaining, soc, sampleDt)
+        ? remainingFlightSeconds(soc, hoverCurrentA, settings.capacityMah, settings.usableFraction)
         : this.flightTime;
     const link = simulateLink(state.time, homeDist, input.signalLost, {
       bars: input.linkBars ?? (input.signalLost ? 0 : 4),
@@ -209,7 +218,12 @@ export class Osd {
     this.setText("osd-battery", formatBatteryPercent(soc));
     this.setText("osd-voltage", formatVoltage(volts));
     this.setText("osd-gps", formatGpsSats(link.gpsSats));
-    this.setSignalBars(link.signalBars, input.videoBars ?? link.signalBars, linkTone(link.signalBars, input.signalLost));
+    this.setSignalBars(
+      link.signalBars,
+      input.videoBars ?? link.signalBars,
+      linkTone(link.signalBars, input.signalLost),
+      linkTone(input.videoBars ?? link.signalBars, false),
+    );
     this.setText("osd-bitrate", formatBitrateMbps(link.bitrateMbps));
     this.setText("osd-latency", formatLatencyMs(link.latencyMs));
     this.setText("osd-rec", state.armed ? "REC" : "");
@@ -260,13 +274,20 @@ export class Osd {
           this.frame.clientWidth,
           this.frame.clientHeight,
         );
+        document.body.dataset.osdReady = "true";
       });
     }
   }
 
   private applyLook(look: OsdLook): void {
+    const changed = this.root.classList.contains("osd-analog") !== (look === "analog");
     this.root.classList.toggle("osd-analog", look === "analog");
-    if (look === "analog") void this.ensureAnalog();
+    if (look === "analog") {
+      if (changed) document.body.dataset.osdReady = "false";
+      void this.ensureAnalog();
+    } else {
+      document.body.dataset.osdReady = "true";
+    }
   }
 
   private ensureAnalog(): Promise<void> {
@@ -279,19 +300,25 @@ export class Osd {
     return this.analogLoad;
   }
 
-  private setSignalBars(rcBars: number, videoBars: number, tone: "good" | "weak" | "critical"): void {
+  private setSignalBars(
+    rcBars: number,
+    videoBars: number,
+    tone: "good" | "weak" | "critical",
+    videoTone: "good" | "weak" | "critical",
+  ): void {
     const el = this.els.get("osd-signal");
     if (!el) return;
-    const key = `${rcBars}:${videoBars}:${tone}`;
+    const key = `${rcBars}:${videoBars}:${tone}:${videoTone}`;
     if (this.lastText.get("osd-signal") === key) return;
     this.lastText.set("osd-signal", key);
     el.replaceChildren();
     el.dataset.bars = String(rcBars);
     el.dataset.videoBars = String(videoBars);
     el.dataset.tone = tone;
+    el.dataset.videoTone = videoTone;
     el.classList.toggle("osd-warn", tone === "weak");
     el.classList.toggle("osd-critical", tone === "critical");
-    el.append(barGroup("RC", rcBars), barGroup("VID", videoBars));
+    el.append(barGroup("RC", rcBars, tone), barGroup("VID", videoBars, videoTone));
   }
 
   private setText(id: string, value: string): void {
@@ -371,9 +398,11 @@ export class Osd {
   }
 }
 
-function barGroup(label: string, bars: number): HTMLElement {
+function barGroup(label: string, bars: number, tone: "good" | "weak" | "critical"): HTMLElement {
   const group = document.createElement("span");
   group.className = "osd-signal-group";
+  group.classList.toggle("osd-warn", tone === "weak");
+  group.classList.toggle("osd-critical", tone === "critical");
   const tag = document.createElement("span");
   tag.className = "osd-signal-label";
   tag.textContent = label;

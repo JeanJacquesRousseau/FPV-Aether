@@ -148,18 +148,18 @@ function extractSessionToken(root: unknown): string {
 }
 
 function isRootUrl(url: string): boolean {
-  return url.includes("tile.googleapis.com") && url.includes("/v1/3dtiles/root.json");
+  return url.includes("tile.googleapis.com") && url.includes("v1/3dtiles/root.json");
 }
 
 function isBlockedGoogleUrl(url: string): boolean {
   if (!url.includes("googleapis.com") && !url.includes("google.com")) return false;
   return (
-    url.includes("/v1/createSession") ||
-    url.includes("/v1/streetview") ||
-    url.includes("/tile/v1/streetview") ||
+    url.includes("v1/createSession") ||
+    url.includes("v1/streetview") ||
+    url.includes("tile/v1/streetview") ||
     url.includes("mapTiles") ||
-    /\/v1\/(roadmap|satellite|terrain)\b/.test(url) ||
-    url.includes("/v1/2dtiles")
+    /v1\/(roadmap|satellite|terrain)\b/.test(url) ||
+    url.includes("v1/2dtiles")
   );
 }
 

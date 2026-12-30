@@ -1,6 +1,6 @@
 # Link and failsafe test hooks
 
-Hooks are installed only when the page is opened with `?test=1`. The installer is `src/test/aetherTestHooks.ts`, loaded with a dynamic import. Without `?test=1`, `window.__AETHER_TEST__`, `window.__aetherTest`, and `window.__AETHER_LINK_TEST__` are absent.
+Hooks are installed when the page is opened with `?test=1` or `?dev=1`. The installer is `src/test/aetherTestHooks.ts`, loaded with a dynamic import. A production page with neither flag leaves `window.__AETHER_TEST__`, `window.__aetherTest`, and `window.__AETHER_LINK_TEST__` absent.
 
 API version: `1`. The same object is published on all three names.
 

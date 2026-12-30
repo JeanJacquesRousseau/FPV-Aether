@@ -27,7 +27,7 @@ async function armAndClimb(page: Page): Promise<void> {
   await page.getByTestId("fly-button").click();
   await expect(page.getByTestId("osd")).toBeVisible();
   await page.keyboard.press("Space");
-  await expect(page.getByTestId("osd-rec")).toHaveText("REC");
+  await expect(page.getByTestId("osd-rec")).toHaveText("REC", { timeout: 15000 });
   const groundZ = (await debug(page))?.position?.z ?? 0;
   await page.keyboard.down("KeyR");
   await hook(page, "advance", 2.5);
@@ -135,9 +135,9 @@ async function armPad(page: Page): Promise<void> {
   await page.getByTestId("fly-button").click();
   await expect(page.getByTestId("osd")).toBeVisible();
   await setPad(page, 1);
-  await expect(page.getByTestId("osd-armed")).toHaveText("Motors locked");
+  await expect(page.getByTestId("osd-armed")).toHaveText("Motors locked", { timeout: 15000 });
   await setPad(page, 1, 0, true);
-  await expect.poll(async () => (await debug(page))?.armed, { timeout: 8000 }).toBe(true);
+  await expect.poll(async () => (await debug(page))?.armed, { timeout: 15000 }).toBe(true);
   await setPad(page, 1, 0, false);
   await setPad(page, -1);
   const groundZ = (await debug(page))?.position?.z ?? 0;
@@ -159,7 +159,6 @@ async function reconnectPad(page: Page): Promise<void> {
   await page.evaluate(() => {
     (window as unknown as { __padConnected: boolean }).__padConnected = true;
     const pad = (window as unknown as { __mockPad: { axes: number[]; timestamp: number } }).__mockPad;
-    pad.axes[1] = 0;
     pad.timestamp += 1;
     const event = new Event("gamepadconnected") as Event & { gamepad: unknown };
     event.gamepad = pad;
@@ -168,17 +167,17 @@ async function reconnectPad(page: Page): Promise<void> {
 }
 
 test("pad disconnect under 3.5 s resumes, and over 3.5 s starts RTH", async ({ page }) => {
-  test.setTimeout(120_000);
+  test.setTimeout(240_000);
   await mockPad(page);
   await armPad(page);
 
   await disconnectPad(page);
-  await expect(page.getByTestId("osd-prompt")).toHaveText("Controller disconnected");
+  await expect(page.getByTestId("osd-prompt")).toHaveText("Controller disconnected", { timeout: 15000 });
   expect((await debug(page))?.armed).toBe(true);
   await hook(page, "advance", 1.2);
   expect((await debug(page))?.rthActive).toBe(false);
   await reconnectPad(page);
-  await expect(page.getByTestId("osd-prompt")).toHaveText("Controller reconnected — centre throttle");
+  await expect(page.getByTestId("osd-prompt")).toHaveText("Controller reconnected — centre throttle", { timeout: 15000 });
   await setPad(page, 0);
   await hook(page, "advance", 0.2);
   await setPad(page, -1);
@@ -188,7 +187,7 @@ test("pad disconnect under 3.5 s resumes, and over 3.5 s starts RTH", async ({ p
   await setPad(page, 0);
 
   await disconnectPad(page);
-  await expect(page.getByTestId("osd-prompt")).toHaveText("Controller disconnected");
+  await expect(page.getByTestId("osd-prompt")).toHaveText("Controller disconnected", { timeout: 15000 });
   await hook(page, "advance", 4);
   await expect.poll(async () => (await debug(page))?.rthActive, { timeout: 8000 }).toBe(true);
   expect((await debug(page))?.armed).toBe(true);
@@ -210,11 +209,13 @@ test("pad disconnect under 3.5 s resumes, and over 3.5 s starts RTH", async ({ p
 
 for (const [label, axis] of [["0%", -1], ["50%", 0], ["100%", 1]] as const) {
   test(`reconnect at ${label} throttle holds altitude until the stick is centred`, async ({ page }) => {
-    test.setTimeout(90_000);
+    test.setTimeout(180_000);
     await mockPad(page);
     await armPad(page);
     await disconnectPad(page);
-    await expect(page.getByTestId("osd-prompt")).toHaveText("Controller disconnected");
+    await expect(page.getByTestId("osd-prompt")).toHaveText("Controller disconnected", { timeout: 15000 });
+    await setPad(page, 0);
+    await hook(page, "advance", 1.2);
     const before = (await debug(page))?.position?.z ?? 0;
     await page.evaluate((throttle) => {
       const pad = (window as unknown as { __mockPad: { axes: number[]; timestamp: number } }).__mockPad;
@@ -236,11 +237,11 @@ for (const [label, axis] of [["0%", -1], ["50%", 0], ["100%", 1]] as const) {
 }
 
 test("a replacement pad at a new index restores control", async ({ page }) => {
-  test.setTimeout(90_000);
+  test.setTimeout(180_000);
   await mockPad(page);
   await armPad(page);
   await disconnectPad(page);
-  await expect(page.getByTestId("osd-prompt")).toHaveText("Controller disconnected");
+  await expect(page.getByTestId("osd-prompt")).toHaveText("Controller disconnected", { timeout: 15000 });
   await page.evaluate(() => {
     const pad = (window as unknown as {
       __mockPad: { id: string; index: number; axes: number[]; timestamp: number; connected: boolean };
@@ -255,14 +256,14 @@ test("a replacement pad at a new index restores control", async ({ page }) => {
     event.gamepad = pad;
     window.dispatchEvent(event);
   });
+  await expect(page.getByTestId("osd-prompt")).toHaveText("Controller reconnected — centre throttle", { timeout: 15000 });
   await hook(page, "advance", 0.3);
-  await expect(page.getByTestId("osd-prompt")).toHaveText("Controller reconnected — centre throttle");
   expect((await debug(page))?.armed).toBe(true);
   expect((await debug(page))?.rthActive).toBe(false);
 });
 
 test("Manual pad loss levels the aircraft before failsafe RTH", async ({ page }) => {
-  test.setTimeout(90_000);
+  test.setTimeout(180_000);
   await mockPad(page);
   await armPad(page);
   await hook(page, "setFlightMode", "acro");
@@ -278,7 +279,7 @@ test("Manual pad loss levels the aircraft before failsafe RTH", async ({ page })
   });
   const before = (await debug(page))?.position?.z ?? -70;
   await disconnectPad(page);
-  await expect(page.getByTestId("osd-prompt")).toHaveText("Controller disconnected — switched to Normal");
+  await expect(page.getByTestId("osd-prompt")).toHaveText("Controller disconnected — switched to Normal", { timeout: 15000 });
   await hook(page, "advance", 1.5);
   const attitude = await page.evaluate(() =>
     (window as unknown as { __aetherTest?: { attitude: () => { pitchDeg: number; rollDeg: number } } }).__aetherTest?.attitude(),

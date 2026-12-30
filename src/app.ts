@@ -14,7 +14,7 @@ import { loadSettings, saveSettings } from "./input/settings";
 import { createSettingsStore } from "./input/storage";
 import type { InputSettings } from "./input/types";
 import { createFlightModel } from "./physics/registry";
-import type { FlightModel } from "./physics/types";
+import type { CollisionWorld, FlightModel, SpawnPose } from "./physics/types";
 import { CameraRig, cameraConfigFromMount, cameraMountOf, clampCameraTilt } from "./render/cameras";
 import { nedToRender } from "./coords/nedRender";
 import { disposeAircraftVisual, loadAircraftVisual, updateAircraftVisual } from "./render/aircraftVisual";
@@ -62,6 +62,7 @@ import {
 } from "./release/profile";
 import { PUERTO_PLATA_CALM_SUNNY } from "./environment/releasePreset";
 import { BUILD_SHA } from "./buildInfo";
+import { appBaseUrl, assetUrl } from "./assetUrl";
 
 export async function startApp(): Promise<void> {
   const canvas = requireElement<HTMLCanvasElement>("sim-canvas");
@@ -136,7 +137,8 @@ export async function startApp(): Promise<void> {
   let forcedSignalLoss = false;
   let forcedLinkQuality: number | null = null;
   let forcedVideoQuality: number | null = null;
-  const testMode = new URLSearchParams(window.location.search).get("test") === "1";
+  const hookParams = new URLSearchParams(window.location.search);
+  const testMode = hookParams.get("test") === "1" || hookParams.get("dev") === "1";
   let testHooksReady = !testMode;
   const linkEvents: string[] = [];
   let renderFrozen = false;
@@ -147,6 +149,7 @@ export async function startApp(): Promise<void> {
   let lastFailsafePrompt: "lost" | "lost-rth" | "rth-cancel" | "hover" | "land" | null = null;
   let rthSavedMode: string | null = null;
   let lastFailsafeArmed = false;
+  let lastLoggedPhase = "idle";
   const flightRoute: { x: number; y: number; z: number }[] = [];
   let flying = false;
   let paused = false;
@@ -451,8 +454,8 @@ export async function startApp(): Promise<void> {
         flightRoute.length = 0;
       }
       if (!state.armed) {
+        // Disarm must not clear home or takeoff. H, D, and speed keep tracking until reset.
         homeArmed = false;
-        tookOff = false;
         flightRoute.length = 0;
       } else if (homeArmed && !tookOff && !state.onGround && homePoint.z - state.position.z > 0.4) {
         homePoint = { ...state.position };
@@ -610,6 +613,7 @@ export async function startApp(): Promise<void> {
       environmentRenderer.resize(size.width, size.height, window.devicePixelRatio);
     }
     environmentRenderer.render(renderer, scene, rig.active(), rig.mode === "fpv" && flying);
+    syncWipHudClearance();
     publishDebug();
     if (!testMode || testHooksReady) document.body.dataset.simReady = "true";
     } catch (error) {
@@ -705,7 +709,9 @@ export async function startApp(): Promise<void> {
       yawRad: spawn.yawRad,
     };
     model.init(aircraft, pose);
-    homePoint = { ...pose.position };
+    const grounded = model as FlightModel & { placeOnGround?: (world: CollisionWorld, spawn: SpawnPose) => void };
+    grounded.placeOnGround?.(world, pose);
+    homePoint = { ...model.getState().position };
     homeArmed = false;
     tookOff = false;
     osd.setHome(homePoint);
@@ -1027,6 +1033,32 @@ export async function startApp(): Promise<void> {
     input.setMenuSticks(true);
   }
 
+  function syncWipHudClearance(): void {
+    const hud = document.getElementById("wip-preview-hud");
+    if (!hud || !flying) return;
+    hud.classList.remove("hidden");
+    const label = hud.getBoundingClientRect();
+    const hits = (rect: DOMRect) =>
+      label.width > 0 && rect.width > 0 && label.left < rect.right && label.right > rect.left && label.top < rect.bottom && label.bottom > rect.top;
+    const boxes: DOMRect[] = [];
+    const osdRoot = document.querySelector("[data-testid=osd]");
+    if (osdRoot) {
+      for (const child of osdRoot.querySelectorAll("*")) {
+        if ((child as HTMLElement).id === "osd-analog-canvas") continue;
+        const rect = child.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) boxes.push(rect);
+      }
+    }
+    const canvas = document.querySelector("#osd-analog-canvas");
+    if (canvas?.closest(".osd")?.classList.contains("osd-analog")) {
+      const origin = canvas.getBoundingClientRect();
+      for (const box of osd.analogBoxes()) {
+        boxes.push(new DOMRect(origin.left + box.x, origin.top + box.y, box.w, box.h));
+      }
+    }
+    if (boxes.some(hits)) hud.classList.add("hidden");
+  }
+
   function publishDebug(): void {
     const hook = environmentRenderer.debugHook(envModel, paused, envSample.windNed, envSample.density);
     (window as unknown as { __AETHER_DEBUG__?: unknown }).__AETHER_DEBUG__ = {
@@ -1043,10 +1075,14 @@ export async function startApp(): Promise<void> {
       armed: input.isArmed(),
       armBlockReason: input.getArmBlockReason(),
       crashHint: model.getCrashHint?.() ?? null,
+      speedMps: osd.displayedSpeedMps(),
       position: loop ? { ...loop.getInterpolatedState().position } : null,
+      velocity: loop ? { ...loop.getInterpolatedState().velocity } : null,
       flying,
       simTimeS: loop ? loop.getCurrentState().time : 0,
       envTimeS: envModel.state.timeS,
+      baseUrl: appBaseUrl(),
+      versionUrl: assetUrl("/version.json"),
     };
   }
 
@@ -1094,8 +1130,9 @@ export async function startApp(): Promise<void> {
       route: flightRoute,
       world,
     });
-    if (input.isPadLost()) linkEvents.push(`pad-lost ${failsafe.phase}`);
-    if (failsafe.phase !== "idle") linkEvents.push(`failsafe ${failsafe.phase}`);
+    if (input.isPadLost() && failsafe.phase !== lastLoggedPhase) linkEvents.push(`pad-lost ${failsafe.phase}`);
+    if (failsafe.phase !== "idle" && failsafe.phase !== lastLoggedPhase) linkEvents.push(`failsafe ${failsafe.phase}`);
+    lastLoggedPhase = failsafe.phase;
     lastFailsafePrompt = failsafe.prompt;
     lastFailsafeArmed = failsafe.rthActive || failsafe.hoverActive;
     if (wasRth && !failsafe.rthActive && !failsafe.hoverActive) input.latchThrottleGate();
@@ -1256,7 +1293,7 @@ function renderAttributions(open: Attribution[], google: Attribution[]): void {
   for (const item of items) {
     if (item.type === "image") {
       const img = document.createElement("img");
-      img.src = item.url;
+      img.src = assetUrl(item.url);
       img.alt = item.alt;
       img.height = 18;
       detail.append(img);

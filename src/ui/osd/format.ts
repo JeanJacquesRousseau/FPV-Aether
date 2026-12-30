@@ -5,8 +5,8 @@ export type FlightTimeMode = "elapsed" | "remaining";
 export const SPEED_DEADBAND_MPS = 0.3;
 /** Distances inside this radius count as still at home. */
 export const HOME_DISTANCE_DEADBAND_M = 0.5;
-/** Contact jitter smaller than this is shown as H 0.0m. */
-export const HOME_HEIGHT_DEADBAND_M = 0.4;
+/** Height stays at 0 until it leaves this band, then stays off 0 until it re-enters. */
+export const HOME_HEIGHT_DEADBAND_M = 0.2;
 
 export const LOW_BATTERY_SOC = 0.3;
 export const CRITICAL_BATTERY_SOC = 0.15;
@@ -42,11 +42,12 @@ export function formatSpeed(speedMps: number, unit: SpeedUnit): string {
   return `${(horizontal * 3.6).toFixed(1)} km/h`;
 }
 
-/** Ground speed for the HUD: zero while disarmed or landed, and inside the deadband. */
+/** Instantaneous horizontal speed. Zero only while the craft is at rest on the ground. */
 export function displayGroundSpeedMps(speedMps: number, armed: boolean, onGround: boolean): number {
-  if (!armed || onGround) return 0;
+  void armed;
   const horizontal = Math.max(0, speedMps);
-  return horizontal < SPEED_DEADBAND_MPS ? 0 : horizontal;
+  if (onGround && horizontal < SPEED_DEADBAND_MPS) return 0;
+  return horizontal;
 }
 
 export function formatAltitudeM(heightM: number): string {
@@ -59,11 +60,11 @@ export function formatAltitudeM(heightM: number): string {
  * Height above the recorded home point.
  * Before takeoff, and for tiny contact negatives, the goggle readout stays at 0.
  */
-export function displayHomeHeightM(heightM: number, onGround: boolean, tookOff: boolean): number {
+export function displayHomeHeightM(heightM: number, tookOff: boolean, previousM = 0): number {
   if (!tookOff) return 0;
-  if (heightM < 0 && heightM >= -HOME_HEIGHT_DEADBAND_M) return 0;
-  if (onGround && heightM <= HOME_HEIGHT_DEADBAND_M) return 0;
-  return heightM;
+  // Relative to home elevation. Negative means below home. Hysteresis stops rest flicker.
+  if (Math.abs(previousM) < 1e-6) return Math.abs(heightM) <= HOME_HEIGHT_DEADBAND_M ? 0 : heightM;
+  return Math.abs(heightM) < HOME_HEIGHT_DEADBAND_M * 0.5 ? 0 : heightM;
 }
 
 export function formatHomeDistanceM(distanceM: number): string {
@@ -98,18 +99,17 @@ export function hoverEnduranceSeconds(capacityMah: number, usableFraction: numbe
 
 /**
  * Continuous 8 s EMA of pack current. The average never resets in flight.
- * The remaining-time readout slews by at most 15 s per second and never rises
- * unless state of charge actually increases, or the estimator is reset.
+ * The readout tracks that estimate with a slew limit of 15 s per second in
+ * either direction, never exceeds the hover endurance left in the pack, and
+ * while armed counts down at least in real time.
  */
 export class HoverCurrentFilter {
   private emaA: number | null = null;
   private displayedS: number | null = null;
-  private lastSoc: number | null = null;
 
   reset(): void {
     this.emaA = null;
     this.displayedS = null;
-    this.lastSoc = null;
   }
 
   sample(currentA: number, dtS: number, hoverCurrentA: number, armed: boolean): number {
@@ -122,18 +122,21 @@ export class HoverCurrentFilter {
     return Math.max(this.emaA, hover);
   }
 
-  readout(rawS: number, soc: number, dtS: number): number {
-    if (this.displayedS == null || this.lastSoc == null) {
-      this.displayedS = rawS;
-      this.lastSoc = soc;
-      return rawS;
+  readout(rawS: number, ceilingS: number, dtS: number, armed: boolean): number {
+    const ceiling = Math.max(0, ceilingS);
+    const target = Math.min(Math.max(0, rawS), ceiling);
+    if (this.displayedS == null) {
+      this.displayedS = target;
+      return target;
     }
-    const socRose = soc > this.lastSoc + 1e-4;
-    this.lastSoc = soc;
-    const target = socRose ? rawS : Math.min(rawS, this.displayedS);
-    const maxStep = 15 * Math.max(dtS, 0);
-    const delta = Math.max(-maxStep, Math.min(maxStep, target - this.displayedS));
-    this.displayedS += delta;
+    const dt = Math.max(dtS, 0);
+    const maxStep = 15 * dt;
+    let next = this.displayedS + Math.max(-maxStep, Math.min(maxStep, target - this.displayedS));
+    next = Math.min(next, ceiling);
+    // A recovered estimate may rise, but armed flight still has to keep counting down
+    // when the estimate itself is not above the current readout.
+    if (armed && target <= this.displayedS) next = Math.min(next, this.displayedS - dt);
+    this.displayedS = Math.max(0, next);
     return this.displayedS;
   }
 }

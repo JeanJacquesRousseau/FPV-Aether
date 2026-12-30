@@ -184,7 +184,7 @@ export class InputManager {
     this.throttleGate = true;
     this.throttleCentreS = 0;
     this.throttleBlendS = 0;
-    this.reconnectPromptUntilMs = this.now() + 1500;
+    this.reconnectPromptUntilMs = this.now() + 4000;
   }
 
   switchedFromManualOnLoss(): boolean {

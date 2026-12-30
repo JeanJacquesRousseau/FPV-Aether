@@ -111,8 +111,8 @@
 }
 
 .osd-signal-bar.is-on { background: #fff; }
-.osd-signal.osd-warn .osd-signal-bar.is-on { background: #ffb020; }
-.osd-signal.osd-critical .osd-signal-bar.is-on { background: #ff3b30; }
+.osd-signal-group.osd-warn .osd-signal-bar.is-on { background: #ffb020; }
+.osd-signal-group.osd-critical .osd-signal-bar.is-on { background: #ff3b30; }
 
 .osd-prompt.osd-warn:not(:empty),
 .osd-prompt.osd-critical:not(:empty),

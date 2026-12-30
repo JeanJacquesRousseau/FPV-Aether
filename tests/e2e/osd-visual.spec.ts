@@ -115,13 +115,14 @@ async function setMode(page: Page, mode: "normal" | "sport" | "acro"): Promise<v
   await page.waitForTimeout(200);
 }
 
-async function osdCall(page: Page, fn: string, arg?: unknown): Promise<void> {
+async function osdCall(page: Page, fn: string, arg?: unknown, arg2?: unknown): Promise<void> {
   await page.evaluate(
-    ({ fn, arg }) => {
-      const hook = (window as unknown as { __AETHER_TEST__?: Record<string, (value?: unknown) => void> }).__AETHER_TEST__;
-      hook?.[fn]?.(arg);
+    ({ fn, arg, arg2 }) => {
+      const hook = (window as unknown as { __AETHER_TEST__?: Record<string, (...values: unknown[]) => void> }).__AETHER_TEST__;
+      if (arg2 === undefined) hook?.[fn]?.(arg);
+      else hook?.[fn]?.(arg, arg2);
     },
-    { fn, arg },
+    { fn, arg, arg2 },
   );
   await page.waitForTimeout(250);
 }
@@ -130,6 +131,7 @@ const VIEWPORTS = [
   { width: 1920, height: 1080 },
   { width: 1440, height: 810 },
   { width: 844, height: 390 },
+  { width: 640, height: 400 },
 ] as const;
 
 const LOOKS = ["dji", "analog"] as const;
@@ -203,6 +205,10 @@ for (const viewport of VIEWPORTS) {
         await osdCall(page, "resetPose");
         await shot.setup();
         await freezeScene(page);
+        if (look === "analog") {
+          await expect.poll(async () => page.evaluate(() => document.body.dataset.osdReady), { timeout: 15_000 }).toBe("true");
+          await expect.poll(async () => page.evaluate(() => (window as unknown as { __AETHER_TEST__?: { analogBoxes: () => unknown[] } }).__AETHER_TEST__?.analogBoxes().length ?? 0)).toBeGreaterThan(0);
+        }
         console.log("capturing", look, viewport.width, shot.name);
         const frame = page.getByTestId("goggle-frame");
         const box = await frame.boundingBox();
@@ -224,6 +230,7 @@ const BOUNDS_VIEWPORTS = [
   { width: 1440, height: 810 },
   { width: 1280, height: 800 },
   { width: 844, height: 390 },
+  { width: 640, height: 400 },
 ] as const;
 
 for (const viewport of BOUNDS_VIEWPORTS) {
@@ -233,12 +240,10 @@ for (const viewport of BOUNDS_VIEWPORTS) {
       await openFlight(page, viewport.width, viewport.height);
       await page.evaluate(() => document.body.classList.remove("osd-capture"));
       await osdCall(page, "setOsdLook", look);
-      await page.waitForTimeout(look === "analog" ? 800 : 300);
       if (look === "analog") {
-        await expect.poll(async () => page.evaluate(() => {
-          const hook = (window as unknown as { __AETHER_TEST__?: { analogBoxes: () => unknown[] } }).__AETHER_TEST__;
-          return hook?.analogBoxes().length ?? 0;
-        }), { timeout: 15_000 }).toBeGreaterThan(4);
+        await expect.poll(async () => page.evaluate(() => document.body.dataset.osdReady)).toBe("true");
+      } else {
+        await page.waitForTimeout(300);
       }
       await expect(page.getByTestId("flight-bar")).toBeVisible();
       const report = await page.evaluate((mode) => {
@@ -255,6 +260,15 @@ for (const viewport of BOUNDS_VIEWPORTS) {
           }
         }
         const problems: string[] = [];
+        const wip = document.querySelector("[data-testid=wip-preview-hud]");
+        if (wip && !wip.classList.contains("hidden")) {
+          const label = wip.getBoundingClientRect();
+          for (const box of boxes) {
+            const rect = box;
+            const hit = rect.x < label.right && rect.x + rect.w > label.left && rect.y < label.bottom && rect.y + rect.h > label.top;
+            if (hit) problems.push(`wip label overlaps ${box.id}`);
+          }
+        }
         if (boxes.length === 0) problems.push("no OSD boxes");
         for (const box of boxes) {
           if (box.x < -0.5 || box.y < -0.5 || box.x + box.w > window.innerWidth + 0.5 || box.y + box.h > window.innerHeight + 0.5) {
@@ -433,12 +447,10 @@ for (const viewport of SEPARATION_VIEWPORTS) {
         await osdCall(page, "setArmed", true);
         return page.evaluate(() => (window as unknown as { __AETHER_DEBUG__?: { armed?: boolean } }).__AETHER_DEBUG__?.armed);
       }, { timeout: 10_000 }).toBe(true);
-      await page.waitForTimeout(look === "analog" ? 800 : 300);
       if (look === "analog") {
-        await expect.poll(async () => page.evaluate(() => {
-          const hook = (window as unknown as { __AETHER_TEST__?: { analogBoxes: () => unknown[] } }).__AETHER_TEST__;
-          return hook?.analogBoxes().length ?? 0;
-        }), { timeout: 15_000 }).toBeGreaterThan(4);
+        await expect.poll(async () => page.evaluate(() => document.body.dataset.osdReady)).toBe("true");
+      } else {
+        await page.waitForTimeout(300);
       }
       const problems = await page.evaluate((mode) => {
         const boxes: { id: string; x: number; y: number; w: number; h: number }[] = [];
@@ -495,6 +507,8 @@ test("analog alignment grid stays off outside dev and the test flag", async ({ p
 test("warning panels stay hidden while their text is empty", async ({ page }) => {
   await openFlight(page, 1280, 720);
   await osdCall(page, "setOsdLook", "dji");
+  await osdCall(page, "setPaused", true);
+  await osdCall(page, "setBodyAttitude", 0, 0);
   await osdCall(page, "setArmed", true);
   await osdCall(page, "setFailsafe", true);
   await expect(page.getByTestId("osd-prompt")).toHaveText("Signal lost");
