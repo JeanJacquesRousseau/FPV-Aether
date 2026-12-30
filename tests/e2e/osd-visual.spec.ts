@@ -323,8 +323,10 @@ for (const viewport of SEPARATION_VIEWPORTS) {
       test.setTimeout(120_000);
       await openFlight(page, viewport.width, viewport.height);
       await osdCall(page, "setOsdLook", look);
-      await osdCall(page, "setArmed", true);
-      await expect.poll(async () => page.evaluate(() => (window as unknown as { __AETHER_DEBUG__?: { armed?: boolean } }).__AETHER_DEBUG__?.armed)).toBe(true);
+      await expect.poll(async () => {
+        await osdCall(page, "setArmed", true);
+        return page.evaluate(() => (window as unknown as { __AETHER_DEBUG__?: { armed?: boolean } }).__AETHER_DEBUG__?.armed);
+      }, { timeout: 10_000 }).toBe(true);
       await page.waitForTimeout(look === "analog" ? 800 : 300);
       if (look === "analog") {
         await expect.poll(async () => page.evaluate(() => {

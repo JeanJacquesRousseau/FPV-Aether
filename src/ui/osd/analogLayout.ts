@@ -78,11 +78,6 @@ export function planAnalogLayout(input: AnalogLayoutInput): AnalogSlot[] {
   put("analog-battery", main.battery, mainRow, input.battery, 4);
   put("analog-voltage", Math.max(0, cols - input.voltage.length - 1), voltRow, input.voltage, input.voltage.length);
 
-  if (!input.armed) {
-    const locked = "MOTORS LOCKED";
-    put("analog-locked", Math.max(1, Math.floor((cols - locked.length) / 2)), 6, locked, locked.length);
-  }
-
   return slots;
 }
 

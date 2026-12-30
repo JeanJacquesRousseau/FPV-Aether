@@ -210,7 +210,7 @@ export class Osd {
             bitrate: formatBitrateMbps(link.bitrateMbps),
             latency: formatLatencyMs(link.latencyMs),
             rec: state.armed,
-            prompt: prompt?.text ?? null,
+            prompt: prompt?.text ? prompt.text.toUpperCase() : null,
             armed: state.armed,
             homeArrowDeg: homeArrowDeg(attitude.yawRad, state.position, this.home),
             pal: true,
