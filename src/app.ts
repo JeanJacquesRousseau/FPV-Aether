@@ -452,8 +452,7 @@ export async function startApp(): Promise<void> {
         // Disarm must not clear home or takeoff. H, D, and speed keep tracking until reset.
         homeArmed = false;
       } else if (homeArmed && !tookOff && !state.onGround && homePoint.z - state.position.z > 0.4) {
-        homePoint = { ...state.position };
-        osd.setHome(homePoint);
+        // Keep home at the ground-level arming position so a landing on the same spot reads near 0.
         tookOff = true;
       }
       visual.root.visible = rig.mode === "chase";
