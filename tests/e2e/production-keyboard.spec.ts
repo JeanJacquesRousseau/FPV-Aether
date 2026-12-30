@@ -175,4 +175,69 @@ test.describe("production keyboard and pad takeoff", () => {
     await expect.poll(async () => altitudeM(page), { timeout: 8000 }).toBeGreaterThan(3);
     await expect(page.getByTestId("osd-armed")).not.toHaveText(/FAILSAFE/);
   });
+
+  test("mocked DS4 re-arms in Manual after a crash hold", async ({ page }) => {
+    test.setTimeout(120_000);
+    const pageErrors: string[] = [];
+    page.on("pageerror", (error) => pageErrors.push(error.message));
+    await page.addInitScript(() => {
+      const buttons = Array.from({ length: 18 }, () => ({ pressed: false, touched: false, value: 0 }));
+      const pad = {
+        id: "Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 09cc)",
+        index: 0,
+        connected: true,
+        mapping: "standard",
+        timestamp: 1,
+        axes: [0, 1, 0, 0],
+        buttons,
+      };
+      (window as unknown as { __mockPad: typeof pad }).__mockPad = pad;
+      navigator.getGamepads = () => [pad as unknown as Gamepad];
+    });
+    await page.goto(`${previewUrl}/`);
+    await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
+    await page.getByTestId("flight-mode-selector").selectOption("acro");
+    await page.getByTestId("fly-button").click();
+    await expect(page.getByTestId("osd")).toBeVisible();
+    await armMockPad(page);
+    await setMockPad(page, -1, false);
+    await expect.poll(async () => altitudeM(page), { timeout: 8000 }).toBeGreaterThan(3);
+
+    await page.evaluate(() => {
+      const pad = (window as unknown as { __mockPad: { axes: number[]; timestamp: number } }).__mockPad;
+      pad.axes = [1, 1, 1, 0];
+      pad.timestamp += 1;
+    });
+    await expect.poll(async () => page.getByTestId("osd-armed").innerText(), { timeout: 12_000 }).toBe("CRASH");
+    const crashedAt = await page.evaluate(() => (window as unknown as { __AETHER_DEBUG__?: { simTimeS?: number } }).__AETHER_DEBUG__?.simTimeS ?? 0);
+    await page.waitForTimeout(3000);
+    const afterHold = await page.evaluate(() => (window as unknown as { __AETHER_DEBUG__?: { simTimeS?: number; envTimeS?: number } }).__AETHER_DEBUG__);
+    // Headless frames can drop catch-up time, but the crash hold must keep running.
+    expect(afterHold?.simTimeS ?? 0).toBeGreaterThan(crashedAt + 0.5);
+    expect(Math.abs((afterHold?.envTimeS ?? -1) - (afterHold?.simTimeS ?? 0))).toBeLessThanOrEqual(0.002);
+    expect(pageErrors).toEqual([]);
+
+    await page.evaluate(() => {
+      const pad = (window as unknown as { __mockPad: { axes: number[]; buttons: { pressed: boolean; value: number }[]; timestamp: number } }).__mockPad;
+      pad.axes = [0, 1, 0, 0];
+      pad.buttons[0]!.pressed = true;
+      pad.buttons[0]!.value = 1;
+      pad.timestamp += 1;
+    });
+    await expect.poll(async () => page.getByTestId("osd-armed").innerText(), { timeout: 8000 }).toBe("ARMED");
+    await setMockPad(page, 1, false);
+    expect(pageErrors).toEqual([]);
+    // The wreck is still inverted, so reset to the pad and confirm lift-off still works.
+    await page.keyboard.press("Backspace");
+    await expect.poll(async () => page.getByTestId("osd-armed").innerText(), { timeout: 8000 }).toBe("DISARMED");
+    await setMockPad(page, 1, false);
+    await page.waitForTimeout(250);
+    await setMockPad(page, 1, true);
+    await expect.poll(async () => page.getByTestId("osd-armed").innerText(), { timeout: 8000 }).toBe("ARMED");
+    await setMockPad(page, 1, false);
+    await setMockPad(page, -1, false);
+    await expect.poll(async () => altitudeM(page), { timeout: 8000 }).toBeGreaterThan(1);
+    expect(pageErrors).toEqual([]);
+    await expect(page.getByTestId("osd-armed")).not.toHaveText("CRASH");
+  });
 });

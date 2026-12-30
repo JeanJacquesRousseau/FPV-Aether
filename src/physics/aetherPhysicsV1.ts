@@ -62,7 +62,7 @@ export class AetherPhysicsV1Model implements FlightModel {
       if (!inputs.armed) this.rearmReleased = true;
       const rearmEdge = this.rearmReleased && inputs.armed && !this.lastArmed;
       if (!rearmEdge) {
-        this.holdCrash();
+        this.holdCrash(inputs.environment ?? NEUTRAL_ENVIRONMENT);
         world.queryCollision(sim.body.s.p, { x: 1, y: 0, z: 0 }, this.collisionRadius());
         return;
       }
@@ -71,7 +71,7 @@ export class AetherPhysicsV1Model implements FlightModel {
       this.crashHint = null;
       this.frozen = null;
     } else if (this.crashHint?.startsWith("CRASH")) {
-      this.holdCrash();
+      this.holdCrash(inputs.environment ?? NEUTRAL_ENVIRONMENT);
       world.queryCollision(sim.body.s.p, { x: 1, y: 0, z: 0 }, this.collisionRadius());
       return;
     }
@@ -291,7 +291,7 @@ export class AetherPhysicsV1Model implements FlightModel {
     this.onGround = true;
   }
 
-  private holdCrash(): void {
+  private holdCrash(environment: FlightInputs["environment"]): void {
     const sim = this.requireSim();
     if (this.frozen) {
       sim.body.s.p = { ...this.frozen.position };
@@ -303,6 +303,11 @@ export class AetherPhysicsV1Model implements FlightModel {
     for (const motor of sim.motors) motor.reset();
     this.lastArmed = false;
     this.lastThrottle = 0;
+    // Sample at the step start, matching Simulator.plantStep, so the environment
+    // clock stays with sim.time while the wreck is held. sim.time still advances
+    // for the OSD timer and for deterministic replay.
+    sim.environment = environment;
+    environment.sample(sim.time, sim.body.s.p);
     sim.time += sim.dt;
   }
 
