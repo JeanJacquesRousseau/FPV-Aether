@@ -71,6 +71,16 @@ describe("OSD formatters", () => {
     expect(seconds).toBeGreaterThanOrEqual(16 * 60);
     expect(seconds).toBeLessThanOrEqual(16 * 60 + 20);
 
+    const slew = new HoverCurrentFilter();
+    let shown = slew.readout(remainingFlightSeconds(1, slew.sample(hoverA, 0.1, hoverA, true), 2000, 0.9), 1, 0.1);
+    const afterFull = slew.readout(remainingFlightSeconds(0.999, slew.sample(40, 0.2, hoverA, true), 2000, 0.9), 0.999, 0.2);
+    expect(shown - afterFull).toBeLessThanOrEqual(15 * 0.2 + 1e-6);
+    const backToHover = slew.readout(remainingFlightSeconds(0.998, slew.sample(hoverA, 0.5, hoverA, true), 2000, 0.9), 0.998, 0.5);
+    expect(backToHover).toBeLessThanOrEqual(afterFull + 1e-6);
+    const idle = slew.readout(remainingFlightSeconds(0.998, slew.sample(0.1, 0.5, hoverA, true), 2000, 0.9), 0.998, 0.5);
+    expect(idle).toBeLessThanOrEqual(backToHover + 1e-6);
+    shown = idle;
+
     let previous = seconds;
     let soc = 1;
     for (let step = 0; step < 30; step++) {

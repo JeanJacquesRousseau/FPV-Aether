@@ -14,6 +14,9 @@ export interface OsdPrompt {
 }
 
 export function resolvePrompt(input: PromptInput): OsdPrompt | null {
+  if (input.armHint?.startsWith("NOT LEVEL")) {
+    return { text: input.armHint.slice("NOT LEVEL|".length), tone: "warn" };
+  }
   if (input.crashed) {
     // The DJI FPV UM lists goggle warnings such as "Warning: Height limit reached"
     // and does not print a crash or tip-over prompt. These two lines keep those cases distinct.

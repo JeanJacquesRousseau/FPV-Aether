@@ -228,19 +228,23 @@ test.describe("production keyboard and pad takeoff", () => {
     expect(Math.abs((afterHold?.envTimeS ?? -1) - (afterHold?.simTimeS ?? 0))).toBeLessThanOrEqual(0.002);
     expect(pageErrors).toEqual([]);
 
+    await setMockPad(page, 1, false);
+    await page.waitForTimeout(200);
+    await setMockPad(page, 1, true);
+    await page.waitForTimeout(400);
+    await expect.poll(async () => page.evaluate(() => (window as unknown as { __AETHER_DEBUG__?: { armed?: boolean } }).__AETHER_DEBUG__?.armed)).toBe(false);
+    await expect(page.getByTestId("osd-armed")).toHaveText(/Aircraft not level/);
     await page.evaluate(() => {
-      const pad = (window as unknown as { __mockPad: { axes: number[]; buttons: { pressed: boolean; value: number }[]; timestamp: number } }).__mockPad;
-      pad.axes = [0, 1, 0, 0];
-      pad.buttons[0]!.pressed = true;
-      pad.buttons[0]!.value = 1;
+      const pad = (window as unknown as { __mockPad: { buttons: { pressed: boolean; value: number }[]; timestamp: number } }).__mockPad;
+      pad.buttons[0]!.pressed = false;
+      pad.buttons[0]!.value = 0;
       pad.timestamp += 1;
     });
-    await expect.poll(async () => page.evaluate(() => (window as unknown as { __AETHER_DEBUG__?: { armed?: boolean } }).__AETHER_DEBUG__?.armed), { timeout: 8000 }).toBe(true);
-    await setMockPad(page, 1, false);
     expect(pageErrors).toEqual([]);
     // The wreck is still inverted, so reset to the pad and confirm lift-off still works.
     await page.keyboard.press("Backspace");
     await expect.poll(async () => page.getByTestId("osd-armed").innerText(), { timeout: 8000 }).toBe("Motors locked");
+    await expect.poll(async () => page.evaluate(() => (window as unknown as { __AETHER_DEBUG__?: { simTimeS?: number } }).__AETHER_DEBUG__?.simTimeS ?? 0)).toBeGreaterThan(0.05);
     await setMockPad(page, 1, false);
     await page.waitForTimeout(250);
     await setMockPad(page, 1, true);

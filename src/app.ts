@@ -40,6 +40,8 @@ import { DebugOverlay } from "./ui/debugOverlay";
 import { nextFlightMode, selectableFlightModes } from "./ui/flightModes";
 import { Osd } from "./ui/osd";
 import { attitudeFromQuat } from "./ui/osd/attitude";
+import { qFromEuler } from "./physics/ref/math";
+import { projectHorizon } from "./ui/osd/horizon";
 import { SettingsPanel } from "./ui/settingsPanel";
 import type { WeatherPanel } from "./ui/weatherPanel";
 import { GOOGLE_MESSAGES, googleSupported } from "./world/googleMessages";
@@ -135,6 +137,7 @@ export async function startApp(): Promise<void> {
   let renderFrozen = false;
   let flying = false;
   let paused = false;
+  let notLevelPrompt = false;
   let boundaryHint: string | null = null;
   let weatherSettings = loadWeatherSettings(store);
   if (!weatherSettings.quality) weatherSettings = defaultWeatherSettings();
@@ -426,8 +429,14 @@ export async function startApp(): Promise<void> {
         rig.setConfig(cameraConfig(aircraft, settings));
         syncCameraTiltLimits(aircraft, settings);
       }
-      if (model.getCrashHint?.()?.startsWith("CRASH")) {
+      const tiltNow = (model as FlightModel & { bodyTiltDeg?: () => number }).bodyTiltDeg?.() ?? 0;
+      const crashed = Boolean(model.getCrashHint?.()?.startsWith("CRASH"));
+      if (crashed) input.setArmed(false);
+      if ((model as FlightModel & { refusedArmNotLevel?: () => boolean }).refusedArmNotLevel?.()) {
         input.setArmed(false);
+        notLevelPrompt = true;
+      } else if (tiltNow <= 25) {
+        notLevelPrompt = false;
       }
 
       const state = loop.getInterpolatedState();
@@ -487,7 +496,10 @@ export async function startApp(): Promise<void> {
           telemetry,
           mode: telemetry?.mode ?? model.getFlightMode?.() ?? aircraft.physics.control.defaultMode,
           dt: paused ? 0 : frameDt,
-          hint: osdHint(model.getCrashHint?.() ?? boundaryHint ?? input.getOsdHint()),
+          hint: notLevelPrompt
+            ? notLevelHint(input)
+            : osdHint(model.getCrashHint?.() ?? boundaryHint ?? input.getOsdHint()),
+          horizon: cameraHorizon(rig, osdFrame()),
           signalLost: forcedSignalLoss || input.isFailsafe(),
           tookOff,
           settings: {
@@ -815,6 +827,23 @@ export async function startApp(): Promise<void> {
     right.style.top = `${50 - (processed?.pitch ?? 0) * 40}%`;
   }
 
+  function osdFrame(): HTMLElement {
+    return requireElement("goggle-frame");
+  }
+
+  function cameraHorizon(cameraRig: CameraRig, frame: HTMLElement): { rollDeg: number; offsetPx: number } {
+    const camera = cameraRig.fpv;
+    const world = new THREE.Quaternion();
+    camera.getWorldQuaternion(world);
+    return projectHorizon(world, camera.fov, frame.clientWidth || 1, frame.clientHeight || 1);
+  }
+
+  function notLevelHint(manager: InputManager): string {
+    const pad = manager.getLastProcessed()?.source === "gamepad";
+    const resetName = pad ? "○" : "Backspace";
+    return `NOT LEVEL|Aircraft not level — press ${resetName} to reset`;
+  }
+
   function osdHint(hint: string | null): string | null {
     if (hint === "CONNECT CONTROLLER / PRESS ANY BUTTON" || hint === "GAMEPAD API UNAVAILABLE") return null;
     return hint;
@@ -998,6 +1027,9 @@ export async function startApp(): Promise<void> {
       analogGridShown: () => boolean;
       setAnalogGrid: (visible: boolean) => void;
       attitude: () => { pitchDeg: number; rollDeg: number } | null;
+      setBodyAttitude: (pitchDeg: number, rollDeg: number) => void;
+      osdHorizon: () => { offsetPx: number; rollDeg: number };
+      cameraHorizon: () => { offsetPx: number; rollDeg: number };
     };
   }).__AETHER_TEST__ = {
     advance(seconds: number): number {
@@ -1028,6 +1060,25 @@ export async function startApp(): Promise<void> {
     },
     setFlightMode(mode: string) {
       applyFlightMode(mode);
+    },
+    setBodyAttitude(pitchDeg: number, rollDeg: number) {
+      const sim = (model as FlightModel & { getSimulator?: AetherPhysicsV1Model["getSimulator"] }).getSimulator?.();
+      if (!sim) return;
+      const yaw = attitudeFromQuat(sim.body.s.q).yawRad;
+      sim.body.s.q = qFromEuler((rollDeg * Math.PI) / 180, (pitchDeg * Math.PI) / 180, yaw);
+      sim.body.s.w = { x: 0, y: 0, z: 0 };
+      loop?.syncFromModel();
+    },
+    osdHorizon() {
+      const horizon = document.getElementById("osd-horizon");
+      const transform = horizon?.style.transform ?? "";
+      return {
+        offsetPx: Number((transform.match(/translateY\(([-\d.]+)px\)/) || [])[1] ?? NaN),
+        rollDeg: Number((transform.match(/rotate\(([-\d.]+)deg\)/) || [])[1] ?? NaN),
+      };
+    },
+    cameraHorizon() {
+      return cameraHorizon(rig, osdFrame());
     },
     resetPose() {
       respawn();

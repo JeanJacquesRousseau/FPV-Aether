@@ -236,8 +236,7 @@ export class Simulator {
     if (armed && !this.armed) {
       const crashLock = this.disarmReason === "crash" || this.disarmReason === "tipover" || this.disarmReason === "water" || this.disarmReason === "runaway";
       if (crashLock && throttle > 0.05) return false;
-      this.crash.crashed = false;
-      this.crash.rtpActive = true;
+      this.crash.reset();
       this.disarmReason = "none";
       if (this.gps.verticalShaping) this.gps.resetVerticalOnArm();
     } else if (!armed && this.armed) this.disarmReason = "pilot";

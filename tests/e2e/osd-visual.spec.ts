@@ -271,6 +271,111 @@ for (const viewport of BOUNDS_VIEWPORTS) {
   }
 }
 
+for (const mode of ["normal", "sport", "acro"] as const) {
+  for (const rollDeg of [-40, 40]) {
+    for (const pitchDeg of [-20, 20]) {
+      test(`OSD horizon matches the camera in ${mode} at roll ${rollDeg} pitch ${pitchDeg}`, async ({ page }) => {
+        test.setTimeout(90_000);
+        await openFlight(page, 1280, 720);
+        await osdCall(page, "setFlightMode", mode);
+        await osdCall(page, "setPaused", true);
+        await page.evaluate(
+          ({ pitchDeg, rollDeg }) => {
+            (window as unknown as { __AETHER_TEST__?: { setBodyAttitude: (pitch: number, roll: number) => void } }).__AETHER_TEST__?.setBodyAttitude(pitchDeg, rollDeg);
+          },
+          { pitchDeg, rollDeg },
+        );
+        await page.waitForTimeout(250);
+        const sample = await page.evaluate(() => {
+          const hook = (window as unknown as {
+            __AETHER_TEST__?: {
+              osdHorizon: () => { offsetPx: number; rollDeg: number };
+              cameraHorizon: () => { offsetPx: number; rollDeg: number };
+            };
+          }).__AETHER_TEST__;
+          return { osd: hook?.osdHorizon(), camera: hook?.cameraHorizon() };
+        });
+        expect(sample.osd && sample.camera).toBeTruthy();
+        expect(Math.abs((sample.osd?.rollDeg ?? 99) - (sample.camera?.rollDeg ?? 0))).toBeLessThanOrEqual(1);
+        expect(Math.abs((sample.osd?.offsetPx ?? 99) - (sample.camera?.offsetPx ?? 0))).toBeLessThanOrEqual(2);
+        const rendered = await renderedHorizon(page, sample.camera!);
+        if (rendered) {
+          expect(Math.abs(rendered.rollDeg - (sample.osd?.rollDeg ?? 99))).toBeLessThanOrEqual(1);
+          expect(Math.abs(rendered.offsetPx - (sample.osd?.offsetPx ?? 99))).toBeLessThanOrEqual(2);
+        }
+      });
+    }
+  }
+}
+
+async function renderedHorizon(page: Page, expected: { rollDeg: number; offsetPx: number }): Promise<{ rollDeg: number; offsetPx: number } | null> {
+  return page.evaluate((expected) => {
+    const canvas = document.querySelector("#sim-canvas") as HTMLCanvasElement | null;
+    const frame = document.querySelector("[data-testid=goggle-frame]");
+    if (!canvas || !frame) return null;
+    const rect = frame.getBoundingClientRect();
+    const scaleX = canvas.width / Math.max(canvas.clientWidth, 1);
+    const scaleY = canvas.height / Math.max(canvas.clientHeight, 1);
+    const probe = document.createElement("canvas");
+    probe.width = canvas.width;
+    probe.height = canvas.height;
+    const ctx = probe.getContext("2d");
+    if (!ctx) return null;
+    ctx.drawImage(canvas, 0, 0);
+    const pixels = ctx.getImageData(0, 0, probe.width, probe.height).data;
+    const blueAt = (x: number, y: number) => pixels[(y * probe.width + x) * 4 + 2] ?? 0;
+    const points: Array<{ x: number; y: number }> = [];
+    for (let x = Math.round(rect.left * scaleX) + 8; x < Math.round(rect.right * scaleX) - 8; x += 12) {
+      let found = -1;
+      let bestDist = 99;
+      const xCss = x / scaleX;
+      const predicted = expected.offsetPx + Math.tan((expected.rollDeg * Math.PI) / 180) * (xCss - (rect.left + rect.width / 2));
+      const y0 = Math.round((rect.top + rect.height / 2 + predicted) * scaleY);
+      for (let y = Math.max(Math.round(rect.top * scaleY) + 6, y0 - 28); y < Math.min(Math.round(rect.bottom * scaleY) - 6, y0 + 28); y++) {
+        const drop = blueAt(x, y - 4) - blueAt(x, y);
+        const dist = Math.abs(y - y0);
+        if (drop > 12 && dist < bestDist) {
+          bestDist = dist;
+          found = y;
+        }
+      }
+      if (found >= 0) points.push({ x: x / scaleX, y: found / scaleY });
+    }
+    const near = points.filter((point) => {
+      const predicted = expected.offsetPx + Math.tan((expected.rollDeg * Math.PI) / 180) * (point.x - (rect.left + rect.width / 2));
+      return Math.abs(point.y - (rect.top + rect.height / 2 + predicted)) <= 4;
+    });
+    if (near.length < 8) return null;
+    points.length = 0;
+    points.push(...near);
+    const fit = (sample: Array<{ x: number; y: number }>) => {
+      const meanX = sample.reduce((sum, point) => sum + point.x, 0) / sample.length;
+      const meanY = sample.reduce((sum, point) => sum + point.y, 0) / sample.length;
+      let num = 0;
+      let den = 0;
+      for (const point of sample) {
+        num += (point.x - meanX) * (point.y - meanY);
+        den += (point.x - meanX) ** 2;
+      }
+      return { meanX, meanY, slope: den > 0 ? num / den : 0 };
+    };
+    let kept = points;
+    for (let pass = 0; pass < 3; pass++) {
+      const current = fit(kept);
+      kept = kept.filter((point) => Math.abs(point.y - (current.meanY + current.slope * (point.x - current.meanX))) < 6);
+      if (kept.length < 8) break;
+    }
+    if (kept.length < 8) return null;
+    const { meanX, meanY, slope } = fit(kept);
+    const centerX = rect.left + rect.width / 2;
+    const centerY = rect.top + rect.height / 2;
+    return {
+      rollDeg: (Math.atan(slope) * 180) / Math.PI,
+      offsetPx: meanY + slope * (centerX - meanX) - centerY,
+    };
+  }, expected);
+}
+
 test("horizon follows live pitch and roll after a Sport landing", async ({ page }) => {
   test.setTimeout(120_000);
   await openFlight(page, 1280, 720);
@@ -303,9 +408,9 @@ async function horizonError(page: Page): Promise<{ pitchPx: number; rollDeg: num
     const transform = horizon?.style.transform ?? "";
     const y = Number((transform.match(/translateY\(([-\d.]+)px\)/) || [])[1] ?? NaN);
     const roll = Number((transform.match(/rotate\(([-\d.]+)deg\)/) || [])[1] ?? NaN);
-    const live = (window as unknown as { __AETHER_TEST__?: { attitude: () => { pitchDeg: number; rollDeg: number } | null } }).__AETHER_TEST__?.attitude();
-    const expectedY = (live?.pitchDeg ?? pitchDeg) * ((frame?.clientHeight ?? 0) / 90);
-    const expectedRoll = -(live?.rollDeg ?? 0);
+    const camera = (window as unknown as { __AETHER_TEST__?: { cameraHorizon: () => { offsetPx: number; rollDeg: number } } }).__AETHER_TEST__?.cameraHorizon();
+    const expectedY = camera?.offsetPx ?? (pitchDeg * ((frame?.clientHeight ?? 0) / 90));
+    const expectedRoll = camera?.rollDeg ?? 0;
     return { pitchPx: Math.abs(y - expectedY), rollDeg: Math.abs(roll - expectedRoll) };
   });
 }

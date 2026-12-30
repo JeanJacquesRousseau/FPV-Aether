@@ -96,20 +96,45 @@ export function hoverEnduranceSeconds(capacityMah: number, usableFraction: numbe
   return remainingFlightSeconds(1, hoverCurrentA, capacityMah, usableFraction);
 }
 
-/** 8 s EMA of pack current. Disarmed or idle samples fall back to hover current. */
+/**
+ * Continuous 8 s EMA of pack current. The average never resets in flight.
+ * The remaining-time readout slews by at most 15 s per second and never rises
+ * unless state of charge actually increases, or the estimator is reset.
+ */
 export class HoverCurrentFilter {
   private emaA: number | null = null;
+  private displayedS: number | null = null;
+  private lastSoc: number | null = null;
+
+  reset(): void {
+    this.emaA = null;
+    this.displayedS = null;
+    this.lastSoc = null;
+  }
 
   sample(currentA: number, dtS: number, hoverCurrentA: number, armed: boolean): number {
     const hover = Math.max(hoverCurrentA, 0.05);
-    if (!armed || currentA < hover * 0.25) {
-      this.emaA = hover;
-      return hover;
-    }
+    const measured = armed ? Math.max(currentA, 0) : hover;
     const tauS = 8;
     const alpha = 1 - Math.exp(-Math.max(dtS, 0) / tauS);
-    this.emaA = this.emaA == null ? Math.max(currentA, hover) : this.emaA + alpha * (currentA - this.emaA);
+    if (this.emaA == null) this.emaA = Math.max(measured, hover);
+    else this.emaA += alpha * (measured - this.emaA);
     return Math.max(this.emaA, hover);
+  }
+
+  readout(rawS: number, soc: number, dtS: number): number {
+    if (this.displayedS == null || this.lastSoc == null) {
+      this.displayedS = rawS;
+      this.lastSoc = soc;
+      return rawS;
+    }
+    const socRose = soc > this.lastSoc + 1e-4;
+    this.lastSoc = soc;
+    const target = socRose ? rawS : Math.min(rawS, this.displayedS);
+    const maxStep = 15 * Math.max(dtS, 0);
+    const delta = Math.max(-maxStep, Math.min(maxStep, target - this.displayedS));
+    this.displayedS += delta;
+    return this.displayedS;
   }
 }
 

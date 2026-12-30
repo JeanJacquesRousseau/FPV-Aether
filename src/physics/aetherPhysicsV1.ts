@@ -31,6 +31,8 @@ export class AetherPhysicsV1Model implements FlightModel {
   /** Safety disarm stays latched until the arm input returns to disarmed and rises again. */
   private crashLatched = false;
   private rearmReleased = false;
+  private armRefusedNotLevel = false;
+  private armInputReleased = true;
   private frozen: { position: { x: number; y: number; z: number }; orientation: { w: number; x: number; y: number; z: number } } | null =
     null;
   private selectedMode: FlightModeId | null = null;
@@ -50,6 +52,13 @@ export class AetherPhysicsV1Model implements FlightModel {
       mode,
     });
     this.sim.environment = NEUTRAL_ENVIRONMENT;
+    this.crashHint = null;
+    this.frozen = null;
+    this.crashLatched = false;
+    this.rearmReleased = false;
+    this.armInputReleased = true;
+    this.armRefusedNotLevel = false;
+    this.lastArmed = false;
     this.applySpawn(spawn);
   }
 
@@ -58,9 +67,16 @@ export class AetherPhysicsV1Model implements FlightModel {
     if (Math.abs(dt - sim.dt) > 1e-12) {
       throw new Error(`aether-physics-v1 expects a ${sim.dt}s step, got ${dt}`);
     }
+    if (!inputs.armed) this.armInputReleased = true;
+    const tilt = this.bodyTiltDeg();
+    const armEdge = inputs.armed && !this.lastArmed && this.armInputReleased;
+    if (armEdge && tilt > 25) this.armRefusedNotLevel = true;
+    else if (!inputs.armed || tilt <= 25) this.armRefusedNotLevel = false;
+    if (armEdge) this.armInputReleased = false;
+    const armed = this.armRefusedNotLevel ? false : inputs.armed;
     if (this.crashLatched) {
-      if (!inputs.armed) this.rearmReleased = true;
-      const rearmEdge = this.rearmReleased && inputs.armed && !this.lastArmed;
+      if (!armed) this.rearmReleased = true;
+      const rearmEdge = this.rearmReleased && armed && !this.lastArmed;
       if (!rearmEdge) {
         this.holdCrash(inputs.environment ?? NEUTRAL_ENVIRONMENT);
         world.queryCollision(sim.body.s.p, { x: 1, y: 0, z: 0 }, this.collisionRadius());
@@ -77,12 +93,12 @@ export class AetherPhysicsV1Model implements FlightModel {
     }
     sim.world = this.contact.collisionQuery?.(world) ?? null;
     sim.environment = inputs.environment ?? NEUTRAL_ENVIRONMENT;
-    if (inputs.armed !== this.lastArmed) {
+    if (armed !== this.lastArmed) {
       // Successful arming resets the vertical controller inside setArmed().
       // A full gps.reset() here would also clear crash-unrelated hold state, and a
       // reset outside the successful-arm branch would run while still disarmed.
-      sim.setArmed(inputs.armed, inputs.throttle);
-    } else if (!inputs.armed) {
+      sim.setArmed(armed, inputs.throttle);
+    } else if (!armed) {
       sim.armed = false;
     }
     sim.step(toPilotInput(inputs));
@@ -106,6 +122,8 @@ export class AetherPhysicsV1Model implements FlightModel {
     sim.world = this.contact.collisionQuery?.(world) ?? null;
     sim.placeOnGround(spawn.position.x, spawn.position.y, spawn.yawRad);
     sim.armed = false;
+    sim.disarmReason = "none";
+    sim.crash.reset();
     this.lastArmed = false;
     this.lastThrottle = 0;
     this.onGround = true;
@@ -113,6 +131,8 @@ export class AetherPhysicsV1Model implements FlightModel {
     this.frozen = null;
     this.crashLatched = false;
     this.rearmReleased = false;
+    this.armInputReleased = true;
+    this.armRefusedNotLevel = false;
   }
 
   getState(): RigidBodyState {
@@ -182,6 +202,18 @@ export class AetherPhysicsV1Model implements FlightModel {
 
   getCrashHint(): string | null {
     return this.crashHint;
+  }
+
+  refusedArmNotLevel(): boolean {
+    return this.armRefusedNotLevel;
+  }
+
+  bodyTiltDeg(): number {
+    const q = this.requireSim().body.s.q;
+    const bz = {
+      z: 1 - 2 * (q.x * q.x + q.y * q.y),
+    };
+    return (Math.acos(Math.max(-1, Math.min(1, bz.z))) * 180) / Math.PI;
   }
 
   getImpactState(): { lastImpactClass: string; disarmReason: string; onGround: boolean } {

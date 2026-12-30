@@ -50,6 +50,7 @@ export interface OsdUpdate {
   signalLost: boolean;
   tookOff: boolean;
   settings: OsdSettings;
+  horizon?: { rollDeg: number; offsetPx: number };
 }
 
 const TEXT_HZ = 15;
@@ -88,6 +89,7 @@ export class Osd {
   resetTimer(): void {
     this.flightTime = 0;
     this.textAge = 1;
+    this.currentFilter.reset();
   }
 
   setHome(home: Vec3): void {
@@ -128,19 +130,20 @@ export class Osd {
     if (state.armed) this.flightTime += input.dt;
     this.currentAge += input.dt;
     this.applyLook(settings.look);
-    this.updateAttitude(state, input.mode);
+    this.updateAttitude(state, input.mode, input.horizon);
     this.textAge += input.dt;
     if (this.textAge < 1 / TEXT_HZ) return;
     this.textAge = 0;
     this.updateText(input);
   }
 
-  private updateAttitude(state: RigidBodyState, mode: string): void {
+  private updateAttitude(state: RigidBodyState, mode: string, horizon?: { rollDeg: number; offsetPx: number }): void {
     const attitude = attitudeFromQuat(state.orientation);
     const manual = djiModeLetter(mode) === "M";
     this.root.classList.toggle("osd-minimal", manual);
-    const pitchPx = attitude.pitchDeg * (this.frame.clientHeight / 90);
-    this.horizon.style.transform = `translateY(${pitchPx}px) rotate(${-attitude.rollDeg}deg)`;
+    const pitchPx = horizon?.offsetPx ?? attitude.pitchDeg * (this.frame.clientHeight / 90);
+    const rollDeg = horizon?.rollDeg ?? -attitude.rollDeg;
+    this.horizon.style.transform = `translateY(${pitchPx}px) rotate(${rollDeg}deg)`;
     const arrow = homeArrowDeg(attitude.yawRad, state.position, this.home);
     this.arrowGlyph.style.transform = `rotate(${arrow}deg)`;
     const pitch = this.els.get("osd-pitch");
@@ -156,11 +159,13 @@ export class Osd {
     const homeDist = displayHomeDistanceM(horizontalDistanceM(state.position, this.home));
     const height = displayHomeHeightM(heightAboveHomeM(state.position, this.home), state.onGround, input.tookOff);
     const hoverCurrentA = settings.hoverCurrentA;
-    const drawA = this.currentFilter.sample(telemetry?.batteryCurrent ?? 0, this.currentAge, hoverCurrentA, state.armed);
+    const sampleDt = this.currentAge;
+    const drawA = this.currentFilter.sample(telemetry?.batteryCurrent ?? 0, sampleDt, hoverCurrentA, state.armed);
     this.currentAge = 0;
+    const rawRemaining = remainingFlightSeconds(soc, drawA, settings.capacityMah, settings.usableFraction);
     const timerSeconds =
       settings.flightTime === "remaining"
-        ? remainingFlightSeconds(soc, drawA, settings.capacityMah, settings.usableFraction)
+        ? this.currentFilter.readout(rawRemaining, soc, sampleDt)
         : this.flightTime;
     const link = simulateLink(state.time, homeDist, input.signalLost);
     const prompt = resolvePrompt({
