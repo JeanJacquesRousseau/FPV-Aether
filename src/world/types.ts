@@ -46,7 +46,11 @@ export interface World extends CollisionWorld, StreamingSafety {
   update(camera: Camera, renderer: WebGLRenderer): void;
   setStreamingFocus(position: Vec3, velocity: Vec3): void;
   queryCollision(origin: Vec3, direction: Vec3, maxDistance: number): CollisionHit | null;
-  sweepCollision?(from: Vec3, to: Vec3, radius: number): import("../physics/types").SweepCollisionHit;
+  sweepCollision?(
+    from: Vec3,
+    to: Vec3,
+    radius: number,
+  ): import("../physics/types").CollisionHit | import("../physics/types").NativeSweepHit | import("../physics/types").SweepCollisionHit | null;
 }
 
 export type { CollisionHit };

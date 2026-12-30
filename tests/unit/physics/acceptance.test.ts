@@ -295,13 +295,21 @@ describe("hover, thrust, motors, battery, drag", () => {
       run(a, 1, () => inp({ throttle: 1 }));
       return a.motorThrustSum();
     })();
+    const lowSoc = Math.max(0.2, 1 - P5.battery.usableFraction + 0.05);
     const t2 = (() => {
       const a = newSim(P5, "acro");
-      a.battery.soc = 0.2;
+      a.battery.soc = lowSoc;
       run(a, 1, () => inp({ throttle: 1 }));
       return a.motorThrustSum();
     })();
     expect(1 - t2 / t1, failMsg("P-BAT-05", `${((1 - t2 / t1) * 100).toFixed(1)}%`, ">= 5%")).toBeGreaterThanOrEqual(0.05);
+    const cutoff = newSim(P5, "acro");
+    cutoff.battery.soc = 1 - P5.battery.usableFraction;
+    cutoff.battery.consumedMah = P5.battery.capacityMah * P5.battery.usableFraction;
+    cutoff.step(inp({ throttle: 1 }));
+    expect(cutoff.telemetry().motorOutputs.every((u) => u === 0), failMsg("P-BAT-05 cutoff", cutoff.telemetry().motorOutputs.join(","), "motors 0")).toBe(true);
+    run(cutoff, 0.4, () => inp({ throttle: 1 }));
+    expect(cutoff.motorThrustSum(), failMsg("P-BAT-05 cutoff thrust", cutoff.motorThrustSum().toFixed(3), "0")).toBeLessThan(0.05);
   }, 60_000);
 
   it("P-BAT-03 hover endurance", () => {

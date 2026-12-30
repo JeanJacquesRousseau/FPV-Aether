@@ -1,4 +1,4 @@
-import type { CollisionHit, CollisionWorld, GroundSample, Vec3 } from "./types";
+import type { CollisionHit, CollisionWorld, GroundSample, NativeSweepHit, Vec3 } from "./types";
 import { groundDownAt } from "./types";
 
 /**
@@ -6,7 +6,13 @@ import { groundDownAt } from "./types";
  * catalog flight-model boundary while forwarding the open-data ground sample.
  */
 export class NedCollisionWorld implements CollisionWorld {
-  constructor(private readonly inner: CollisionWorld) {}
+  sweepCollision?: (from: Vec3, to: Vec3, radius: number) => CollisionHit | NativeSweepHit | null;
+
+  constructor(private readonly inner: CollisionWorld) {
+    if (typeof inner.sweepCollision === "function") {
+      this.sweepCollision = (from, to, radius) => inner.sweepCollision!(from, to, radius);
+    }
+  }
 
   getGroundDown(north: number, east: number): number | null {
     return groundDownAt(this.inner, north, east);

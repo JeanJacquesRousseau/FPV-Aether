@@ -77,3 +77,26 @@ export class Rates {
     return Math.abs(this.setpoint(axis, 1));
   }
 }
+
+export interface RatePreset {
+  type: RatesType;
+  rcRate: [number, number, number];
+  superRate: [number, number, number];
+  expo: [number, number, number];
+}
+
+/** DJI FPV stock Manual-mode rates: Actual 160/420/0.54 on roll, pitch, and yaw. */
+export const DJI_FPV_STOCK_RATES: RatePreset = {
+  type: "actual",
+  rcRate: [16, 16, 16],
+  superRate: [42, 42, 42],
+  expo: [54, 54, 54],
+};
+
+/** Optional Betaflight freestyle preset: Actual 70/670/0.54. */
+export const BETAFLIGHT_FREESTYLE_RATES: RatePreset = {
+  type: "actual",
+  rcRate: [7, 7, 7],
+  superRate: [67, 67, 67],
+  expo: [54, 54, 54],
+};

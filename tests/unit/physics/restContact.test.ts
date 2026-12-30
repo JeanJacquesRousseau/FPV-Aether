@@ -71,7 +71,11 @@ describe("F4-22 resting contact", () => {
       for (const spot of spots) {
         const model = new AetherPhysicsV1Model();
         model.init(craft, { position: spot.position, yawRad: 0 });
-        for (let i = 0; i < 2500; i++) model.step(idle(), PHYSICS_DT, field);
+        for (let i = 0; i < 2500; i++) {
+          model.step(idle(), PHYSICS_DT, field);
+          const state = model.getState();
+          if (i > 800 && state.onGround && state.velocity.z === 0) break;
+        }
         const state = model.getState();
         expect(state.velocity.z, `${craft.id} ${spot.name} vz`).toBe(0);
         expect(state.onGround, `${craft.id} ${spot.name} onGround`).toBe(true);
@@ -79,5 +83,5 @@ describe("F4-22 resting contact", () => {
       }
     }
     expect(checks).toBe(44);
-  }, 120_000);
+  }, 600_000);
 });

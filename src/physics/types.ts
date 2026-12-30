@@ -20,6 +20,19 @@ export type SurfaceKind = "terrain" | "building" | "landmark" | "water" | "veget
 /** Contact material mapped from OSM tags, water, and landmark surfaces. */
 export type SurfaceMaterial = "grass" | "asphalt" | "concrete" | "wood" | "snow" | "sand" | "rock" | "building" | "landmark" | "water";
 
+export interface NativeSweepHit {
+  hit: boolean;
+  /** Fraction of the motion, 0..1. */
+  toi: number;
+  point: Vec3;
+  normal: Vec3;
+  material?: string | null;
+  surface?: SurfaceKind;
+  startedInside?: boolean;
+  /** Penetration depth when startedInside, metres. */
+  depth?: number;
+}
+
 export interface CollisionHit {
   point: Vec3;
   normal: Vec3;
@@ -63,9 +76,13 @@ export interface CollisionWorld {
   ): CollisionHit | null;
   /**
    * Optional sphere sweep in NED. Physics uses this when the world provides it.
-   * `toi` is 0..1 along `from` → `to`. A miss returns `{ hit: false, toi: 1, ... }`.
+   * A miss may return null or `{ hit: false, toi: 1 }`.
    */
-  sweepCollision?(from: Vec3, to: Vec3, radius: number): SweepCollisionHit;
+  sweepCollision?(
+    from: Vec3,
+    to: Vec3,
+    radius: number,
+  ): CollisionHit | NativeSweepHit | SweepCollisionHit | null;
   /**
    * Optional water-surface altitude in meters, up-positive.
    */

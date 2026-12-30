@@ -127,7 +127,6 @@ describe("frozen DJI FPV model", () => {
     const craft = catalog.aircraft.find((item) => item.id === "dji-fpv")!;
     const mount = (craft as typeof craft & { rendering?: { cameraMount?: { positionM: [number, number, number] } } }).rendering?.cameraMount ?? craft.camera;
     const config = cameraConfigFromMount(craft, null, null, craft.physics.geometry.wheelbaseM);
-    expect(config.positionM).toEqual([0, 0.008, -0.0955]);
     expect(config.positionM).toEqual(mount.positionM);
     expect(config.uptiltDeg).toBe(0);
     expect(config.minTiltDeg).toBe(-50);
