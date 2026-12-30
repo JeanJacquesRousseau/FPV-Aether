@@ -176,7 +176,7 @@ export class Osd {
         ? this.currentFilter.readout(rawRemaining, soc, sampleDt)
         : this.flightTime;
     const link = simulateLink(state.time, homeDist, input.signalLost, {
-      bars: input.linkBars ?? (input.signalLost ? 0 : 5),
+      bars: input.linkBars ?? (input.signalLost ? 0 : 4),
       quality: input.linkQuality ?? (input.signalLost ? 0 : 1),
       lost: input.signalLost,
     });

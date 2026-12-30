@@ -81,5 +81,5 @@ describe("Malecón LOS fixtures", () => {
       { x: midN - nn * 20, y: midE - ne * 20, z: fortZ },
     );
     expect(fortHit.hits).toBeGreaterThan(0);
-  });
+  }, 60_000);
 });

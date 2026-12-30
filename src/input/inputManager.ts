@@ -172,6 +172,10 @@ export class InputManager {
     return this.reconnectPromptUntilMs > 0;
   }
 
+  isThrottleGated(): boolean {
+    return this.throttleGate;
+  }
+
   getArmBlockReason(): string | null {
     return this.armBlockReason;
   }

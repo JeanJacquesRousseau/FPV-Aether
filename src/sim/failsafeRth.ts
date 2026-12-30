@@ -3,6 +3,10 @@
  * UM p.18: after RC loss longer than 3.5 s, retrace about 50 m, then Straight Line RTH.
  * Restoring the signal switches to Straight Line RTH and does not cancel it.
  * UM p.19 distance bands and p.36 signal-lost action.
+ * Manual mode is excluded only from Low Battery RTH (p.18). Failsafe RTH has no
+ * Manual exception. Manual has no auto-stabilisation (p.16), and the pause button
+ * in Manual brakes, levels, and switches to Normal (p.42). Failsafe therefore
+ * auto-levels, switches to Normal, and runs the configured signal-lost action.
  */
 import type { CollisionWorld, FlightInputs, RigidBodyState, Vec3 } from "../physics/types";
 import {

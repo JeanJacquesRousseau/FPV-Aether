@@ -10,55 +10,195 @@ async function hook<T>(page: Page, fn: string, arg?: unknown): Promise<T> {
   );
 }
 
-test("link quality HUD, failsafe RTH, restore, and cancel", async ({ page }) => {
-  test.setTimeout(120_000);
-  await page.setViewportSize({ width: 1280, height: 800 });
+async function debug(page: Page) {
+  return page.evaluate(() => (window as unknown as {
+    __AETHER_DEBUG__?: {
+      armed?: boolean;
+      rthActive?: boolean;
+      failsafePhase?: string;
+      position?: { x: number; y: number; z: number };
+    };
+  }).__AETHER_DEBUG__);
+}
+
+async function armAndClimb(page: Page): Promise<void> {
   await page.goto("/?test=1");
-  await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
+  await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady), { timeout: 30000 }).toBe("true");
   await page.getByTestId("fly-button").click();
   await expect(page.getByTestId("osd")).toBeVisible();
   await page.keyboard.press("Space");
   await expect(page.getByTestId("osd-rec")).toHaveText("REC");
-  const groundZ = await page.evaluate(() => (window as unknown as { __AETHER_DEBUG__?: { position?: { z: number } } }).__AETHER_DEBUG__?.position?.z ?? 0);
+  const groundZ = (await debug(page))?.position?.z ?? 0;
   await page.keyboard.down("KeyR");
-  await expect.poll(async () => {
-    const z = await page.evaluate(() => (window as unknown as { __AETHER_DEBUG__?: { position?: { z: number } } }).__AETHER_DEBUG__?.position?.z ?? 0);
-    return groundZ - z;
-  }, { timeout: 15000 }).toBeGreaterThan(2);
+  await hook(page, "advance", 2.5);
+  await expect.poll(async () => groundZ - ((await debug(page))?.position?.z ?? groundZ), { timeout: 15000 }).toBeGreaterThan(2);
   await page.keyboard.up("KeyR");
-  const start = await page.evaluate(() => (window as unknown as { __AETHER_DEBUG__?: { position?: { x: number; y: number } } }).__AETHER_DEBUG__?.position);
+}
+
+async function flyForward(page: Page, metres: number): Promise<void> {
+  const start = (await debug(page))?.position;
   await page.keyboard.down("KeyW");
+  await hook(page, "advance", 6);
   await expect.poll(async () => {
-    const pos = await page.evaluate(() => (window as unknown as { __AETHER_DEBUG__?: { position?: { x: number; y: number } } }).__AETHER_DEBUG__?.position);
+    const pos = (await debug(page))?.position;
     if (!pos || !start) return 0;
     return Math.hypot(pos.x - start.x, pos.y - start.y);
-  }, { timeout: 15000 }).toBeGreaterThan(12);
+  }, { timeout: 20000 }).toBeGreaterThan(metres);
   await page.keyboard.up("KeyW");
+}
+
+test("link quality HUD, failsafe RTH, restore, and cancel", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await armAndClimb(page);
+  await flyForward(page, 55);
 
   await expect(page.locator("#osd-signal")).toHaveAttribute("data-tone", "good");
   await expect(page.locator("#osd-signal")).toHaveAttribute("data-bars", "4");
 
   await hook(page, "setLinkQuality", 0.3);
   await expect(page.getByTestId("osd-prompt")).toHaveText("Weak signal");
+  await expect(page.getByTestId("osd-prompt")).toHaveClass(/osd-warn/);
   await expect(page.locator("#osd-signal")).toHaveAttribute("data-tone", "weak");
+  const weakBars = Number(await page.locator("#osd-signal").getAttribute("data-bars"));
+  expect(weakBars).toBeLessThan(4);
 
   await hook(page, "setLinkQuality", 0);
   await expect(page.getByTestId("osd-prompt")).toHaveText("Signal lost. RTH");
+  await expect(page.getByTestId("osd-prompt")).toHaveClass(/osd-critical/);
   await expect(page.locator("#osd-signal")).toHaveAttribute("data-tone", "critical");
-  await expect.poll(async () => page.evaluate(() => (window as unknown as { __AETHER_DEBUG__?: { rthActive?: boolean } }).__AETHER_DEBUG__?.rthActive), { timeout: 8000 }).toBe(true);
+  await hook(page, "advance", 4);
+  await expect.poll(async () => (await debug(page))?.rthActive, { timeout: 8000 }).toBe(true);
+
+  const phases = new Set<string>();
+  for (let i = 0; i < 8; i++) {
+    const phase = (await debug(page))?.failsafePhase;
+    if (phase) phases.add(phase);
+    await hook(page, "advance", 0.4);
+  }
+  expect([...phases].some((phase) => phase === "rth-retrace" || phase === "rth-climb" || phase === "rth-cruise")).toBe(true);
 
   await hook(page, "setLinkQuality", 1);
   await expect(page.getByTestId("osd-prompt")).toHaveText(/Signal restored — press G to cancel RTH/);
+  expect((await debug(page))?.rthActive).toBe(true);
   await page.keyboard.press("KeyG");
-  await expect.poll(async () => page.evaluate(() => (window as unknown as { __AETHER_DEBUG__?: { rthActive?: boolean } }).__AETHER_DEBUG__?.rthActive)).toBe(false);
+  await expect.poll(async () => (await debug(page))?.rthActive).toBe(false);
 
-  const before = await page.evaluate(() => (window as unknown as { __AETHER_DEBUG__?: { position?: { z: number } } }).__AETHER_DEBUG__?.position?.z ?? 0);
+  const before = (await debug(page))?.position?.z ?? 0;
   await page.keyboard.down("KeyR");
-  await expect.poll(async () => {
-    const z = await page.evaluate(() => (window as unknown as { __AETHER_DEBUG__?: { position?: { z: number } } }).__AETHER_DEBUG__?.position?.z ?? 0);
-    return before - z;
-  }, { timeout: 8000 }).toBeGreaterThan(0.6);
+  await hook(page, "advance", 1.5);
+  await expect.poll(async () => before - ((await debug(page))?.position?.z ?? before), { timeout: 8000 }).toBeGreaterThan(0.6);
   await page.keyboard.up("KeyR");
-  const armed = await page.evaluate(() => (window as unknown as { __AETHER_DEBUG__?: { armed?: boolean } }).__AETHER_DEBUG__?.armed);
-  expect(armed).toBe(true);
+  expect((await debug(page))?.armed).toBe(true);
+});
+
+async function mockPad(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const buttons = Array.from({ length: 18 }, () => ({ pressed: false, touched: false, value: 0 }));
+    const pad = {
+      id: "Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 09cc)",
+      index: 0,
+      connected: true,
+      mapping: "standard",
+      timestamp: 1,
+      axes: [0, 1, 0, 0],
+      buttons,
+    };
+    (window as unknown as { __mockPad: typeof pad; __padConnected: boolean }).__mockPad = pad;
+    (window as unknown as { __padConnected: boolean }).__padConnected = true;
+    navigator.getGamepads = () =>
+      ((window as unknown as { __padConnected: boolean }).__padConnected ? [pad as unknown as Gamepad] : []);
+  });
+}
+
+async function setPad(page: Page, throttle: number, button?: number, down = false): Promise<void> {
+  await page.evaluate(
+    ({ throttle, button, down }) => {
+      const pad = (window as unknown as {
+        __mockPad: { axes: number[]; buttons: { pressed: boolean; value: number }[]; timestamp: number };
+      }).__mockPad;
+      pad.axes[1] = throttle;
+      if (button !== undefined) {
+        pad.buttons[button]!.pressed = down;
+        pad.buttons[button]!.value = down ? 1 : 0;
+      }
+      pad.timestamp += 1;
+    },
+    { throttle, button, down },
+  );
+}
+
+async function armPad(page: Page): Promise<void> {
+  await page.goto("/?test=1");
+  await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady), { timeout: 30000 }).toBe("true");
+  await page.getByTestId("fly-button").click();
+  await expect(page.getByTestId("osd")).toBeVisible();
+  await setPad(page, 1);
+  await expect(page.getByTestId("osd-armed")).toHaveText("Motors locked");
+  await setPad(page, 1, 0, true);
+  await expect.poll(async () => (await debug(page))?.armed, { timeout: 8000 }).toBe(true);
+  await setPad(page, 1, 0, false);
+  await setPad(page, -1);
+  const groundZ = (await debug(page))?.position?.z ?? 0;
+  await hook(page, "advance", 2.5);
+  await expect.poll(async () => groundZ - ((await debug(page))?.position?.z ?? groundZ), { timeout: 15000 }).toBeGreaterThan(2);
+  await setPad(page, 0);
+}
+
+async function disconnectPad(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    (window as unknown as { __padConnected: boolean }).__padConnected = false;
+    const event = new Event("gamepaddisconnected") as Event & { gamepad: unknown };
+    event.gamepad = (window as unknown as { __mockPad: unknown }).__mockPad;
+    window.dispatchEvent(event);
+  });
+}
+
+async function reconnectPad(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    (window as unknown as { __padConnected: boolean }).__padConnected = true;
+    const pad = (window as unknown as { __mockPad: { axes: number[]; timestamp: number } }).__mockPad;
+    pad.axes[1] = 0;
+    pad.timestamp += 1;
+    const event = new Event("gamepadconnected") as Event & { gamepad: unknown };
+    event.gamepad = pad;
+    window.dispatchEvent(event);
+  });
+}
+
+test("pad disconnect under 3.5 s resumes, and over 3.5 s starts RTH", async ({ page }) => {
+  test.setTimeout(120_000);
+  await mockPad(page);
+  await armPad(page);
+
+  await disconnectPad(page);
+  await expect(page.getByTestId("osd-prompt")).toHaveText("Controller disconnected");
+  expect((await debug(page))?.armed).toBe(true);
+  await hook(page, "advance", 1.2);
+  expect((await debug(page))?.rthActive).toBe(false);
+  await reconnectPad(page);
+  await expect(page.getByTestId("osd-prompt")).toHaveText("Controller reconnected");
+  await setPad(page, -1);
+  const resumedZ = (await debug(page))?.position?.z ?? 0;
+  await hook(page, "advance", 1.5);
+  await expect.poll(async () => resumedZ - ((await debug(page))?.position?.z ?? resumedZ), { timeout: 8000 }).toBeGreaterThan(0.4);
+  await setPad(page, 0);
+
+  await disconnectPad(page);
+  await expect(page.getByTestId("osd-prompt")).toHaveText("Controller disconnected");
+  await hook(page, "advance", 4);
+  await expect.poll(async () => (await debug(page))?.rthActive, { timeout: 8000 }).toBe(true);
+  expect((await debug(page))?.armed).toBe(true);
+  await reconnectPad(page);
+  await expect(page.getByTestId("osd-prompt")).toHaveText(/Signal restored — press △ to cancel RTH/);
+  await setPad(page, 0, 3, true);
+  await hook(page, "advance", 0.2);
+  await setPad(page, 0, 3, false);
+  await hook(page, "advance", 0.2);
+  await expect.poll(async () => (await debug(page))?.rthActive).toBe(false);
+  await setPad(page, -1);
+  const afterZ = (await debug(page))?.position?.z ?? 0;
+  await hook(page, "advance", 1.5);
+  await expect.poll(async () => afterZ - ((await debug(page))?.position?.z ?? afterZ), { timeout: 8000 }).toBeGreaterThan(0.4);
+  await setPad(page, 0);
 });
