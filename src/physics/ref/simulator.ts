@@ -281,6 +281,11 @@ export class Simulator {
       tz += sgn[i]! * (this.motors[i]!.aeroTorque() * rhoRatio * kThrust + p.propulsion.rotorInertiaKgM2 * this.motors[i]!.omegaDot);
     }
     this.body.step(Fw, v3(tx, ty, tz), dt);
+    if (gpsMode) {
+      const limited = this.gps.clampEnvelope(this.body.s.v, this.body.s.q, this.modeLimits());
+      this.body.s.v = limited.vel;
+      this.body.s.q = limited.q;
+    }
     this.time += dt;
     this.steps++;
   }

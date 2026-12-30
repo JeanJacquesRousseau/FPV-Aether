@@ -28,6 +28,29 @@ async function nedDownM(page: Page): Promise<number> {
   return typeof z === "number" ? z : Number.NaN;
 }
 
+async function setMockPad(page: Page, throttleAxis: number, arm: boolean): Promise<void> {
+  await page.evaluate(
+    ([axis, pressed]) => {
+      const pad = (window as unknown as { __mockPad: { axes: number[]; buttons: { pressed: boolean; value: number }[]; timestamp: number } }).__mockPad;
+      pad.axes[1] = axis;
+      pad.buttons[0]!.pressed = pressed;
+      pad.buttons[0]!.value = pressed ? 1 : 0;
+      pad.timestamp += 1;
+    },
+    [throttleAxis, arm] as const,
+  );
+}
+
+async function armMockPad(page: Page): Promise<void> {
+  await expect.poll(async () => page.evaluate(() => (window as unknown as { __AETHER_DEBUG__?: { flying?: boolean } }).__AETHER_DEBUG__?.flying)).toBe(true);
+  await setMockPad(page, 1, false);
+  await expect.poll(async () => page.getByTestId("osd-armed").innerText()).toBe("Motors locked");
+  await setMockPad(page, 1, true);
+  await expect.poll(async () => page.evaluate(() => (window as unknown as { __AETHER_DEBUG__?: { armed?: boolean } }).__AETHER_DEBUG__?.armed), { timeout: 8000 }).toBe(true);
+  await setMockPad(page, 1, false);
+  await expect.poll(async () => page.getByTestId("osd-rec").innerText()).toBe("REC");
+}
+
 test.describe("production keyboard and pad takeoff", () => {
   test.describe.configure({ mode: "serial" });
   let preview: ChildProcess | null = null;
@@ -119,29 +142,11 @@ test.describe("production keyboard and pad takeoff", () => {
     await page.getByTestId("fly-button").click();
     await expect(page.getByTestId("osd")).toBeVisible();
 
-    const setPad = async (throttleAxis: number, arm: boolean) => {
-      await page.evaluate(
-        ([axis, pressed]) => {
-          const pad = (window as unknown as { __mockPad: { axes: number[]; buttons: { pressed: boolean; value: number }[]; timestamp: number } }).__mockPad;
-          pad.axes[1] = axis;
-          pad.buttons[0]!.pressed = pressed;
-          pad.buttons[0]!.value = pressed ? 1 : 0;
-          pad.timestamp += 1;
-        },
-        [throttleAxis, arm] as const,
-      );
-    };
-
-    await setPad(1, false);
-    await page.waitForTimeout(100);
-    await setPad(1, true);
-    await expect.poll(async () => page.evaluate(() => (window as unknown as { __AETHER_DEBUG__?: { armed?: boolean } }).__AETHER_DEBUG__?.armed)).toBe(true);
-    await setPad(1, false);
-    await expect.poll(async () => page.getByTestId("osd-rec").innerText()).toBe("REC");
+    await armMockPad(page);
     const startZ = await nedDownM(page);
-    await setPad(0, false);
+    await setMockPad(page, 0, false);
     await page.waitForTimeout(200);
-    await setPad(-1, false);
+    await setMockPad(page, -1, false);
     await expect.poll(async () => climbM(page, startZ), { timeout: 15000 }).toBeGreaterThan(1.5);
     await expect(page.getByTestId("osd-prompt")).not.toHaveText(/signal lost/i);
   });
@@ -173,27 +178,9 @@ test.describe("production keyboard and pad takeoff", () => {
       }
     });
 
-    const setPad = async (throttleAxis: number, arm: boolean) => {
-      await page.evaluate(
-        ([axis, pressed]) => {
-          const pad = (window as unknown as { __mockPad: { axes: number[]; buttons: { pressed: boolean; value: number }[]; timestamp: number } }).__mockPad;
-          pad.axes[1] = axis;
-          pad.buttons[0]!.pressed = pressed;
-          pad.buttons[0]!.value = pressed ? 1 : 0;
-          pad.timestamp += 1;
-        },
-        [throttleAxis, arm] as const,
-      );
-    };
-
-    await setPad(1, false);
-    await page.waitForTimeout(100);
-    await setPad(1, true);
-    await expect.poll(async () => page.evaluate(() => (window as unknown as { __AETHER_DEBUG__?: { armed?: boolean } }).__AETHER_DEBUG__?.armed)).toBe(true);
-    await setPad(1, false);
-    await expect.poll(async () => page.getByTestId("osd-rec").innerText()).toBe("REC");
+    await armMockPad(page);
     const startZ = await nedDownM(page);
-    await setPad(-1, false);
+    await setMockPad(page, -1, false);
     await expect.poll(async () => climbM(page, startZ), { timeout: 15000 }).toBeGreaterThan(1.5);
     await expect(page.getByTestId("osd-prompt")).not.toHaveText(/signal lost/i);
   });

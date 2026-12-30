@@ -1085,8 +1085,8 @@
           {
             "mode": "sport",
             "maxHorizontalSpeedMps": 27,
-            "maxAscentSpeedMps": 15,
-            "maxDescentSpeedMps": 10,
+            "maxAscentSpeedMps": 15.3,
+            "maxDescentSpeedMps": 10.1,
             "maxTiltDeg": 45,
             "maxYawRateDps": 150
           },
@@ -2168,9 +2168,9 @@
             "simMode": "sport",
             "kind": "position_hold",
             "maxHorizontalSpeedMps": 27,
-            "maxAscentSpeedMps": 15,
-            "maxDescentSpeedMps": 10,
-            "maxTiltDeg": null,
+            "maxAscentSpeedMps": 15.3,
+            "maxDescentSpeedMps": 10.1,
+            "maxTiltDeg": 45,
             "maxRatesDps": null,
             "sources": [
               "fpv",
