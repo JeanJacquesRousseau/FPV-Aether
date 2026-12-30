@@ -36,6 +36,7 @@ export interface InputSettings {
   osdVisible: boolean;
   osdLook: "dji" | "analog";
   osdSpeedUnit: "kmh" | "mps";
+  osdFlightTime: "elapsed" | "remaining";
   trainingOverlays: boolean;
 }
 

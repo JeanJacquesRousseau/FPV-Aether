@@ -4,6 +4,9 @@ import { attitudeFromQuat } from "./osd/attitude";
 import {
   batteryBand,
   djiModeLetter,
+  displayGroundSpeedMps,
+  displayHomeDistanceM,
+  displayHomeHeightM,
   formatAltitudeM,
   formatBatteryPercent,
   formatBitrateMbps,
@@ -13,6 +16,8 @@ import {
   formatLatencyMs,
   formatSpeed,
   formatVoltage,
+  remainingFlightSeconds,
+  type FlightTimeMode,
   type SpeedUnit,
 } from "./osd/format";
 import { heightAboveHomeM, homeArrowDeg, horizontalDistanceM } from "./osd/homeArrow";
@@ -27,7 +32,10 @@ export interface OsdSettings {
   visible: boolean;
   look: OsdLook;
   speedUnit: SpeedUnit;
+  flightTime: FlightTimeMode;
   trainingOverlays: boolean;
+  capacityMah: number;
+  usableFraction: number;
 }
 
 export interface OsdUpdate {
@@ -38,6 +46,7 @@ export interface OsdUpdate {
   dt: number;
   hint: string | null;
   signalLost: boolean;
+  tookOff: boolean;
   settings: OsdSettings;
 }
 
@@ -108,9 +117,13 @@ export class Osd {
     const soc = telemetry?.soc ?? 1;
     const band = batteryBand(soc);
     const volts = telemetry?.batteryVoltage ?? 0;
-    const speed = Math.hypot(state.velocity.x, state.velocity.y);
-    const homeDist = horizontalDistanceM(state.position, this.home);
-    const height = heightAboveHomeM(state.position, this.home);
+    const speed = displayGroundSpeedMps(Math.hypot(state.velocity.x, state.velocity.y), state.armed, state.onGround);
+    const homeDist = displayHomeDistanceM(horizontalDistanceM(state.position, this.home));
+    const height = displayHomeHeightM(heightAboveHomeM(state.position, this.home), state.onGround, input.tookOff);
+    const timerSeconds =
+      settings.flightTime === "remaining"
+        ? remainingFlightSeconds(soc, telemetry?.batteryCurrent ?? 0, settings.capacityMah, settings.usableFraction)
+        : this.flightTime;
     const link = simulateLink(state.time, homeDist, input.signalLost);
     const prompt = resolvePrompt({
       armed: state.armed,
@@ -126,7 +139,7 @@ export class Osd {
     this.setText("osd-speed", formatSpeed(speed, settings.speedUnit));
     this.setText("osd-alt", formatAltitudeM(height));
     this.setText("osd-home-dist", formatHomeDistanceM(homeDist));
-    this.setText("osd-timer", formatFlightTime(this.flightTime));
+    this.setText("osd-timer", formatFlightTime(timerSeconds));
     this.setText("osd-battery", formatBatteryPercent(soc));
     this.setText("osd-voltage", formatVoltage(volts));
     this.setText("osd-gps", formatGpsSats(link.gpsSats));
@@ -159,7 +172,7 @@ export class Osd {
             homeDist: formatHomeDistanceM(homeDist),
             battery: formatBatteryPercent(soc),
             voltage: formatVoltage(volts),
-            timer: formatFlightTime(this.flightTime),
+            timer: formatFlightTime(timerSeconds),
             gps: formatGpsSats(link.gpsSats),
             signalBars: link.signalBars,
             bitrate: formatBitrateMbps(link.bitrateMbps),
@@ -271,5 +284,5 @@ export function osdModeLabel(mode: string): string {
 }
 
 export function defaultOsdSettings(): OsdSettings {
-  return { visible: true, look: "dji", speedUnit: "kmh", trainingOverlays: false };
+  return { visible: true, look: "dji", speedUnit: "kmh", flightTime: "elapsed", trainingOverlays: false, capacityMah: 2000, usableFraction: 0.9 };
 }

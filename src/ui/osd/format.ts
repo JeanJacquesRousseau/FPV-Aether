@@ -1,4 +1,12 @@
 export type SpeedUnit = "kmh" | "mps";
+export type FlightTimeMode = "elapsed" | "remaining";
+
+/** Horizontal speed below this is shown as zero. */
+export const SPEED_DEADBAND_MPS = 0.3;
+/** Distances inside this radius count as still at home. */
+export const HOME_DISTANCE_DEADBAND_M = 0.5;
+/** Contact jitter smaller than this is shown as H 0.0m. */
+export const HOME_HEIGHT_DEADBAND_M = 0.4;
 
 export const LOW_BATTERY_SOC = 0.3;
 export const CRITICAL_BATTERY_SOC = 0.15;
@@ -34,10 +42,28 @@ export function formatSpeed(speedMps: number, unit: SpeedUnit): string {
   return `${(horizontal * 3.6).toFixed(1)} km/h`;
 }
 
+/** Ground speed for the HUD: zero while disarmed or landed, and inside the deadband. */
+export function displayGroundSpeedMps(speedMps: number, armed: boolean, onGround: boolean): number {
+  if (!armed || onGround) return 0;
+  const horizontal = Math.max(0, speedMps);
+  return horizontal < SPEED_DEADBAND_MPS ? 0 : horizontal;
+}
+
 export function formatAltitudeM(heightM: number): string {
   const height = heightM;
   if (Math.abs(height) < 10) return `H ${height.toFixed(1)}m`;
   return `H ${Math.round(height)}m`;
+}
+
+/**
+ * Height above the recorded home point.
+ * Before takeoff, and for tiny contact negatives, the goggle readout stays at 0.
+ */
+export function displayHomeHeightM(heightM: number, onGround: boolean, tookOff: boolean): number {
+  if (!tookOff && onGround) return 0;
+  if (onGround && Math.abs(heightM) <= HOME_HEIGHT_DEADBAND_M) return 0;
+  if (onGround && heightM < 0) return 0;
+  return heightM;
 }
 
 export function formatHomeDistanceM(distanceM: number): string {
@@ -45,6 +71,21 @@ export function formatHomeDistanceM(distanceM: number): string {
   if (distance < 10) return `D ${distance.toFixed(1)}m`;
   if (distance < 1000) return `D ${Math.round(distance)}m`;
   return `D ${(distance / 1000).toFixed(2)}km`;
+}
+
+export function displayHomeDistanceM(distanceM: number): number {
+  return distanceM < HOME_DISTANCE_DEADBAND_M ? 0 : distanceM;
+}
+
+/**
+ * Remaining flight time from the pack model.
+ * Uses live current when the motors are drawing, otherwise a 1 A floor so a
+ * disarmed pack does not report hours of flight.
+ */
+export function remainingFlightSeconds(soc: number, currentA: number, capacityMah: number, usableFraction: number): number {
+  const remainingMah = Math.max(0, Math.min(1, soc) * capacityMah * usableFraction);
+  const drawA = Math.max(currentA, 1);
+  return (remainingMah / (drawA * 1000)) * 3600;
 }
 
 export function formatGpsSats(count: number): string {

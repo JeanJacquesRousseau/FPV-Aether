@@ -199,6 +199,11 @@ body.osd-capture #flight-bar,
 body.osd-capture .status-line,
 body.osd-capture .attribution,
 body.osd-capture #wip-preview-hud,
-body.osd-capture .toast-stack {
+body.osd-capture .toast-stack,
+body.osd-capture #input-hint {
+  display: none !important;
+}
+
+body.fpv-chrome-hidden #flight-bar {
   display: none !important;
 }

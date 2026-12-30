@@ -43,6 +43,7 @@ export function defaultSettings(): InputSettings {
     osdVisible: true,
     osdLook: "dji",
     osdSpeedUnit: "kmh",
+    osdFlightTime: "elapsed",
     trainingOverlays: false,
   };
 }
@@ -123,6 +124,7 @@ function mergeSettings(defaults: InputSettings, parsed: Record<string, unknown>)
   if (typeof parsed.osdVisible === "boolean") next.osdVisible = parsed.osdVisible;
   if (parsed.osdLook === "dji" || parsed.osdLook === "analog") next.osdLook = parsed.osdLook;
   if (parsed.osdSpeedUnit === "kmh" || parsed.osdSpeedUnit === "mps") next.osdSpeedUnit = parsed.osdSpeedUnit;
+  if (parsed.osdFlightTime === "elapsed" || parsed.osdFlightTime === "remaining") next.osdFlightTime = parsed.osdFlightTime;
   if (typeof parsed.trainingOverlays === "boolean") next.trainingOverlays = parsed.trainingOverlays;
 
   if (isRecord(parsed.buttons)) {

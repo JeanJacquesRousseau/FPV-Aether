@@ -196,6 +196,11 @@ export class SettingsPanel {
       if (value === "kmh" || value === "mps") this.settings.osdSpeedUnit = value;
       this.persist();
     });
+    requireElement<HTMLSelectElement>("osd-flight-time").addEventListener("change", (event) => {
+      const value = (event.target as HTMLSelectElement).value;
+      if (value === "elapsed" || value === "remaining") this.settings.osdFlightTime = value;
+      this.persist();
+    });
     requireElement<HTMLInputElement>("training-overlays").addEventListener("change", (event) => {
       this.settings.trainingOverlays = (event.target as HTMLInputElement).checked;
       this.persist();
@@ -227,6 +232,7 @@ export class SettingsPanel {
     requireElement<HTMLInputElement>("osd-visible").checked = this.settings.osdVisible;
     requireElement<HTMLSelectElement>("osd-look").value = this.settings.osdLook;
     requireElement<HTMLSelectElement>("osd-speed-unit").value = this.settings.osdSpeedUnit;
+    requireElement<HTMLSelectElement>("osd-flight-time").value = this.settings.osdFlightTime;
     requireElement<HTMLInputElement>("training-overlays").checked = this.settings.trainingOverlays;
   }
 

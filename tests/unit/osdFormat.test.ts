@@ -2,12 +2,16 @@ import { describe, expect, it } from "vitest";
 import {
   batteryBand,
   djiModeLetter,
+  displayGroundSpeedMps,
+  displayHomeDistanceM,
+  displayHomeHeightM,
   formatAltitudeM,
   formatBatteryPercent,
   formatFlightTime,
   formatHomeDistanceM,
   formatSpeed,
   formatVoltage,
+  remainingFlightSeconds,
 } from "../../src/ui/osd/format";
 import { resolvePrompt } from "../../src/ui/osd/prompts";
 import { simulateLink } from "../../src/ui/osd/linkModel";
@@ -17,6 +21,22 @@ describe("OSD formatters", () => {
     expect(formatSpeed(10, "kmh")).toBe("36.0 km/h");
     expect(formatSpeed(10, "mps")).toBe("10.0 m/s");
     expect(formatSpeed(0, "kmh")).toBe("0.0 km/h");
+    expect(displayGroundSpeedMps(1.2, false, true)).toBe(0);
+    expect(displayGroundSpeedMps(0.2, true, false)).toBe(0);
+    expect(displayGroundSpeedMps(0.4, true, false)).toBe(0.4);
+  });
+
+  it("keeps home height and distance at zero on the pad", () => {
+    expect(displayHomeHeightM(-2.3, true, false)).toBe(0);
+    expect(displayHomeHeightM(-0.2, true, true)).toBe(0);
+    expect(displayHomeHeightM(20, false, true)).toBe(20);
+    expect(displayHomeDistanceM(0.3)).toBe(0);
+    expect(formatHomeDistanceM(displayHomeDistanceM(0.3))).toBe("D 0.0m");
+  });
+
+  it("estimates remaining flight time from pack capacity and current", () => {
+    expect(remainingFlightSeconds(1, 9, 2000, 0.9)).toBeCloseTo(720, 5);
+    expect(remainingFlightSeconds(0.5, 0.1, 2000, 0.9)).toBeCloseTo(3240, 5);
   });
 
   it("rounds altitude and home distance the way the goggle readout does", () => {

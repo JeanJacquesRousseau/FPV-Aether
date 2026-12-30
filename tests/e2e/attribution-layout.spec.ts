@@ -95,7 +95,7 @@ for (const viewport of VIEWPORTS) {
         expect(overlaps, overlaps.join(", ")).toEqual([]);
         const box = await page.getByTestId("attribution").boundingBox();
         expect(box).toBeTruthy();
-        expect(box!.y + box!.height).toBeGreaterThan(viewport.height * 0.55);
+        expect(box!.y).toBeLessThan(viewport.height * 0.28);
         expect(box!.x + box!.width).toBeGreaterThan(viewport.width * 0.55);
       });
     }

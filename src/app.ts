@@ -124,6 +124,12 @@ export async function startApp(): Promise<void> {
   const osdRoot = requireElement("osd");
   const stickDisplay = requireElement("stick-display");
   let homePoint = { x: 0, y: 0, z: 0 };
+  let homeArmed = false;
+  let tookOff = false;
+  let keyboardActive = false;
+  let lastPointerMs = performance.now();
+  let pointerY = window.innerHeight;
+  let chromeRevealedUntil = 0;
   let forcedSignalLoss = false;
   let renderFrozen = false;
   let flying = false;
@@ -315,6 +321,15 @@ export async function startApp(): Promise<void> {
     }
   });
 
+  window.addEventListener("pointermove", (event) => {
+    pointerY = event.clientY;
+    lastPointerMs = performance.now();
+  });
+  window.addEventListener("keydown", (event) => {
+    if (event.code === "Escape") revealFlightChrome();
+    if (event.code !== "Escape") keyboardActive = true;
+  });
+
   await reloadWorld();
   setFlying(false);
   syncGoogleToggle();
@@ -336,6 +351,7 @@ export async function startApp(): Promise<void> {
     syncOsdSafeTop(flying);
 
     const menuNav = input.pollMenu(now);
+    if (menuNav.openWeather) revealFlightChrome();
     if (menuNav.openWeather && devCatalog) {
       if (weatherOpen()) closeWeather(false);
       else void openWeather();
@@ -413,6 +429,20 @@ export async function startApp(): Promise<void> {
       }
 
       const state = loop.getInterpolatedState();
+      if (state.armed && !homeArmed) {
+        homePoint = { ...state.position };
+        osd.setHome(homePoint);
+        homeArmed = true;
+        tookOff = false;
+      }
+      if (!state.armed) {
+        homeArmed = false;
+        tookOff = false;
+      } else if (homeArmed && !state.onGround && !tookOff) {
+        homePoint = { ...state.position };
+        osd.setHome(homePoint);
+        tookOff = true;
+      }
       visual.root.visible = rig.mode === "chase";
       updateAircraftVisual(
         visual,
@@ -457,11 +487,15 @@ export async function startApp(): Promise<void> {
           dt: paused ? 0 : frameDt,
           hint: osdHint(model.getCrashHint?.() ?? boundaryHint ?? input.getOsdHint()),
           signalLost: forcedSignalLoss || input.isFailsafe(),
+          tookOff,
           settings: {
             visible: settings.osdVisible,
             look: settings.osdLook,
             speedUnit: settings.osdSpeedUnit,
+            flightTime: settings.osdFlightTime,
             trainingOverlays: settings.trainingOverlays,
+            capacityMah: aircraft.physics.battery.capacityMah,
+            usableFraction: aircraft.physics.battery.usableFraction,
           },
         });
         syncTrainingOverlay();
@@ -472,13 +506,27 @@ export async function startApp(): Promise<void> {
       const hideBanners = settingsOpen || !flying || weatherMenuOpen;
       const inputHint = requireElement("input-hint");
       const hint = input.getOsdHint();
+      const processed = input.getLastProcessed();
+      if (processed?.keyboardActive || processed?.source === "keyboard") keyboardActive = true;
+      const padActive = Boolean(processed?.raw.connected);
       const reconnectPrompt = hint === "CONNECT CONTROLLER / PRESS ANY BUTTON";
-      if (hint && (!hideBanners || (reconnectPrompt && flying && !settingsOpen))) {
+      const showConnect =
+        reconnectPrompt &&
+        flying &&
+        !settingsOpen &&
+        !input.isArmed() &&
+        !padActive &&
+        !keyboardActive;
+      if (showConnect) {
+        inputHint.textContent = "Connect controller";
+        inputHint.classList.remove("hidden");
+      } else if (hint && !reconnectPrompt && !hideBanners) {
         inputHint.textContent = hint;
         inputHint.classList.remove("hidden");
       } else {
         inputHint.classList.add("hidden");
       }
+      syncFlightChrome();
       const storageNotice = requireElement("storage-notice");
       if (!storage.persistent && !hideBanners) {
         storageNotice.textContent = "Settings won't be saved";
@@ -604,6 +652,8 @@ export async function startApp(): Promise<void> {
     };
     model.init(aircraft, pose);
     homePoint = { ...pose.position };
+    homeArmed = false;
+    tookOff = false;
     osd.setHome(homePoint);
     envModel.reset(currentLocationWeather().seed);
     const weather = currentLocationWeather();
@@ -721,6 +771,7 @@ export async function startApp(): Promise<void> {
     document.body.classList.toggle("flying", flying);
     menu.classList.toggle("hidden", flying);
     flightBar.classList.toggle("hidden", !flying);
+    syncFlightChrome();
     syncOsdVisibility();
     document.getElementById("wip-preview-hud")?.classList.toggle("hidden", !flying);
     rig.setMode(flying ? "fpv" : "chase");
@@ -758,13 +809,29 @@ export async function startApp(): Promise<void> {
     return hint;
   }
 
-  function syncOsdSafeTop(flying: boolean): void {
-    if (!flying) {
-      document.documentElement.style.setProperty("--osd-safe-top", "96px");
+  function revealFlightChrome(): void {
+    chromeRevealedUntil = performance.now() + 2000;
+    lastPointerMs = performance.now();
+    syncFlightChrome();
+  }
+
+  function syncFlightChrome(): void {
+    const fpv = flying && rig.mode === "fpv";
+    const armed = input.isArmed();
+    const idle = performance.now() - lastPointerMs >= 2000 && performance.now() >= chromeRevealedUntil;
+    const hide = fpv && armed && idle && pointerY > 40;
+    flightBar.classList.toggle("hidden", !flying || hide);
+    document.body.classList.toggle("fpv-chrome-hidden", hide);
+    document.body.classList.toggle("fpv-view", fpv);
+  }
+
+  function syncOsdSafeTop(flyingNow: boolean): void {
+    if (!flyingNow || document.body.classList.contains("fpv-chrome-hidden")) {
+      document.documentElement.style.setProperty("--osd-safe-top", "12px");
       return;
     }
     const bar = requireElement("flight-bar");
-    const bottom = bar.getBoundingClientRect().bottom;
+    const bottom = bar.classList.contains("hidden") ? 12 : bar.getBoundingClientRect().bottom;
     document.documentElement.style.setProperty("--osd-safe-top", `${Math.ceil(bottom + 10)}px`);
   }
 

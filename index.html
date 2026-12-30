@@ -74,7 +74,6 @@
 
       <div id="toast-stack" class="toast-stack" data-testid="toast-stack">
         <div id="map-banner" class="banner hidden" data-testid="map-banner" role="status" aria-live="polite"></div>
-        <div id="input-hint" class="banner hidden" data-testid="input-hint" role="status"></div>
         <div id="storage-notice" class="banner hidden" data-testid="storage-notice" role="status"></div>
       </div>
       <div id="loading-map" class="loading-map hidden" data-testid="loading-map" role="status">Loading map</div>
@@ -98,6 +97,7 @@
 
       <div id="goggle-frame" class="goggle-frame" data-testid="goggle-frame">
         <div id="osd" class="osd hidden" data-testid="osd" aria-hidden="true"></div>
+        <div id="input-hint" class="banner hidden" data-testid="input-hint" role="status"></div>
         <div id="stick-display" class="stick-display hidden" data-testid="stick-display" aria-hidden="true">
           <div class="stick-pad"><span id="stick-left" class="stick-knob"></span></div>
           <div class="stick-pad"><span id="stick-right" class="stick-knob"></span></div>
@@ -175,6 +175,13 @@
             <select id="osd-speed-unit" data-testid="osd-speed-unit">
               <option value="kmh">km/h</option>
               <option value="mps">m/s</option>
+            </select>
+          </label>
+          <label>
+            Flight time
+            <select id="osd-flight-time" data-testid="osd-flight-time">
+              <option value="elapsed">Elapsed</option>
+              <option value="remaining">Remaining</option>
             </select>
           </label>
           <label><input id="training-overlays" data-testid="training-overlays" type="checkbox" /> Training overlays (stick display)</label>

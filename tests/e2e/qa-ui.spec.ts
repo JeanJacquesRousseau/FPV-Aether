@@ -107,7 +107,7 @@ test("F8: prompts to connect a controller when none is present", async ({ page }
   await page.goto("/?dev=1");
   await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
   await page.getByTestId("fly-button").click();
-  await expect(page.getByTestId("input-hint")).toContainText("CONNECT CONTROLLER / PRESS ANY BUTTON");
+  await expect(page.getByTestId("input-hint")).toContainText("Connect controller");
 });
 
 for (const viewport of [

@@ -25,6 +25,8 @@ export function resolvePrompt(input: PromptInput): OsdPrompt | null {
   if (!input.armed) {
     if (input.armHint === "THROTTLE") return { text: "Lower the throttle to start motors", tone: "warn" };
     if (input.armHint === "BIND AXES") return { text: "Calibrate the controller to start motors", tone: "warn" };
+    // The DJI FPV manual describes starting the motors, and does not print a lock prompt.
+    // "Motors locked" is the short disarmed prompt used on this HUD.
     return { text: "Motors locked", tone: "info" };
   }
   return null;
