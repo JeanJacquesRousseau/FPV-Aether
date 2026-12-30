@@ -215,7 +215,7 @@ describe("sky reflection recapture debounce", () => {
     vi.unstubAllGlobals();
   });
 
-  it("recaptures once after a change settles, and at most every ~250 ms during a drag", () => {
+  it("recaptures once after a change settles, and not at all during a drag (trailing debounce)", () => {
     vi.stubGlobal("document", {});
     const targets: { texture: THREE.Texture; dispose: () => void }[] = [];
     vi.spyOn(THREE.PMREMGenerator.prototype, "fromScene").mockImplementation(() => {
@@ -254,8 +254,8 @@ describe("sky reflection recapture debounce", () => {
       frame(1 / 60, true);
     }
     const during = skyEnv.captures - before;
-    expect(during).toBeGreaterThan(0);
-    expect(during).toBeLessThanOrEqual(Math.ceil(2000 / 250) + 1);
+    // F28-2: a true trailing debounce captures nothing while the value keeps changing.
+    expect(during).toBe(0);
     for (let i = 0; i < 30; i++) frame(1 / 60, true);
     const after = skyEnv.captures - before;
     expect(after).toBeLessThanOrEqual(during + 1);

@@ -29,11 +29,25 @@ export interface TimeOfDayOptions {
   transitionS?: number;
 }
 
-function finiteInt(v: unknown): v is number {
+function finiteNumber(v: unknown): v is number {
   return typeof v === "number" && Number.isFinite(v);
 }
 
-/** Normalise an input to integer civil fields. Throws RangeError on invalid input. */
+function isLeapYear(y: number): boolean {
+  return (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
+}
+
+/** Days in a month of the proleptic Gregorian calendar. */
+export function daysInMonth(year: number, month: number): number {
+  if (month === 2) return isLeapYear(year) ? 29 : 28;
+  return month === 4 || month === 6 || month === 9 || month === 11 ? 30 : 31;
+}
+
+/**
+ * Normalise an input to integer civil fields. Throws RangeError on invalid input: non-numeric or
+ * fractional fields, out-of-range values, and impossible calendar dates such as 30 February
+ * (leap years respected).
+ */
 export function normalizeTimeOfDay(input: TimeOfDayInput): TimeOfDay {
   let t: TimeOfDay;
   if (input instanceof Date) {
@@ -43,17 +57,26 @@ export function normalizeTimeOfDay(input: TimeOfDayInput): TimeOfDay {
       hour: input.getHours(), minute: input.getMinutes(),
     };
   } else if (input && typeof input === "object") {
-    t = {
-      year: Math.trunc(input.year), month: Math.trunc(input.month), day: Math.trunc(input.day),
-      hour: Math.trunc(input.hour), minute: Math.trunc(input.minute ?? 0),
-    };
+    const minute = input.minute ?? 0;
+    if (![input.year, input.month, input.day, input.hour, minute].every(finiteNumber)) {
+      throw new RangeError("Invalid time of day.");
+    }
+    if (![input.year, input.month, input.day, input.hour, minute].every(Number.isInteger)) {
+      throw new RangeError("Time of day fields must be integers.");
+    }
+    t = { year: input.year, month: input.month, day: input.day, hour: input.hour, minute };
   } else {
     throw new RangeError("Invalid time of day.");
   }
-  if (![t.year, t.month, t.day, t.hour, t.minute].every(finiteInt)) throw new RangeError("Invalid time of day.");
+  if (![t.year, t.month, t.day, t.hour, t.minute].every(finiteNumber)) throw new RangeError("Invalid time of day.");
   if (t.month < 1 || t.month > 12 || t.day < 1 || t.day > 31 || t.hour < 0 || t.hour > 23 || t.minute < 0 || t.minute > 59) {
     throw new RangeError("Time of day out of range.");
   }
+  if (t.day > daysInMonth(t.year, t.month)) throw new RangeError("Time of day is not a calendar date.");
+  // Years 0-99 are mapped to 1900-1999 by Date.UTC; shift by 400 years (same leap cycle) to check.
+  const probe = new Date(0);
+  probe.setUTCFullYear(t.year >= 0 && t.year <= 99 ? t.year + 400 : t.year, t.month - 1, t.day);
+  if (!Number.isFinite(probe.getTime())) throw new RangeError("Time of day out of range.");
   return t;
 }
 
