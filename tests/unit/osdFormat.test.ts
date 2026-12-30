@@ -31,9 +31,11 @@ describe("OSD formatters", () => {
     expect(formatSpeed(10, "kmh")).toBe("36.0 km/h");
     expect(formatSpeed(10, "mps")).toBe("10.0 m/s");
     expect(formatSpeed(0, "kmh")).toBe("0.0 km/h");
-    expect(displayGroundSpeedMps(1.2, false, true)).toBe(0);
-    expect(displayGroundSpeedMps(0.2, true, false)).toBe(0);
+    expect(displayGroundSpeedMps(0.1, false, true)).toBe(0);
+    expect(displayGroundSpeedMps(4.5, false, false)).toBe(4.5);
+    expect(displayGroundSpeedMps(0.2, true, false)).toBe(0.2);
     expect(displayGroundSpeedMps(0.4, true, false)).toBe(0.4);
+    expect(displayHomeHeightM(13, false, true)).toBe(13);
   });
 
   it("keeps home height and distance at zero on the pad", () => {

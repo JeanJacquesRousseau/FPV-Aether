@@ -76,6 +76,11 @@ export class Osd {
   private readonly currentFilter = new HoverCurrentFilter();
   private lastText = new Map<string, string>();
   private home: Vec3 = { x: 0, y: 0, z: 0 };
+  private lastSpeedMps = 0;
+
+  displayedSpeedMps(): number {
+    return this.lastSpeedMps;
+  }
 
   constructor() {
     this.build();
@@ -156,7 +161,8 @@ export class Osd {
     const soc = telemetry?.soc ?? 1;
     const band = batteryBand(soc);
     const volts = telemetry?.batteryVoltage ?? 0;
-    const speed = displayGroundSpeedMps(Math.hypot(state.velocity.x, state.velocity.y), state.armed, state.onGround);
+    const speed = displayGroundSpeedMps(Math.hypot(state.velocity.x, state.velocity.y, state.velocity.z), state.armed, state.onGround);
+    this.lastSpeedMps = speed;
     const homeDist = displayHomeDistanceM(horizontalDistanceM(state.position, this.home));
     const height = displayHomeHeightM(heightAboveHomeM(state.position, this.home), state.onGround, input.tookOff);
     const hoverCurrentA = settings.hoverCurrentA;

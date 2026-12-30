@@ -131,6 +131,7 @@ const VIEWPORTS = [
   { width: 1920, height: 1080 },
   { width: 1440, height: 810 },
   { width: 844, height: 390 },
+  { width: 640, height: 400 },
 ] as const;
 
 const LOOKS = ["dji", "analog"] as const;
@@ -204,6 +205,9 @@ for (const viewport of VIEWPORTS) {
         await osdCall(page, "resetPose");
         await shot.setup();
         await freezeScene(page);
+        if (look === "analog") {
+          await expect.poll(async () => page.evaluate(() => (window as unknown as { __AETHER_TEST__?: { analogBoxes: () => unknown[] } }).__AETHER_TEST__?.analogBoxes().length ?? 0)).toBeGreaterThan(0);
+        }
         console.log("capturing", look, viewport.width, shot.name);
         const frame = page.getByTestId("goggle-frame");
         const box = await frame.boundingBox();
@@ -225,6 +229,7 @@ const BOUNDS_VIEWPORTS = [
   { width: 1440, height: 810 },
   { width: 1280, height: 800 },
   { width: 844, height: 390 },
+  { width: 640, height: 400 },
 ] as const;
 
 for (const viewport of BOUNDS_VIEWPORTS) {
@@ -256,6 +261,16 @@ for (const viewport of BOUNDS_VIEWPORTS) {
           }
         }
         const problems: string[] = [];
+        const wip = document.querySelector("[data-testid=wip-preview-hud]");
+        if (wip && !wip.classList.contains("hidden")) {
+          const label = wip.getBoundingClientRect();
+          const origin = mode === "analog" ? document.querySelector("#osd-analog-canvas")!.getBoundingClientRect() : null;
+          for (const box of boxes) {
+            const rect = origin ? { x: origin.left + box.x, y: origin.top + box.y, w: box.w, h: box.h } : box;
+            const hit = rect.x < label.right && rect.x + rect.w > label.left && rect.y < label.bottom && rect.y + rect.h > label.top;
+            if (hit) problems.push(`wip label overlaps ${box.id}`);
+          }
+        }
         if (boxes.length === 0) problems.push("no OSD boxes");
         for (const box of boxes) {
           if (box.x < -0.5 || box.y < -0.5 || box.x + box.w > window.innerWidth + 0.5 || box.y + box.h > window.innerHeight + 0.5) {
@@ -421,6 +436,7 @@ const SEPARATION_VIEWPORTS = [
   { width: 1440, height: 810 },
   { width: 1280, height: 800 },
   { width: 844, height: 390 },
+  { width: 640, height: 400 },
 ] as const;
 
 for (const viewport of SEPARATION_VIEWPORTS) {

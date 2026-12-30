@@ -42,11 +42,12 @@ export function formatSpeed(speedMps: number, unit: SpeedUnit): string {
   return `${(horizontal * 3.6).toFixed(1)} km/h`;
 }
 
-/** Ground speed for the HUD: zero while disarmed or landed, and inside the deadband. */
+/** Instantaneous horizontal speed. Zero only while the craft is at rest on the ground. */
 export function displayGroundSpeedMps(speedMps: number, armed: boolean, onGround: boolean): number {
-  if (!armed || onGround) return 0;
+  void armed;
   const horizontal = Math.max(0, speedMps);
-  return horizontal < SPEED_DEADBAND_MPS ? 0 : horizontal;
+  if (onGround && horizontal < SPEED_DEADBAND_MPS) return 0;
+  return horizontal;
 }
 
 export function formatAltitudeM(heightM: number): string {

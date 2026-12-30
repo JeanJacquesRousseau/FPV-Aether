@@ -15,7 +15,7 @@ import { createSettingsStore } from "./input/storage";
 import type { InputSettings } from "./input/types";
 import { createFlightModel } from "./physics/registry";
 import type { AetherPhysicsV1Model } from "./physics/aetherPhysicsV1";
-import type { FlightModel } from "./physics/types";
+import type { CollisionWorld, FlightModel, SpawnPose } from "./physics/types";
 import { CameraRig, cameraConfigFromMount, cameraMountOf, clampCameraTilt } from "./render/cameras";
 import { disposeAircraftVisual, loadAircraftVisual, updateAircraftVisual } from "./render/aircraftVisual";
 import { createRenderer, resizeRenderer } from "./render/renderer";
@@ -447,8 +447,8 @@ export async function startApp(): Promise<void> {
         tookOff = false;
       }
       if (!state.armed) {
+        // Disarm must not clear home or takeoff. H, D, and speed keep tracking until reset.
         homeArmed = false;
-        tookOff = false;
       } else if (homeArmed && !tookOff && !state.onGround && homePoint.z - state.position.z > 0.4) {
         homePoint = { ...state.position };
         osd.setHome(homePoint);
@@ -593,7 +593,8 @@ export async function startApp(): Promise<void> {
       environmentRenderer.resize(size.width, size.height, window.devicePixelRatio);
     }
     environmentRenderer.render(renderer, scene, rig.active(), rig.mode === "fpv" && flying);
-    publishDebug();
+      syncWipHudClearance();
+      publishDebug();
     document.body.dataset.simReady = "true";
     } catch (error) {
       console.error("Flight frame failed; recovering so the page keeps running.", error);
@@ -674,7 +675,9 @@ export async function startApp(): Promise<void> {
       yawRad: spawn.yawRad,
     };
     model.init(aircraft, pose);
-    homePoint = { ...pose.position };
+    const grounded = model as FlightModel & { placeOnGround?: (world: CollisionWorld, spawn: SpawnPose) => void };
+    grounded.placeOnGround?.(world, pose);
+    homePoint = { ...model.getState().position };
     homeArmed = false;
     tookOff = false;
     osd.setHome(homePoint);
@@ -982,6 +985,32 @@ export async function startApp(): Promise<void> {
     input.setMenuSticks(true);
   }
 
+  function syncWipHudClearance(): void {
+    const hud = document.getElementById("wip-preview-hud");
+    if (!hud || !flying) return;
+    hud.classList.remove("hidden");
+    const label = hud.getBoundingClientRect();
+    const hits = (rect: DOMRect) =>
+      label.width > 0 && rect.width > 0 && label.left < rect.right && label.right > rect.left && label.top < rect.bottom && label.bottom > rect.top;
+    const boxes: DOMRect[] = [];
+    const osdRoot = document.querySelector("[data-testid=osd]");
+    if (osdRoot) {
+      for (const child of osdRoot.querySelectorAll("*")) {
+        if ((child as HTMLElement).id === "osd-analog-canvas") continue;
+        const rect = child.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) boxes.push(rect);
+      }
+    }
+    const canvas = document.querySelector("#osd-analog-canvas");
+    if (canvas?.closest(".osd")?.classList.contains("osd-analog")) {
+      const origin = canvas.getBoundingClientRect();
+      for (const box of osd.analogBoxes()) {
+        boxes.push(new DOMRect(origin.left + box.x, origin.top + box.y, box.w, box.h));
+      }
+    }
+    if (boxes.some(hits)) hud.classList.add("hidden");
+  }
+
   function publishDebug(): void {
     const hook = environmentRenderer.debugHook(envModel, paused, envSample.windNed, envSample.density);
     (window as unknown as { __AETHER_DEBUG__?: unknown }).__AETHER_DEBUG__ = {
@@ -993,7 +1022,9 @@ export async function startApp(): Promise<void> {
       armed: input.isArmed(),
       armBlockReason: input.getArmBlockReason(),
       crashHint: model.getCrashHint?.() ?? null,
+      speedMps: osd.displayedSpeedMps(),
       position: loop ? { ...loop.getInterpolatedState().position } : null,
+      velocity: loop ? { ...loop.getInterpolatedState().velocity } : null,
       flying,
       simTimeS: loop ? loop.getCurrentState().time : 0,
       envTimeS: envModel.state.timeS,
@@ -1023,6 +1054,7 @@ export async function startApp(): Promise<void> {
       setFlightMode: (mode: string) => void;
       resetPose: () => void;
       analogBoxes: () => { id: string; x: number; y: number; w: number; h: number }[];
+      displayedSpeedMps: () => number;
       analogGlyphWidth: () => number;
       analogGridShown: () => boolean;
       setAnalogGrid: (visible: boolean) => void;
@@ -1091,6 +1123,9 @@ export async function startApp(): Promise<void> {
     },
     analogBoxes() {
       return osd.analogBoxes();
+    },
+    displayedSpeedMps() {
+      return osd.displayedSpeedMps();
     },
     analogGlyphWidth() {
       return osd.analogGlyphWidth();
