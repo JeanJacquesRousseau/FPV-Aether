@@ -5,6 +5,7 @@ const VIEWPORTS = [
   { width: 1440, height: 810 },
   { width: 1280, height: 800 },
   { width: 844, height: 390 },
+  { width: 640, height: 400 },
   { width: 390, height: 844 },
 ] as const;
 
@@ -44,8 +45,22 @@ async function attributionOverlaps(page: Page): Promise<string[]> {
     const osd = document.querySelector("[data-testid=osd]");
     if (osd) {
       for (const child of osd.querySelectorAll("*")) {
+        if ((child as HTMLElement).id === "osd-analog-canvas") continue;
         const rect = child.getBoundingClientRect();
         if (hits(attribution, rect)) names.push(child.id || child.className || child.tagName);
+      }
+    }
+    const boxes = (window as unknown as { __AETHER_TEST__?: { analogBoxes?: () => { id: string; x: number; y: number; w: number; h: number }[] } }).__AETHER_TEST__?.analogBoxes?.() ?? [];
+    for (const box of boxes) {
+      const rect = new DOMRect(box.x, box.y, box.w, box.h);
+      if (hits(attribution, rect)) names.push(box.id);
+    }
+    const label = document.querySelector("[data-testid=wip-preview-hud]");
+    if (label && !label.classList.contains("hidden") && getComputedStyle(label).display !== "none") {
+      const labelRect = label.getBoundingClientRect();
+      for (const box of boxes) {
+        const rect = new DOMRect(box.x, box.y, box.w, box.h);
+        if (hits(labelRect, rect)) names.push(`label:${box.id}`);
       }
     }
     for (const selector of [
@@ -98,6 +113,13 @@ for (const viewport of VIEWPORTS) {
         await page.getByTestId("attribution-toggle").hover();
         const hoverOverlaps = await attributionOverlaps(page);
         expect(hoverOverlaps, hoverOverlaps.join(", ")).toEqual([]);
+        await page.evaluate(() => {
+          (window as unknown as { __AETHER_TEST__?: { setOsdLook: (look: "analog") => void } }).__AETHER_TEST__?.setOsdLook("analog");
+        });
+        await expect.poll(async () => page.evaluate(() => document.body.dataset.osdReady)).toBe("true");
+        await page.getByTestId("attribution-toggle").hover();
+        const analogOverlaps = await attributionOverlaps(page);
+        expect(analogOverlaps, analogOverlaps.join(", ")).toEqual([]);
         const box = await page.getByTestId("attribution").boundingBox();
         expect(box).toBeTruthy();
         expect(box!.y).toBeLessThan(viewport.height * 0.45);

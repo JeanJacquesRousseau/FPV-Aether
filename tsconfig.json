@@ -22,6 +22,6 @@
     "allowImportingTsExtensions": true,
     "noEmit": true
   },
-  "include": ["src", "tests", "scripts/chunkBudgets.ts", "scripts/osmWater.d.mts", "vite.config.ts", "vitest.config.ts", "playwright.config.ts"],
+  "include": ["src", "tests", "worker", "scripts/chunkBudgets.ts", "scripts/osmWater.d.mts", "vite.config.ts", "vitest.config.ts", "playwright.config.ts"],
   "exclude": ["tests/unit/qa-pr3", "tests/e2e/qa-pr3.spec.ts", "tests/unit/qa-pr5", "tests/e2e/qa-pr5", "models"]
 }

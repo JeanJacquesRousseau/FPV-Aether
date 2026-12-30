@@ -26,12 +26,58 @@ export interface AnalogLayoutInput {
   cols: number;
   rows: number;
   showLinkStats: boolean;
+  compact?: boolean;
 }
 
 export function analogCanvasSize(cssWidth: number): { cols: number; rows: number } {
   // HD 50x18 when the frame is wide enough for readable glyphs; PAL 30x16 otherwise.
   if (cssWidth >= 1100) return { cols: 50, rows: 18 };
   return { cols: 30, rows: 16 };
+}
+
+export interface AnalogGridChoice {
+  cols: number;
+  rows: number;
+  scale: number;
+  compact: boolean;
+}
+
+/** Integer glyph scale. Prefer 2x or larger; drop to a shorter grid before going below 2x. */
+export function chooseAnalogGrid(cssWidth: number, cssHeight: number, topInsetPx = 0): AnalogGridChoice {
+  const insetX = cssWidth * 0.05;
+  const insetBottom = cssHeight * 0.05;
+  const insetTop = Math.max(cssHeight * 0.05, topInsetPx);
+  // Keep the top-right corner free for the attribution control and preview label.
+  const cornerReserve = cssWidth >= 900 ? 120 : 36;
+  const safeW = Math.max(1, cssWidth - insetX * 2 - cornerReserve);
+  const safeH = Math.max(1, cssHeight - insetTop - insetBottom);
+  const fit = (cols: number, rows: number) => {
+    for (let scale = 4; scale >= 1; scale--) {
+      const cellW = 12 * scale + 1;
+      const cellH = 18 * scale + 1;
+      if (cols * cellW <= safeW && rows * cellH <= safeH) return scale;
+    }
+    return 0;
+  };
+  const wide = analogCanvasSize(cssWidth);
+  const compactRows = Math.max(7, Math.min(9, Math.floor(safeH / 37)));
+  const options: AnalogGridChoice[] = [
+    { cols: wide.cols, rows: wide.rows, scale: fit(wide.cols, wide.rows), compact: false },
+    { cols: 30, rows: 16, scale: fit(30, 16), compact: false },
+    { cols: 30, rows: compactRows, scale: fit(30, compactRows), compact: true },
+  ];
+  const readable = options.find((option) => option.scale >= 2);
+  if (readable) return readable;
+  // A narrow frame cannot hold 30 columns at 2x. Drop columns and rows before dropping below 2x.
+  const narrowCols = Math.max(22, Math.min(30, Math.floor(safeW / 25)));
+  const narrowRows = Math.max(6, Math.min(9, Math.floor(safeH / 37)));
+  const narrowScale = fit(narrowCols, narrowRows);
+  if (narrowScale >= 2) return { cols: narrowCols, rows: narrowRows, scale: narrowScale, compact: true };
+  const fitting = options.filter((option) => option.scale >= 1);
+  if (fitting.length) return fitting.reduce((winner, option) => (option.scale > winner.scale ? option : winner));
+  const rows = Math.max(6, Math.min(16, Math.floor(safeH / 19)));
+  const cols = Math.max(16, Math.min(30, Math.floor(safeW / 13)));
+  return { cols, rows, scale: 1, compact: true };
 }
 
 export function planAnalogLayout(input: AnalogLayoutInput): AnalogSlot[] {
@@ -45,35 +91,38 @@ export function planAnalogLayout(input: AnalogLayoutInput): AnalogSlot[] {
 
   if (input.rec) put("analog-rec", 1, 1, "REC", 3);
 
-  if (input.showLinkStats) {
+  if (input.showLinkStats && !input.compact) {
+    // Keep the top-right clear for the attribution control.
     const linkTop = `${input.bitrate} ${input.latency}`;
-    put("analog-bitrate", Math.max(0, cols - linkTop.length - 1), 1, linkTop, linkTop.length);
+    put("analog-bitrate", input.rec ? 6 : 1, 1, linkTop, linkTop.length);
   }
 
   if (input.prompt) {
     const text = input.prompt.slice(0, Math.min(26, cols - 2));
-    put("analog-prompt", Math.max(1, Math.floor((cols - text.length) / 2)), 4, text, text.length);
+    put("analog-prompt", Math.max(1, Math.floor((cols - text.length) / 2)), input.compact ? (rows <= 6 ? 0 : 2) : 4, text, text.length);
   }
 
-  put("analog-arrow", 1, Math.min(8, rows - 5), `${input.arrow}H`, 2);
-  put("analog-center", Math.floor(cols / 2), Math.floor(rows / 2), "+", 1);
+  if (!input.compact) put("analog-arrow", 1, Math.min(8, rows - 5), `${input.arrow}H`, 2);
+  put("analog-center", Math.floor(cols / 2), input.compact ? (rows <= 6 ? 2 : 3) : Math.floor(rows / 2), "+", 1);
 
   // Leave a blank row between stacked readouts so neighbouring rows stay a glyph apart.
-  const speedRow = rows - 5;
-  const mainRow = rows - 3;
+  const speedRow = input.compact && rows <= 6 ? 4 : rows - 5;
+  const mainRow = input.compact && rows <= 6 ? 3 : rows - 3;
   const voltRow = rows - 1;
 
   // Bottom band, left to right, with one blank column between neighbouring fields.
   // PAL 30: mode, H, D, timer, battery. HD 50 uses the same order with wider gaps.
   const main = cols >= 50
     ? { mode: 1, alt: 4, home: 14, timer: 28, battery: 38, speed: 4, link: 28 }
-    : { mode: 0, alt: 2, home: 10, timer: 19, battery: 26, speed: 2, link: 20 };
+    : cols >= 30
+      ? { mode: 0, alt: 2, home: 10, timer: 19, battery: 26, speed: 2, link: 20 }
+      : { mode: 0, alt: 2, home: 9, timer: Math.max(12, cols - 11), battery: Math.max(18, cols - 4), speed: 2, link: Math.max(12, cols - 8) };
 
   put("analog-speed", main.speed, speedRow, input.speed, 10);
-  put("analog-link", main.link, speedRow, `${input.gps} ${"|".repeat(input.signalBars)}`, 7);
+  if (!input.compact) put("analog-link", main.link, speedRow, `${input.gps} ${"|".repeat(input.signalBars)}`, 7);
   put("analog-mode", main.mode, mainRow, input.mode, 1);
   put("analog-alt", main.alt, mainRow, input.alt, 7);
-  put("analog-home", main.home, mainRow, input.homeDist, 8);
+  if (!input.compact) put("analog-home", main.home, mainRow, input.homeDist, 8);
   put("analog-timer", main.timer, mainRow, input.timer, 6);
   put("analog-battery", main.battery, mainRow, input.battery, 4);
   put("analog-voltage", Math.max(0, cols - input.voltage.length - 1), voltRow, input.voltage, input.voltage.length);
