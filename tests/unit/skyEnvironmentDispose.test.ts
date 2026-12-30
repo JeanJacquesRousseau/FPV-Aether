@@ -48,10 +48,14 @@ describe("sky environment resource disposal (F23-3)", () => {
     sky.update(skyMaterial, "sun-a");
     expect(targets).toHaveLength(1);
 
-    // Sun change: recapture, previous target freed, generator freed again.
+    // Sun change: recapture; the previous capture is kept for the cross-fade, generator freed again.
     sky.update(skyMaterial, "sun-b");
     expect(targets).toHaveLength(2);
+    expect(targets[0]!.dispose).not.toHaveBeenCalled();
+    expect(sky.previousTexture).toBe(targets[0]!.texture);
+    sky.releasePrevious();
     expect(targets[0]!.dispose).toHaveBeenCalledTimes(1);
+    expect(sky.previousTexture).toBeNull();
     expect(targets[1]!.dispose).not.toHaveBeenCalled();
     expect(generatorDispose).toHaveBeenCalledTimes(2);
     expect(sky.hasGenerator).toBe(false);

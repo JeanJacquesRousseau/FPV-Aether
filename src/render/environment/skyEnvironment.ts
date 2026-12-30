@@ -15,6 +15,8 @@ export class SkyEnvironment {
   private dome: THREE.Mesh | null = null;
   private captureMaterial: THREE.ShaderMaterial | null = null;
   private lastKey = "";
+  /** Previous capture, kept alive while the sea cross-fades to the current one. */
+  private previous: THREE.WebGLRenderTarget | null = null;
   /** Number of captures, for debugging and perf measurement. */
   captures = 0;
   lastCaptureMs = 0;
@@ -23,6 +25,17 @@ export class SkyEnvironment {
 
   get texture(): THREE.Texture | null {
     return this.target?.texture ?? null;
+  }
+
+  /** The capture before the current one, or null. */
+  get previousTexture(): THREE.Texture | null {
+    return this.previous?.texture ?? null;
+  }
+
+  /** Free the previous capture once the cross-fade has finished. */
+  releasePrevious(): void {
+    this.previous?.dispose();
+    this.previous = null;
   }
 
   /**
@@ -62,7 +75,9 @@ export class SkyEnvironment {
     renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
     try {
       const next = this.pmrem.fromScene(this.envScene, 0, 1, 5000, { size: 64 });
-      this.target?.dispose();
+      // Keep the previous capture for the cross-fade; an older one still fading is freed.
+      this.previous?.dispose();
+      this.previous = this.target;
       this.target = next;
     } finally {
       // F23-3: the generator's internal cube/blur targets are only needed during the capture.
@@ -94,6 +109,8 @@ export class SkyEnvironment {
   }
 
   dispose(): void {
+    this.previous?.dispose();
+    this.previous = null;
     this.target?.dispose();
     this.target = null;
     this.pmrem?.dispose();
