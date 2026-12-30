@@ -9,7 +9,8 @@ import { CALM_ENVIRONMENT } from "../../src/environment/calm";
 import { AetherPhysicsV1Model } from "../../src/physics/aetherPhysicsV1";
 import { applyFlightBounds } from "../../src/release/bounds";
 import { GeodataWorld } from "../../src/world/geodataWorld";
-import type { MaleconHeroData } from "../../src/world/maleconHero";
+import { decodeBackdrop, type MaleconHeroData } from "../../src/world/maleconHero";
+import { decodeTerrainBin, sampleTerrainHeight } from "../../src/world/terrainGrid";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
 
@@ -254,6 +255,71 @@ describe("Malecón sea flight", () => {
     expect(world.isCollisionReady({ x: north, y: east, z: -20 })).toBe(true);
     const bounded = applyFlightBounds({ x: north, y: east, z: -20 }, { x: sea.dn * 10, y: sea.de * 10, z: 0 });
     expect(bounded.clamped).toBe(false);
+    world.unload();
+  }, 120_000);
+
+  it("does not call backdrop land above 0.5 m water", async () => {
+    const world = await loadWorld("pp-malecon-promenade");
+    const dem = decodeTerrainBin(readFileSync(join(root, "public/maps/puerto-plata/terrain.bin")).buffer);
+    const backdrop = decodeBackdrop(readFileSync(join(root, "public/maps/puerto-plata/terrain-backdrop.bin")).buffer);
+    const points = [
+      [-1500, -1700],
+      [-2000, -1700],
+      [-673, -1700],
+      [500, -1700],
+      [-2000, 2500],
+      [-1800, 2300],
+      [-2200, 2600],
+    ] as Array<[number, number]>;
+    for (const [north, east] of points) {
+      expect(sampleTerrainHeight(dem, north, east)).toBeNull();
+      const height = sampleTerrainHeight(backdrop, north, east);
+      expect(height).not.toBeNull();
+      expect(height!).toBeGreaterThan(0.5);
+      const sample = world.sampleGround(north, east);
+      expect(sample.loaded && sample.water, `${north},${east}`).toBe(false);
+      expect(sample.surface).toBe("terrain");
+      const hit = world.queryCollision({ x: north, y: east, z: 9.5 - (height! + 30) }, { x: 0, y: 0, z: 1 }, 80);
+      expect(hit?.surface).toBe("terrain");
+      const rendered = 9.5 - (hit?.point.z ?? 0);
+      expect(Math.abs(rendered - (sample.down === null ? NaN : 9.5 - sample.down))).toBeLessThan(0.05);
+      expect(rendered).toBeGreaterThan(0.5);
+    }
+    world.unload();
+  }, 120_000);
+
+  it("crashes on the west hills at 21.6 m instead of flying through them", async () => {
+    const aircraft = parseAircraftCatalog(JSON.parse(readFileSync(join(root, "public/data/aircraft.json"), "utf8"))).aircraft.find(
+      (item) => item.id === "dji-fpv",
+    )!;
+    const world = await loadWorld("pp-malecon-promenade");
+    const backdrop = decodeBackdrop(readFileSync(join(root, "public/maps/puerto-plata/terrain-backdrop.bin")).buffer);
+    // Heading 260° from the promenade crosses backdrop land above 21.6 m west of the DEM.
+    const north = -1159;
+    const east = -1808;
+    const hill = sampleTerrainHeight(backdrop, north, east) ?? 0;
+    expect(hill).toBeGreaterThan(21.6);
+    // Stay above the lower slope, then fly west into ground that rises through 21.6 m.
+    const startEast = -1540;
+    const startGround = world.sampleGround(north, startEast);
+    expect(startGround.loaded && !startGround.water && startGround.down !== null).toBe(true);
+    expect(9.5 - (startGround.down ?? 0)).toBeLessThan(21.6);
+    await settle(world, north, startEast);
+    const model = new AetherPhysicsV1Model();
+    model.init(aircraft, { position: { x: north, y: startEast, z: 9.5 - 21.6 }, yawRad: Math.PI });
+    model.setFlightMode("acro");
+    for (let step = 0; step < 12000 && !(model.getCrashHint()?.startsWith("CRASH") ?? false); step++) {
+      const state = model.getState();
+      model.overrideState({ ...state, velocity: { x: 0, y: -20, z: 0 }, armed: true, throttle: 0.58 });
+      if (step % 50 === 0) await settle(world, state.position.x, state.position.y);
+      model.step({ throttle: 0.58, roll: 0, pitch: 0, yaw: 0, armed: true, environment: CALM_ENVIRONMENT }, 0.001, world);
+    }
+    const end = model.getState().position;
+    expect(model.getCrashHint()?.startsWith("CRASH")).toBe(true);
+    expect(model.getCrashHint()).not.toBe("CRASH: WATER");
+    const ground = world.sampleGround(end.x, end.y);
+    expect(ground.loaded && ground.water).toBe(false);
+    expect(9.5 - end.z).toBeGreaterThan(15);
     world.unload();
   }, 120_000);
 });
