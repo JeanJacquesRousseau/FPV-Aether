@@ -13,18 +13,16 @@ import {
   type ClearSkyInputs,
 } from "../../environment/clearSky";
 import {
-  localCivilToUtcMs, normalizeTimeOfDay,
+  localCivilToUtcMs, normalizeTimeOfDay, reflectionFadeProgress,
   type TimeOfDay, type TimeOfDayInput, type TimeOfDayOptions,
 } from "../../environment/timeOfDay";
-import { reflectionFadeProgress } from "../../environment/timeOfDay";
-import { DJI_FPV_EV100_MIN } from "../../environment/djiFpvCamera";
 import {
-  applyCalmSea, createSeaHorizonSkirt,
+  applyCalmSea, createSeaHorizonSkirt, seaHorizonSkirtY,
   setCalmSeaEnvironment, setCalmSeaEnvironmentMix, setCalmSeaPreviousEnvironment, setCalmSeaSun, setCalmSeaTime, type WaterDepthSampler,
 } from "./calmSeaMaterial";
 import { SkyEnvironment } from "./skyEnvironment";
 import { applyMapMaterialAlbedos, materialTableFromWorld, meanTableAlbedo } from "./materialAlbedo";
-import { clampSceneEvToDjiFpv, type DjiColourProfile } from "../../environment/djiFpvCamera";
+import { clampSceneEvToDjiFpv, DJI_FPV_EV100_MIN, type DjiColourProfile } from "../../environment/djiFpvCamera";
 export type { TimeOfDay, TimeOfDayInput, TimeOfDayOptions } from "../../environment/timeOfDay";
 import { applyAerialPerspective, createReleaseSkyMaterial } from "./releaseSky";
 
@@ -517,7 +515,9 @@ export class EnvironmentRenderer {
       if (this.releaseSky) this.releaseSky.uniforms.uCameraAltM!.value = Math.max(0.5, camera.position.y);
       this.followShadowCamera(camera);
       this.placeReleaseSun();
-      if (this.seaSkirt) this.seaSkirt.position.set(camera.position.x, -0.25, camera.position.z);
+      if (this.seaSkirt) {
+        this.seaSkirt.position.set(camera.position.x, seaHorizonSkirtY(this.location.origin.elevationM), camera.position.z);
+      }
       for (const m of this.seaMaterials) setCalmSeaTime(m, simTimeS);
       if (this.world && this.world !== this.seaWorld) this.attachReleaseSea();
       else if (this.world) this.refreshStreamedSea();
@@ -880,7 +880,7 @@ export class EnvironmentRenderer {
     const w = this.world as unknown as { getMaterialTable?: unknown; materialTable?: unknown };
     this.mapGroundAlbedo = typeof w.getMaterialTable === "function" || w.materialTable ? meanTableAlbedo(table) : null;
     if (!this.seaSkirt) {
-      this.seaSkirt = createSeaHorizonSkirt();
+      this.seaSkirt = createSeaHorizonSkirt(40000, this.location.origin.elevationM);
       this.scene.add(this.seaSkirt);
       const mat = this.seaSkirt.material as THREE.MeshStandardMaterial;
       this.seaMaterials.push(mat);
