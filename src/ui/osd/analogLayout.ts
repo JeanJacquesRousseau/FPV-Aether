@@ -47,7 +47,9 @@ export function chooseAnalogGrid(cssWidth: number, cssHeight: number, topInsetPx
   const insetX = cssWidth * 0.05;
   const insetBottom = cssHeight * 0.05;
   const insetTop = Math.max(cssHeight * 0.05, topInsetPx);
-  const safeW = Math.max(1, cssWidth - insetX * 2);
+  // Keep the top-right corner free for the attribution control and preview label.
+  const cornerReserve = 36;
+  const safeW = Math.max(1, cssWidth - insetX * 2 - cornerReserve);
   const safeH = Math.max(1, cssHeight - insetTop - insetBottom);
   const fit = (cols: number, rows: number) => {
     for (let scale = 4; scale >= 1; scale--) {

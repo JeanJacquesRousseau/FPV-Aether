@@ -5,8 +5,8 @@ export type FlightTimeMode = "elapsed" | "remaining";
 export const SPEED_DEADBAND_MPS = 0.3;
 /** Distances inside this radius count as still at home. */
 export const HOME_DISTANCE_DEADBAND_M = 0.5;
-/** Contact jitter smaller than this is shown as H 0.0m. */
-export const HOME_HEIGHT_DEADBAND_M = 0.4;
+/** Height stays at 0 until it leaves this band, then stays off 0 until it re-enters. */
+export const HOME_HEIGHT_DEADBAND_M = 0.2;
 
 export const LOW_BATTERY_SOC = 0.3;
 export const CRITICAL_BATTERY_SOC = 0.15;
@@ -60,11 +60,11 @@ export function formatAltitudeM(heightM: number): string {
  * Height above the recorded home point.
  * Before takeoff, and for tiny contact negatives, the goggle readout stays at 0.
  */
-export function displayHomeHeightM(heightM: number, onGround: boolean, tookOff: boolean): number {
+export function displayHomeHeightM(heightM: number, tookOff: boolean, previousM = 0): number {
   if (!tookOff) return 0;
-  if (heightM < 0 && heightM >= -HOME_HEIGHT_DEADBAND_M) return 0;
-  if (onGround && heightM <= HOME_HEIGHT_DEADBAND_M) return 0;
-  return heightM;
+  // Relative to home elevation. Negative means below home. Hysteresis stops rest flicker.
+  if (Math.abs(previousM) < 1e-6) return Math.abs(heightM) <= HOME_HEIGHT_DEADBAND_M ? 0 : heightM;
+  return Math.abs(heightM) < HOME_HEIGHT_DEADBAND_M * 0.5 ? 0 : heightM;
 }
 
 export function formatHomeDistanceM(distanceM: number): string {

@@ -41,7 +41,6 @@ const CHAR_H = ANALOG_CHAR_H;
 export class AnalogOsd {
   private readonly canvas: HTMLCanvasElement;
   private readonly ctx: CanvasRenderingContext2D;
-  private readonly glyphs = new Map<string, ImageData>();
   private boxes: AnalogBox[] = [];
   private glyphW = 12;
 
@@ -78,7 +77,8 @@ export class AnalogOsd {
     const insetX = cssWidth * 0.05;
     const insetBottom = cssHeight * 0.05;
     const insetTop = Math.max(cssHeight * 0.05, frame.topInsetPx ?? 0);
-    const safeW = Math.max(1, cssWidth - insetX * 2);
+    const cornerReserve = 36;
+    const safeW = Math.max(1, cssWidth - insetX * 2 - cornerReserve);
     const safeH = Math.max(1, cssHeight - insetTop - insetBottom);
     const glyphW = CHAR_W * scale;
     const glyphH = CHAR_H * scale;
@@ -148,65 +148,19 @@ export class AnalogOsd {
   }
 
   private blit(ch: string, x: number, y: number, scale: number): void {
-    const glyph = this.glyph(ch);
-    const outW = CHAR_W * scale;
-    const outH = CHAR_H * scale;
+    const image = renderAnalogGlyph(ch, scale);
     const off = document.createElement("canvas");
-    off.width = outW;
-    off.height = outH;
+    off.width = image.width;
+    off.height = image.height;
     const octx = off.getContext("2d");
     if (!octx) return;
-    const image = octx.createImageData(outW, outH);
-    const lit = (sx: number, sy: number) => {
-      if (sx < 0 || sy < 0 || sx >= CHAR_W || sy >= CHAR_H) return false;
-      return (glyph.data[(sy * CHAR_W + sx) * 4 + 3] ?? 0) > 0 && (glyph.data[(sy * CHAR_W + sx) * 4] ?? 0) > 200;
-    };
-    for (let oy = 0; oy < outH; oy++) {
-      for (let ox = 0; ox < outW; ox++) {
-        const sx = Math.floor(ox / scale);
-        const sy = Math.floor(oy / scale);
-        const i = (oy * outW + ox) * 4;
-        if (lit(sx, sy)) {
-          image.data[i] = 255;
-          image.data[i + 1] = 255;
-          image.data[i + 2] = 255;
-          image.data[i + 3] = 255;
-        }
-      }
-    }
-    for (let oy = 0; oy < outH; oy++) {
-      for (let ox = 0; ox < outW; ox++) {
-        const i = (oy * outW + ox) * 4;
-        if ((image.data[i + 3] ?? 0) > 0) continue;
-        let edge = false;
-        for (let dy = -1; dy <= 1 && !edge; dy++) {
-          for (let dx = -1; dx <= 1; dx++) {
-            const nx = ox + dx;
-            const ny = oy + dy;
-            if (nx < 0 || ny < 0 || nx >= outW || ny >= outH) continue;
-            if ((image.data[(ny * outW + nx) * 4 + 3] ?? 0) > 0) edge = true;
-          }
-        }
-        if (!edge) continue;
-        image.data[i] = 0;
-        image.data[i + 1] = 0;
-        image.data[i + 2] = 0;
-        image.data[i + 3] = 255;
-      }
-    }
-    octx.putImageData(image, 0, 0);
+    const pixels = octx.createImageData(image.width, image.height);
+    pixels.data.set(image.data);
+    octx.putImageData(pixels, 0, 0);
     this.ctx.imageSmoothingEnabled = false;
     this.ctx.drawImage(off, Math.round(x), Math.round(y));
   }
 
-  private glyph(ch: string): ImageData {
-    const key = ch;
-    const cached = this.glyphs.get(key);
-    if (cached) return cached;
-    const data = rasterGlyph(ch);
-    this.glyphs.set(key, data);
-    return data;
-  }
 }
 
 function arrowGlyph(deg: number): string {
@@ -217,34 +171,49 @@ function arrowGlyph(deg: number): string {
   return "<";
 }
 
-function rasterGlyph(ch: string): ImageData {
-  const canvas = document.createElement("canvas");
-  canvas.width = CHAR_W;
-  canvas.height = CHAR_H;
-  const ctx = canvas.getContext("2d")!;
-  const image = ctx.createImageData(CHAR_W, CHAR_H);
+function glyphLit(ch: string, x: number, y: number): boolean {
+  if (x < 0 || y < 0 || x >= CHAR_W || y >= CHAR_H) return false;
   const mask = analogGlyphMask(ch) ?? analogGlyphMask(" ")!;
-  const lit = (x: number, y: number) => {
-    if (x < 0 || y < 0 || x >= CHAR_W || y >= CHAR_H) return false;
-    return ((mask[y] ?? 0) & (1 << (CHAR_W - 1 - x))) !== 0;
-  };
-  for (let y = 0; y < CHAR_H; y++) {
-    for (let x = 0; x < CHAR_W; x++) {
-      const i = (y * CHAR_W + x) * 4;
-      if (lit(x, y)) {
-        image.data[i] = 255;
-        image.data[i + 1] = 255;
-        image.data[i + 2] = 255;
-        image.data[i + 3] = 255;
-      } else if (
-        lit(x - 1, y) || lit(x + 1, y) || lit(x, y - 1) || lit(x, y + 1) ||
-        lit(x - 1, y - 1) || lit(x + 1, y - 1) || lit(x - 1, y + 1) || lit(x + 1, y + 1)
-      ) {
-        image.data[i] = 0;
-        image.data[i + 1] = 0;
-        image.data[i + 2] = 0;
-        image.data[i + 3] = 255;
+  return ((mask[y] ?? 0) & (1 << (CHAR_W - 1 - x))) !== 0;
+}
+
+/** Scale the glyph, dilate the mask by 1 px, and paint only that ring dark. */
+export function renderAnalogGlyph(ch: string, scale: number): { width: number; height: number; data: Uint8ClampedArray } {
+  const outW = CHAR_W * scale;
+  const outH = CHAR_H * scale;
+  const image = { width: outW, height: outH, data: new Uint8ClampedArray(outW * outH * 4) };
+  const white = new Uint8Array(outW * outH);
+  for (let oy = 0; oy < outH; oy++) {
+    for (let ox = 0; ox < outW; ox++) {
+      if (glyphLit(ch, Math.floor(ox / scale), Math.floor(oy / scale))) white[oy * outW + ox] = 1;
+    }
+  }
+  const dilated = new Uint8Array(white);
+  for (let oy = 0; oy < outH; oy++) {
+    for (let ox = 0; ox < outW; ox++) {
+      if (!white[oy * outW + ox]) continue;
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const nx = ox + dx;
+          const ny = oy + dy;
+          if (nx < 0 || ny < 0 || nx >= outW || ny >= outH) continue;
+          dilated[ny * outW + nx] = 1;
+        }
       }
+    }
+  }
+  for (let i = 0; i < white.length; i++) {
+    const p = i * 4;
+    if (white[i]) {
+      image.data[p] = 255;
+      image.data[p + 1] = 255;
+      image.data[p + 2] = 255;
+      image.data[p + 3] = 255;
+    } else if (dilated[i]) {
+      image.data[p] = 0;
+      image.data[p + 1] = 0;
+      image.data[p + 2] = 0;
+      image.data[p + 3] = 255;
     }
   }
   return image;

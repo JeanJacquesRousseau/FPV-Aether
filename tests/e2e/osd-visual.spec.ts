@@ -206,6 +206,7 @@ for (const viewport of VIEWPORTS) {
         await shot.setup();
         await freezeScene(page);
         if (look === "analog") {
+          await expect.poll(async () => page.evaluate(() => document.body.dataset.osdReady)).toBe("true");
           await expect.poll(async () => page.evaluate(() => (window as unknown as { __AETHER_TEST__?: { analogBoxes: () => unknown[] } }).__AETHER_TEST__?.analogBoxes().length ?? 0)).toBeGreaterThan(0);
         }
         console.log("capturing", look, viewport.width, shot.name);
@@ -239,12 +240,10 @@ for (const viewport of BOUNDS_VIEWPORTS) {
       await openFlight(page, viewport.width, viewport.height);
       await page.evaluate(() => document.body.classList.remove("osd-capture"));
       await osdCall(page, "setOsdLook", look);
-      await page.waitForTimeout(look === "analog" ? 800 : 300);
       if (look === "analog") {
-        await expect.poll(async () => page.evaluate(() => {
-          const hook = (window as unknown as { __AETHER_TEST__?: { analogBoxes: () => unknown[] } }).__AETHER_TEST__;
-          return hook?.analogBoxes().length ?? 0;
-        }), { timeout: 15_000 }).toBeGreaterThan(4);
+        await expect.poll(async () => page.evaluate(() => document.body.dataset.osdReady)).toBe("true");
+      } else {
+        await page.waitForTimeout(300);
       }
       await expect(page.getByTestId("flight-bar")).toBeVisible();
       const report = await page.evaluate((mode) => {
@@ -264,9 +263,8 @@ for (const viewport of BOUNDS_VIEWPORTS) {
         const wip = document.querySelector("[data-testid=wip-preview-hud]");
         if (wip && !wip.classList.contains("hidden")) {
           const label = wip.getBoundingClientRect();
-          const origin = mode === "analog" ? document.querySelector("#osd-analog-canvas")!.getBoundingClientRect() : null;
           for (const box of boxes) {
-            const rect = origin ? { x: origin.left + box.x, y: origin.top + box.y, w: box.w, h: box.h } : box;
+            const rect = box;
             const hit = rect.x < label.right && rect.x + rect.w > label.left && rect.y < label.bottom && rect.y + rect.h > label.top;
             if (hit) problems.push(`wip label overlaps ${box.id}`);
           }
@@ -449,12 +447,10 @@ for (const viewport of SEPARATION_VIEWPORTS) {
         await osdCall(page, "setArmed", true);
         return page.evaluate(() => (window as unknown as { __AETHER_DEBUG__?: { armed?: boolean } }).__AETHER_DEBUG__?.armed);
       }, { timeout: 10_000 }).toBe(true);
-      await page.waitForTimeout(look === "analog" ? 800 : 300);
       if (look === "analog") {
-        await expect.poll(async () => page.evaluate(() => {
-          const hook = (window as unknown as { __AETHER_TEST__?: { analogBoxes: () => unknown[] } }).__AETHER_TEST__;
-          return hook?.analogBoxes().length ?? 0;
-        }), { timeout: 15_000 }).toBeGreaterThan(4);
+        await expect.poll(async () => page.evaluate(() => document.body.dataset.osdReady)).toBe("true");
+      } else {
+        await page.waitForTimeout(300);
       }
       const problems = await page.evaluate((mode) => {
         const boxes: { id: string; x: number; y: number; w: number; h: number }[] = [];

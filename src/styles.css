@@ -86,7 +86,8 @@ button:hover { border-color: var(--accent); }
 .wip-preview-hud {
   position: absolute;
   right: 10px;
-  bottom: 16%;
+  top: 36px;
+  bottom: auto;
   left: auto;
   z-index: 4;
   pointer-events: none;
@@ -399,11 +400,13 @@ body.flying:not(.fpv-chrome-hidden) .attribution {
   top: calc(var(--osd-safe-top, 56px) + 4px);
 }
 
-@media (max-height: 420px) {
+@media (max-height: 420px), (max-width: 700px) {
   body.flying .attribution-detail {
-    top: 0;
-    right: 26px;
-    max-width: 68px;
+    display: none !important;
+  }
+
+  body.flying .wip-preview-hud {
+    display: none !important;
   }
 }
 
