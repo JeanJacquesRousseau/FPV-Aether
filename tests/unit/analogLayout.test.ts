@@ -47,4 +47,30 @@ describe("analog character grid", () => {
     const slots = planAnalogLayout({ ...sample, cols: 30, rows: 16, showLinkStats: false });
     expect(slots.some((slot) => slot.id === "analog-bitrate")).toBe(false);
   });
+
+  it("keeps RC and video bars and a wrapped cancel prompt inside the 30-column grid", () => {
+    const slots = planAnalogLayout({
+      ...sample,
+      cols: 30,
+      rows: 16,
+      showLinkStats: false,
+      videoBars: 3,
+      prompt: "PRESS TRI TO CANCEL RTH",
+      promptTone: "warn",
+      signalTone: "weak",
+      videoTone: "critical",
+    });
+    expect(analogSlotsCollide(slots)).toEqual([]);
+    const rc = slots.find((slot) => slot.id === "analog-rc");
+    const video = slots.find((slot) => slot.id === "analog-video");
+    const prompt = slots.find((slot) => slot.id === "analog-prompt");
+    expect(rc?.text).toBe("R||||");
+    expect(video?.text).toBe("V|||");
+    expect(rc && rc.col + rc.text.length).toBeLessThanOrEqual(30);
+    expect(video && video.col + video.text.length).toBeLessThanOrEqual(30);
+    expect(prompt?.text.length).toBeGreaterThan(0);
+    expect(prompt && prompt.col + prompt.text.length).toBeLessThanOrEqual(30);
+    expect(rc?.tone).toBe("weak");
+    expect(video?.tone).toBe("critical");
+  });
 });

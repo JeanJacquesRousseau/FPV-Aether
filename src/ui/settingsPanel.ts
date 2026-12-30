@@ -211,6 +211,16 @@ export class SettingsPanel {
       if (value === "CE" || value === "FCC") this.settings.radioRegion = value;
       this.persist();
     });
+    requireElement<HTMLSelectElement>("signal-lost-action").addEventListener("change", (event) => {
+      const value = (event.target as HTMLSelectElement).value;
+      if (value === "rth" || value === "hover" || value === "land") this.settings.signalLostAction = value;
+      this.persist();
+    });
+    requireElement<HTMLInputElement>("rth-altitude").addEventListener("change", (event) => {
+      const value = Number((event.target as HTMLInputElement).value);
+      if (Number.isFinite(value)) this.settings.rthAltitudeM = Math.min(120, Math.max(20, value));
+      this.persist();
+    });
   }
 
   private syncFromSettings(): void {
@@ -242,6 +252,8 @@ export class SettingsPanel {
     requireElement<HTMLSelectElement>("osd-flight-time").value = this.settings.osdFlightTime;
     requireElement<HTMLInputElement>("training-overlays").checked = this.settings.trainingOverlays;
     requireElement<HTMLSelectElement>("radio-region").value = this.settings.radioRegion;
+    requireElement<HTMLSelectElement>("signal-lost-action").value = this.settings.signalLostAction;
+    requireElement<HTMLInputElement>("rth-altitude").value = String(this.settings.rthAltitudeM);
   }
 
   private persist(): void {

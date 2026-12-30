@@ -91,6 +91,16 @@ export class GamepadWatch {
     this.eventDisconnected = false;
   }
 
+  /** Bind a replacement pad that re-enumerated at a new index or with a new id string. */
+  rebind(id: string, index: number): void {
+    this.liveId = id;
+    this.liveIndex = index;
+    this.lost = false;
+    this.eventDisconnected = false;
+    this.lastTimestamp = 0;
+    this.timestampWarning = false;
+  }
+
   reset(): void {
     this.liveId = "";
     this.liveIndex = -1;

@@ -18,6 +18,8 @@ export interface AnalogFrame {
   signalBars: number;
   videoBars?: number;
   signalTone?: "good" | "weak" | "critical";
+  videoTone?: "good" | "weak" | "critical";
+  promptTone?: "info" | "warn" | "critical";
   bitrate: string;
   latency: string;
   rec: boolean;
@@ -118,6 +120,9 @@ export class AnalogOsd {
       gps: frame.gps,
       signalBars: frame.signalBars,
       videoBars: frame.videoBars,
+      signalTone: frame.signalTone,
+      videoTone: frame.videoTone,
+      promptTone: frame.promptTone,
       bitrate: frame.bitrate,
       latency: frame.latency,
       rec: frame.rec,
@@ -130,13 +135,12 @@ export class AnalogOsd {
     });
 
     for (const slot of slots) {
-      const tone = slot.id === "analog-link" ? frame.signalTone ?? "good" : "good";
+      const tone = slot.tone ?? "good";
       for (let i = 0; i < slot.text.length; i++) {
         const cellX = insetX + (slot.col + i) * cellW;
         const cellY = insetTop + slot.row * cellH;
         const ch = slot.text[i] ?? " ";
-        const barGlyph = slot.id === "analog-link" && ch === "|";
-        this.blit(ch, cellX + (cellW - glyphW) / 2, cellY + (cellH - glyphH) / 2, glyphW, glyphH, barGlyph ? tone : "good");
+        this.blit(ch, cellX + (cellW - glyphW) / 2, cellY + (cellH - glyphH) / 2, glyphW, glyphH, tone);
       }
       this.boxes.push({
         id: slot.id,

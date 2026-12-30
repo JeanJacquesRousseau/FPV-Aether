@@ -45,19 +45,20 @@ describe("F3-11 fresh arm rising edge", () => {
       now += 1;
       input.sample(0.001);
     }
-    expect(input.isFailsafe()).toBe(true);
+    expect(input.isFailsafe()).toBe(false);
     expect(input.isArmed()).toBe(true);
 
     for (let i = 0; i < 20; i++) input.sample(0.001);
     expect(input.isArmed()).toBe(true);
-    expect(input.isFailsafe()).toBe(true);
+    expect(input.isFailsafe()).toBe(false);
 
     current = pad({ id: "Pad B", index: 1, buttons: [false, false, false, false] });
     input.sample(0.001);
+    expect(input.isArmed()).toBe(true);
+    expect(input.isFailsafe()).toBe(false);
     current = pad({ id: "Pad B", index: 1, buttons: [true, false, false, false] });
     input.sample(0.001);
-    expect(input.isArmed()).toBe(true);
-    expect(input.isFailsafe()).toBe(true);
+    expect(input.isArmed()).toBe(false);
   });
 
   it("does not arm after a manual disarm until the arm input is released and pressed again", () => {

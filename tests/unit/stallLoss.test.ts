@@ -111,6 +111,11 @@ describe("F33 loss timestamp during a frame stall", () => {
     const command = input.sample(0.001);
     expect(input.isArmed()).toBe(true);
     expect(input.isFailsafe()).toBe(false);
-    expect(command.throttle).toBeGreaterThan(0.5);
+    expect(command.throttle).toBe(0.5);
+    current = pad({ timestamp: 3, axes: [0, 0, 0, 0] });
+    for (let i = 0; i < 160; i++) input.sample(0.001);
+    current = pad({ timestamp: 4, axes: [0, -1, 0, 0] });
+    for (let i = 0; i < 260; i++) input.sample(0.001);
+    expect(input.sample(0.001).throttle).toBeGreaterThan(0.5);
   });
 });

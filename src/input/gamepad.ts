@@ -29,11 +29,22 @@ export function listGamepads(): RawGamepadSnapshot[] {
   return result;
 }
 
+/** Standard mapping, or a Sony DS4 / DualSense vendor and product parsed from the id. */
+export function isReconnectPad(pad: Pick<RawGamepadSnapshot, "id" | "mapping" | "connected">): boolean {
+  if (!pad.connected) return false;
+  if (pad.mapping === "standard") return true;
+  const id = pad.id.toLowerCase();
+  if (!id.includes("054c")) return false;
+  return id.includes("05c4") || id.includes("09cc") || id.includes("0ce6");
+}
+
 export function readPreferredGamepad(latched?: { index: number; id: string } | null): RawGamepadSnapshot {
   const pads = listGamepads();
   if (latched) {
     const match = pads.find((pad) => pad.index === latched.index && pad.id === latched.id);
     if (match) return match;
+    const replacement = pads.find((pad) => isReconnectPad(pad));
+    if (replacement) return replacement;
     return emptyGamepadSnapshot();
   }
   let fallback: RawGamepadSnapshot | null = null;

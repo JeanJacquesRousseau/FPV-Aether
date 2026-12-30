@@ -395,6 +395,12 @@ body.flying:has(.attribution.open) .wip-preview-hud {
   visibility: hidden;
 }
 
+@media (max-width: 899px) {
+  .wip-preview-hud {
+    display: none;
+  }
+}
+
 body.flying:not(.fpv-chrome-hidden) .attribution {
   top: calc(var(--osd-safe-top, 56px) + 4px);
 }

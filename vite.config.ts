@@ -67,6 +67,9 @@ export default defineConfig({
             return "three-addons";
           }
           if (normalized.includes("/node_modules/three/")) return "three";
+          if (normalized.includes("/src/sim/linkQuality") || normalized.includes("/src/sim/failsafeRth")) {
+            return "link-failsafe";
+          }
         },
       },
     },

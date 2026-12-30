@@ -196,7 +196,7 @@ describe("OSD formatters", () => {
     })?.text).toBe("Aircraft crashed");
     expect(resolvePrompt({
       armed: true, crashed: false, crashHint: null, signalLost: true, weakSignal: false, controllerDisconnected: false, batteryBand: "ok", armHint: null, rth: false, rthCancelHint: null, failsafeHover: false,
-    })?.text).toBe("Signal lost. RTH");
+    })?.text).toBe("Signal lost");
     expect(resolvePrompt({
       armed: true, crashed: false, crashHint: null, signalLost: false, weakSignal: true, controllerDisconnected: false, batteryBand: "ok", armHint: null, rth: false, rthCancelHint: null, failsafeHover: false,
     })?.text).toBe("Weak signal");

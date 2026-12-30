@@ -75,7 +75,7 @@ test.afterAll(() => {
 
 async function openFlight(page: Page, width: number, height: number): Promise<void> {
   await page.setViewportSize({ width, height });
-  await page.goto(`${previewUrl}/`);
+  await page.goto(`${previewUrl}/?test=1`);
   await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
   await page.getByTestId("fly-button").click();
   await expect(page.getByTestId("osd")).toBeVisible();
@@ -497,7 +497,7 @@ test("warning panels stay hidden while their text is empty", async ({ page }) =>
   await osdCall(page, "setOsdLook", "dji");
   await osdCall(page, "setArmed", true);
   await osdCall(page, "setFailsafe", true);
-  await expect(page.getByTestId("osd-prompt")).toHaveText("Signal lost. RTH");
+  await expect(page.getByTestId("osd-prompt")).toHaveText("Signal lost");
   const shown = await page.getByTestId("osd-prompt").evaluate((node) => getComputedStyle(node).backgroundColor);
   expect(shown).not.toBe("rgba(0, 0, 0, 0)");
   const promptBox = await page.getByTestId("osd-prompt").boundingBox();

@@ -58,7 +58,7 @@ const debug = (page: Page) =>
 
 test("F5-11: DS4 Apply keeps an armed flight and blends Rain over 3 s", async ({ page }) => {
   await mockPad(page);
-  await page.goto("/?dev=1");
+  await page.goto("/?dev=1&test=1");
   await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
   await page.getByTestId("fly-button").click();
   await expect(page.getByTestId("flight-bar")).toBeVisible();

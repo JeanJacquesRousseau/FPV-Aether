@@ -67,10 +67,8 @@ describe("F5 re-arm after failsafe", () => {
 
     current = pad({ id: "Pad B", index: 1, buttons: [false, false, false, false] });
     input.sample(0.001);
-    current = pad({ id: "Pad B", index: 1, buttons: [true, false, false, false] });
-    input.sample(0.001);
     expect(input.isArmed()).toBe(true);
-    expect(input.isFailsafe()).toBe(true);
+    expect(input.isFailsafe()).toBe(false);
   });
 
   it("lets the same pad arm at a new index without Reset", () => {

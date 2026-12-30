@@ -50,8 +50,11 @@ export interface OsdUpdate {
   signalLost: boolean;
   weakSignal?: boolean;
   controllerDisconnected?: boolean;
+  manualPadLoss?: boolean;
   rthCancelHint?: string | null;
   failsafeHover?: boolean;
+  failsafeRth?: boolean;
+  onGround?: boolean;
   linkBars?: number;
   videoBars?: number;
   controllerReconnected?: boolean;
@@ -187,12 +190,15 @@ export class Osd {
       signalLost: input.signalLost,
       weakSignal: Boolean(input.weakSignal),
       controllerDisconnected: Boolean(input.controllerDisconnected),
+      manualPadLoss: Boolean(input.manualPadLoss),
       controllerReconnected: Boolean(input.controllerReconnected),
       batteryBand: band,
       armHint: input.hint,
       rth: band === "critical" && homeDist > 30,
       rthCancelHint: input.rthCancelHint ?? null,
       failsafeHover: Boolean(input.failsafeHover),
+      failsafeRth: Boolean(input.failsafeRth),
+      onGround: Boolean(input.onGround ?? state.onGround),
     });
 
     this.setText("osd-mode", djiModeLetter(input.mode));
@@ -238,11 +244,13 @@ export class Osd {
             gps: formatGpsSats(link.gpsSats),
             signalBars: link.signalBars,
             videoBars: input.videoBars ?? lastVideoBars(link.signalBars),
-            signalTone: linkTone(Math.min(link.signalBars, input.videoBars ?? link.signalBars), input.signalLost),
+            signalTone: linkTone(link.signalBars, input.signalLost),
+            videoTone: linkTone(input.videoBars ?? link.signalBars, false),
+            promptTone: prompt?.tone ?? "info",
             bitrate: formatBitrateMbps(link.bitrateMbps),
             latency: formatLatencyMs(link.latencyMs),
             rec: state.armed,
-            prompt: prompt?.text ? prompt.text.toUpperCase().replaceAll("△", "TRI").replaceAll("—", "-") : null,
+            prompt: analogPrompt(prompt?.text ?? null),
             armed: state.armed,
             homeArrowDeg: homeArrowDeg(attitude.yawRad, state.position, this.home),
             pal: true,
@@ -381,6 +389,12 @@ function barGroup(label: string, bars: number): HTMLElement {
 
 function lastVideoBars(fallback: number): number {
   return fallback;
+}
+
+function analogPrompt(text: string | null): string | null {
+  if (!text) return null;
+  if (text.includes("cancel RTH")) return text.includes("△") ? "PRESS TRI TO CANCEL RTH" : "PRESS G TO CANCEL RTH";
+  return text.toUpperCase().replaceAll("△", "TRI").replaceAll("—", "-");
 }
 
 function analogTopInset(frame: HTMLElement): number {

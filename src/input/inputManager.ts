@@ -13,7 +13,7 @@ import {
   type GamepadBindings,
 } from "./bindings";
 import { CalibrationSession } from "./calibration";
-import { gamepadApiAvailable, listGamepads, readPreferredGamepad } from "./gamepad";
+import { gamepadApiAvailable, isReconnectPad, listGamepads, readPreferredGamepad } from "./gamepad";
 import { GamepadWatch } from "./gamepadWatch";
 import { KeyboardInput } from "./keyboard";
 import { processAxis, stepIncrementalThrottle, throttleFromAxis } from "./mapping";
@@ -35,6 +35,7 @@ export interface PilotCommand {
   hudToggle: boolean;
   rthPressed: boolean;
   rthHeldS: number;
+  rthDown: boolean;
 }
 
 export const ARM_THROTTLE_MAX = 0.05;
@@ -71,7 +72,10 @@ export class InputManager {
   private failsafe = false;
   private failsafeStage: 0 | 1 | 2 = 0;
   private throttleGate = false;
+  private throttleCentreS = 0;
+  private throttleBlendS = 0;
   private reconnectPromptUntilMs = 0;
+  private switchedFromManual = false;
   private lossStartedMs: number | null = null;
   private requireRearm = false;
   private armBlockReason: string | null = null;
@@ -173,7 +177,18 @@ export class InputManager {
   }
 
   isThrottleGated(): boolean {
-    return this.throttleGate;
+    return this.throttleGate || this.throttleBlendS > 0;
+  }
+
+  latchThrottleGate(): void {
+    this.throttleGate = true;
+    this.throttleCentreS = 0;
+    this.throttleBlendS = 0;
+    this.reconnectPromptUntilMs = this.now() + 1500;
+  }
+
+  switchedFromManualOnLoss(): boolean {
+    return this.switchedFromManual && this.isPadLost();
   }
 
   getArmBlockReason(): string | null {
@@ -334,7 +349,18 @@ export class InputManager {
     // pad that is still listed stays armed. Loss is handled below from a real
     // disconnect event or the pad staying absent past the grace period.
 
-    const pad = this.readPad();
+    let pad = this.readPad();
+    if (this.armed && this.failsafeStage === 1 && pad.connected && isReconnectPad(pad)) {
+      const same =
+        this.latchedPad !== null && pad.id === this.latchedPad.id && pad.index === this.latchedPad.index;
+      if (!same) {
+        this.latchedPad = { index: pad.index, id: pad.id };
+        this.watch.rebind(pad.id, pad.index);
+        this.lockedShape = { axes: pad.axes.length, buttons: pad.buttons.length, mapping: pad.mapping };
+        this.reseedArmEdge = true;
+        this.beginArmGate();
+      }
+    }
     this.lastPadPresent = pad.connected;
     if (this.armed && pad.connected && pad.id && this.latchedPad === null) {
       this.latchedPad = { index: pad.index, id: pad.id };
@@ -365,6 +391,7 @@ export class InputManager {
         hudToggle: false,
         rthPressed: false,
         rthHeldS: 0,
+        rthDown: false,
       };
     }
 
@@ -386,6 +413,7 @@ export class InputManager {
           hudToggle: false,
           rthPressed: false,
           rthHeldS: 0,
+          rthDown: false,
         };
       }
       this.waitRelease = false;
@@ -414,6 +442,7 @@ export class InputManager {
     ) {
       this.lostWhilePaused = false;
       this.failsafeStage = 1;
+      this.switchedFromManual = this.flightMode === "acro" || this.flightMode === "manual";
       this.lossStartedMs = this.eventLossStartMs ?? this.lastPresentMs ?? this.now();
       if (this.latchedPad) dropConfirmedLayout(this.latchedPad.id, this.latchedPad.index);
       this.requireRearm = true;
@@ -427,12 +456,12 @@ export class InputManager {
         this.lossStartedMs === null ? 0 : Math.max(0, (this.now() - this.lossStartedMs) / 1000);
       const samePadBack =
         !presence.lost &&
-        !shapeLoss &&
         pad.connected &&
         this.latchedPad !== null &&
         pad.id === this.latchedPad.id &&
         pad.index === this.latchedPad.index &&
-        !this.needsBind();
+        (!shapeLoss || isReconnectPad(pad)) &&
+        (!this.needsBind() || pad.mapping === "standard");
       // Wall-clock grace: a stalled frame that resumes after the grace disarms
       // before any physics step, even if the pad is already back.
       if (samePadBack) {
@@ -441,8 +470,8 @@ export class InputManager {
         this.eventLossStartMs = null;
         this.requireRearm = false;
         this.failsafe = false;
-        this.throttleGate = true;
-        this.reconnectPromptUntilMs = this.now() + 1500;
+        this.latchThrottleGate();
+        this.switchedFromManual = false;
       } else if (wallElapsedS >= 0) {
         // Pad loss no longer disarms. The aircraft stays armed and the sim
         // failsafe treats the missing pad as RC signal loss after 3.5 s.
@@ -567,11 +596,24 @@ export class InputManager {
     this.prevButtons = pad.buttons;
 
     const stickThrottle = throttle;
-    if (this.throttleGate) {
-      const hover = this.flightMode === "acro" || this.flightMode === "manual" ? this.manualHoverThrottle : 0.5;
-      const crossed = (this.lastCommand?.throttle ?? hover) <= hover ? throttle >= hover : throttle <= hover;
-      if (crossed || Math.abs(throttle - hover) < 0.04) this.throttleGate = false;
-      else throttle = hover;
+    if (this.throttleGate || this.throttleBlendS > 0) {
+      const manual = this.flightMode === "acro" || this.flightMode === "manual";
+      const hover = manual ? this.manualHoverThrottle : 0.5;
+      const stick = processedAxes.throttle;
+      const centred = manual ? Math.abs(throttle - hover) <= 0.1 : Math.abs(stick) <= 0.1;
+      if (this.throttleGate) {
+        this.throttleCentreS = centred ? this.throttleCentreS + Math.max(0, dt) : 0;
+        throttle = hover;
+        if (this.throttleCentreS >= 0.15) {
+          this.throttleGate = false;
+          this.throttleBlendS = 0.25;
+        }
+      }
+      if (!this.throttleGate && this.throttleBlendS > 0) {
+        const t = 1 - this.throttleBlendS / 0.25;
+        throttle = hover + (stickThrottle - hover) * Math.min(1, Math.max(0, t));
+        this.throttleBlendS = Math.max(0, this.throttleBlendS - Math.max(0, dt));
+      }
     }
     if (this.failsafe && this.failsafeStage === 1) {
       throttle = this.flightMode === "acro" || this.flightMode === "manual" ? this.manualHoverThrottle : 0.5;
@@ -621,6 +663,7 @@ export class InputManager {
       hudToggle,
       rthPressed,
       rthHeldS: this.rthHeldS,
+      rthDown,
     };
     if (this.failsafeStage === 1) return this.holdHoverCommand(pad);
     this.lastCommand = command;
@@ -741,6 +784,7 @@ export class InputManager {
       hudToggle: false,
       rthPressed: false,
       rthHeldS: 0,
+      rthDown: false,
     };
     this.lastCommand = command;
     return command;

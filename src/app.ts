@@ -14,7 +14,6 @@ import { loadSettings, saveSettings } from "./input/settings";
 import { createSettingsStore } from "./input/storage";
 import type { InputSettings } from "./input/types";
 import { createFlightModel } from "./physics/registry";
-import type { AetherPhysicsV1Model } from "./physics/aetherPhysicsV1";
 import type { FlightModel } from "./physics/types";
 import { CameraRig, cameraConfigFromMount, cameraMountOf, clampCameraTilt } from "./render/cameras";
 import { nedToRender } from "./coords/nedRender";
@@ -42,8 +41,6 @@ import { requireElement } from "./ui/dom";
 import { DebugOverlay } from "./ui/debugOverlay";
 import { nextFlightMode, selectableFlightModes } from "./ui/flightModes";
 import { Osd } from "./ui/osd";
-import { attitudeFromQuat } from "./ui/osd/attitude";
-import { qFromEuler } from "./physics/ref/math";
 import { projectHorizon } from "./ui/osd/horizon";
 import { SettingsPanel } from "./ui/settingsPanel";
 import type { WeatherPanel } from "./ui/weatherPanel";
@@ -140,12 +137,14 @@ export async function startApp(): Promise<void> {
   let forcedLinkQuality: number | null = null;
   let forcedVideoQuality: number | null = null;
   const testMode = new URLSearchParams(window.location.search).get("test") === "1";
+  let testHooksReady = !testMode;
+  const linkEvents: string[] = [];
   let renderFrozen = false;
   const linkTracker = new LinkQualityTracker();
   const failsafeRth = new FailsafeRthController();
   let lastLink: LinkQualitySample = linkTracker.snapshot();
   let lastLinkSimTime = -1;
-  let lastFailsafePrompt: "lost-rth" | "rth-cancel" | "hover" | "land" | null = null;
+  let lastFailsafePrompt: "lost" | "lost-rth" | "rth-cancel" | "hover" | "land" | null = null;
   let rthSavedMode: string | null = null;
   let lastFailsafeArmed = false;
   const flightRoute: { x: number; y: number; z: number }[] = [];
@@ -449,10 +448,12 @@ export async function startApp(): Promise<void> {
         osd.setHome(homePoint);
         homeArmed = true;
         tookOff = false;
+        flightRoute.length = 0;
       }
       if (!state.armed) {
         homeArmed = false;
         tookOff = false;
+        flightRoute.length = 0;
       } else if (homeArmed && !tookOff && !state.onGround && homePoint.z - state.position.z > 0.4) {
         homePoint = { ...state.position };
         osd.setHome(homePoint);
@@ -505,12 +506,15 @@ export async function startApp(): Promise<void> {
             ? notLevelHint(input)
             : osdHint(model.getCrashHint?.() ?? boundaryHint ?? input.getOsdHint()),
           horizon: cameraHorizon(rig, osdFrame()),
-          signalLost: forcedSignalLoss || lastLink.lost || input.isPadLost(),
-          weakSignal: lastLink.weak && !lastLink.lost && !input.isPadLost(),
+          signalLost: (forcedSignalLoss || lastLink.lost || input.isPadLost()) && state.armed,
+          weakSignal: lastLink.weak && !lastLink.lost && !input.isPadLost() && state.armed && lastFailsafePrompt !== "rth-cancel",
           controllerDisconnected: input.isPadLost(),
+          manualPadLoss: input.switchedFromManualOnLoss(),
           controllerReconnected: (input.consumeReconnectPrompt() || input.isThrottleGated()) && !input.isPadLost(),
           rthCancelHint: lastFailsafePrompt === "rth-cancel" ? rthCancelPrompt(input) : null,
           failsafeHover: lastFailsafePrompt === "hover",
+          failsafeRth: lastFailsafePrompt === "lost-rth",
+          onGround: state.onGround,
           linkBars: lastLink.bars,
           videoBars: lastLink.videoBars,
           linkQuality: lastLink.quality,
@@ -607,7 +611,7 @@ export async function startApp(): Promise<void> {
     }
     environmentRenderer.render(renderer, scene, rig.active(), rig.mode === "fpv" && flying);
     publishDebug();
-    document.body.dataset.simReady = "true";
+    if (!testMode || testHooksReady) document.body.dataset.simReady = "true";
     } catch (error) {
       console.error("Flight frame failed; recovering so the page keeps running.", error);
       try {
@@ -707,6 +711,7 @@ export async function startApp(): Promise<void> {
     osd.setHome(homePoint);
     linkTracker.reset();
     failsafeRth.reset();
+    flightRoute.length = 0;
     lastLink = linkTracker.snapshot();
     lastLinkSimTime = -1;
     lastFailsafePrompt = null;
@@ -1048,11 +1053,12 @@ export async function startApp(): Promise<void> {
   const sampleFlightInputs = () => {
     const command = input.sample(PHYSICS_DT);
     const state = model.getState();
-    if (state.armed) {
+    if (!state.armed) flightRoute.length = 0;
+    else if (!failsafeRth.isActive()) {
       const last = flightRoute[flightRoute.length - 1];
-      if (!last || Math.hypot(state.position.x - last.x, state.position.y - last.y, state.position.z - last.z) > 2) {
+      if (!last || Math.hypot(state.position.x - last.x, state.position.y - last.y, state.position.z - last.z) > 1) {
         flightRoute.push({ ...state.position });
-        if (flightRoute.length > 400) flightRoute.shift();
+        if (flightRoute.length > 800) flightRoute.shift();
       }
     }
     const dtLink = lastLinkSimTime < 0 ? 0.02 : Math.max(PHYSICS_DT, state.time - lastLinkSimTime);
@@ -1069,6 +1075,7 @@ export async function startApp(): Promise<void> {
       lastLinkSimTime = state.time;
     }
     const rthPressed = command.rthPressed;
+    const wasRth = failsafeRth.isActive();
     const failsafe = failsafeRth.step({
       dt: PHYSICS_DT,
       armed: input.isArmed(),
@@ -1078,6 +1085,7 @@ export async function startApp(): Promise<void> {
       linkRestored: !(lastLink.lost || forcedSignalLoss || input.isPadLost()),
       rthPressed: rthPressed && !(lastLink.lost || input.isPadLost()),
       rthHeldS: command.rthHeldS,
+      rthDown: command.rthDown,
       flightMode: model.getFlightMode?.() ?? aircraft.physics.control.defaultMode,
       signalLostAction: settings.signalLostAction,
       rthAltitudeM: settings.rthAltitudeM,
@@ -1086,15 +1094,26 @@ export async function startApp(): Promise<void> {
       route: flightRoute,
       world,
     });
+    if (input.isPadLost()) linkEvents.push(`pad-lost ${failsafe.phase}`);
+    if (failsafe.phase !== "idle") linkEvents.push(`failsafe ${failsafe.phase}`);
     lastFailsafePrompt = failsafe.prompt;
     lastFailsafeArmed = failsafe.rthActive || failsafe.hoverActive;
+    if (wasRth && !failsafe.rthActive && !failsafe.hoverActive) input.latchThrottleGate();
+    const rcLost = lastLink.lost || forcedSignalLoss || input.isPadLost();
+    const manualNow = model.getFlightMode?.() === "acro" || model.getFlightMode?.() === "manual";
+    if (rcLost && manualNow) {
+      if (!rthSavedMode) rthSavedMode = model.getFlightMode?.() ?? "acro";
+      applyFlightMode("normal");
+    }
     if (failsafe.switchToNormal) {
       if (!rthSavedMode) rthSavedMode = model.getFlightMode?.() ?? "acro";
-      model.setFlightMode?.("normal");
-      input.setFlightMode("normal");
-    } else if (rthSavedMode && !failsafe.rthActive && !failsafe.hoverActive) {
-      model.setFlightMode?.(rthSavedMode);
-      input.setFlightMode(rthSavedMode);
+      applyFlightMode("normal");
+    }
+    if (failsafe.useSport) {
+      if (!rthSavedMode) rthSavedMode = model.getFlightMode?.() ?? "normal";
+      applyFlightMode("sport");
+    } else if (rthSavedMode && !failsafe.rthActive && !failsafe.hoverActive && !rcLost) {
+      applyFlightMode(rthSavedMode);
       rthSavedMode = null;
     }
     if (failsafe.disarm) input.setArmed(false);
@@ -1108,6 +1127,16 @@ export async function startApp(): Promise<void> {
         environment: envModel,
       };
     }
+    if (rcLost && input.isArmed()) {
+      return {
+        throttle: 0.5,
+        roll: 0,
+        pitch: 0,
+        yaw: 0,
+        armed: true,
+        environment: envModel,
+      };
+    }
     return {
       throttle: command.throttle,
       roll: command.roll,
@@ -1117,159 +1146,51 @@ export async function startApp(): Promise<void> {
       environment: envModel,
     };
   };
-  (window as unknown as {
-    __AETHER_TEST__?: {
-      advance: (seconds: number) => number;
-      setArmed: (armed: boolean) => void;
-      setFailsafe: (lost: boolean) => void;
-      setLinkQuality: (quality: number | null) => void;
-      setQuality: (next: { rc: number; video: number } | null) => void;
-      snapshot: () => unknown;
-      losCost: () => { ms: number; raycasts: number };
-      losFixtures: () => unknown;
-      getLink: () => LinkQualitySample;
-      setBatterySoc: (soc: number) => void;
-      setOsdLook: (look: "dji" | "analog") => void;
-      setPaused: (next: boolean) => void;
-      setRenderFrozen: (next: boolean) => void;
-      setFlightMode: (mode: string) => void;
-      resetPose: () => void;
-      analogBoxes: () => { id: string; x: number; y: number; w: number; h: number }[];
-      analogGlyphWidth: () => number;
-      analogGridShown: () => boolean;
-      setAnalogGrid: (visible: boolean) => void;
-      attitude: () => { pitchDeg: number; rollDeg: number } | null;
-      setBodyAttitude: (pitchDeg: number, rollDeg: number) => void;
-      osdHorizon: () => { offsetPx: number; rollDeg: number };
-      cameraHorizon: () => { offsetPx: number; rollDeg: number };
-    };
-  }).__AETHER_TEST__ = {
-    advance(seconds: number): number {
-      if (!loop || !world || !flying || paused) return envModel.state.timeS;
-      let left = Math.max(0, seconds);
-      while (left > 1e-9) {
-        const slice = Math.min(left, loop.maxStepsPerFrame * PHYSICS_DT);
-        loop.advance(slice, sampleFlightInputs);
-        left -= slice;
-      }
-      return envModel.state.timeS;
-    },
-    setArmed(armed: boolean) {
-      if (armed) input.forceArm();
-      else input.setArmed(false);
-    },
-    setFailsafe(lost: boolean) {
-      forcedSignalLoss = lost;
-      forcedLinkQuality = lost ? 0 : null;
-      if (!lost) {
-        input.clearFailsafe();
-        failsafeRth.reset();
-        linkTracker.reset();
-        lastLink = linkTracker.snapshot();
-      }
-    },
-    setLinkQuality(quality: number | null) {
-      forcedLinkQuality = quality;
-      forcedSignalLoss = quality !== null && quality < 0.08;
-    },
-    setQuality(next: { rc: number; video: number } | null) {
-      if (!testMode) return;
-      forcedLinkQuality = next ? next.rc : null;
-      forcedVideoQuality = next ? next.video : null;
-      forcedSignalLoss = next !== null && next.rc < 0.08;
-    },
-    snapshot() {
-      const state = model.getState();
-      return {
-        position: state.position,
-        home: homePoint,
-        link: lastLink,
-        padLost: input.isPadLost(),
-        failsafe: failsafeRth.phase,
-        armed: input.isArmed(),
-      };
-    },
-    losCost() {
-      return { ms: linkTracker.lastLosMs, raycasts: linkTracker.lastRaycasts };
-    },
-    losFixtures() {
-      return {
-        building: { blocked: { north: -40, east: 80, agl: 8 }, clear: { north: -20, east: 40, agl: 40 } },
-        fort: { blocked: { north: -90, east: 10, agl: 6 }, clear: { north: -20, east: 10, agl: 40 } },
-        terrain: { blocked: { north: -200, east: 400, agl: 2 }, clear: { north: -200, east: 400, agl: 40 } },
-      };
-    },
-    getLink() {
-      return lastLink;
-    },
-    setPaused(next: boolean) {
-      paused = next;
-      input.setPaused(next);
-    },
-    setRenderFrozen(next: boolean) {
-      renderFrozen = next;
-    },
-    setFlightMode(mode: string) {
-      applyFlightMode(mode);
-    },
-    setBodyAttitude(pitchDeg: number, rollDeg: number) {
-      const sim = (model as FlightModel & { getSimulator?: AetherPhysicsV1Model["getSimulator"] }).getSimulator?.();
-      if (!sim) return;
-      const yaw = attitudeFromQuat(sim.body.s.q).yawRad;
-      sim.body.s.q = qFromEuler((rollDeg * Math.PI) / 180, (pitchDeg * Math.PI) / 180, yaw);
-      sim.body.s.w = { x: 0, y: 0, z: 0 };
-      loop?.syncFromModel();
-    },
-    osdHorizon() {
-      const horizon = document.getElementById("osd-horizon");
-      const transform = horizon?.style.transform ?? "";
-      return {
-        offsetPx: Number((transform.match(/translateY\(([-\d.]+)px\)/) || [])[1] ?? NaN),
-        rollDeg: Number((transform.match(/rotate\(([-\d.]+)deg\)/) || [])[1] ?? NaN),
-      };
-    },
-    cameraHorizon() {
-      return cameraHorizon(rig, osdFrame());
-    },
-    resetPose() {
-      respawn();
-      osd.resetTimer();
-    },
-    setBatterySoc(soc: number) {
-      const detailed = model as FlightModel & { getSimulator?: AetherPhysicsV1Model["getSimulator"] };
-      const sim = detailed.getSimulator?.();
-      if (sim) sim.battery.soc = Math.min(1, Math.max(0, soc));
-    },
-    analogBoxes() {
-      return osd.analogBoxes();
-    },
-    analogGlyphWidth() {
-      return osd.analogGlyphWidth();
-    },
-    analogGridShown() {
-      return osd.analogGridShown();
-    },
-    setAnalogGrid(visible: boolean) {
-      osd.setAnalogGrid(visible);
-    },
-    attitude() {
-      if (!loop) return null;
-      const q = loop.getInterpolatedState().orientation;
-      const attitude = attitudeFromQuat(q);
-      return { pitchDeg: attitude.pitchDeg, rollDeg: attitude.rollDeg };
-    },
-    setOsdLook(look: "dji" | "analog") {
-      settings.osdLook = look;
-      saveSettings(store, settings);
-      settingsPanel.setSettings(settings);
-    },
-  };
-  const testHooks = (window as unknown as { __AETHER_TEST__?: Record<string, unknown> }).__AETHER_TEST__;
-  (window as unknown as { __aetherTest?: unknown }).__aetherTest = testHooks;
-  if (testMode && testHooks) {
-    const linkTest = { version: 1, ...testHooks };
-    (window as unknown as { __AETHER_LINK_TEST__?: unknown }).__AETHER_LINK_TEST__ = linkTest;
-    (window as unknown as { __AETHER_TEST__?: unknown }).__AETHER_TEST__ = linkTest;
+  if (testMode) {
+    void import("./test/aetherTestHooks").then(({ installAetherTestHooks }) => {
+      installAetherTestHooks({
+        getLoop: () => loop,
+        getWorld: () => world,
+        isFlying: () => flying,
+        isPaused: () => paused,
+        setPaused: (next) => {
+          paused = next;
+        },
+        envTime: () => envModel.state.timeS,
+        sampleFlightInputs,
+        input,
+        model: () => model,
+        failsafePhase: () => failsafeRth.phase,
+        resetFailsafe: () => failsafeRth.reset(),
+        resetLink: () => {
+          linkTracker.reset();
+          lastLink = linkTracker.snapshot();
+        },
+        linkSnapshot: () => lastLink,
+        lastLink: () => lastLink,
+        home: () => homePoint,
+        losCost: () => ({ ms: linkTracker.lastLosMs, raycasts: linkTracker.lastRaycasts }),
+        setForcedLink: (quality, video, lost) => {
+          forcedLinkQuality = quality;
+          forcedVideoQuality = video;
+          forcedSignalLoss = lost;
+        },
+        setRenderFrozen: (next) => {
+          renderFrozen = next;
+        },
+        setFlightMode: (mode) => applyFlightMode(mode),
+        resetPose: () => respawn(),
+        osd,
+        cameraHorizon: () => cameraHorizon(rig, osdFrame()),
+        settings,
+        save: () => {
+          saveSettings(store, settings);
+          settingsPanel.setSettings(settings);
+        },
+        events: () => linkEvents,
+      });
+      testHooksReady = true;
+    });
   }
 
   function syncCameraButton(): void {

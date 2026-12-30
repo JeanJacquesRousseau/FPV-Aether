@@ -198,6 +198,18 @@
               <option value="FCC">FCC (10 km)</option>
             </select>
           </label>
+          <label>
+            Signal lost action
+            <select id="signal-lost-action" data-testid="signal-lost-action">
+              <option value="rth">RTH</option>
+              <option value="hover">Hover</option>
+              <option value="land">Land</option>
+            </select>
+          </label>
+          <label>
+            RTH altitude (m)
+            <input id="rth-altitude" data-testid="rth-altitude" type="number" min="20" max="120" step="1" />
+          </label>
         </fieldset>
 
         <fieldset>
