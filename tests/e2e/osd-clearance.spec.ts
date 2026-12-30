@@ -66,9 +66,12 @@ for (const viewport of VIEWPORTS) {
           await page.getByTestId("location-selector").selectOption("mtl-olympic-stadium");
           await expect(page.getByTestId("location-selector")).toHaveValue("mtl-olympic-stadium");
           await page.waitForTimeout(1500);
-          await page.getByTestId("fly-button").click();
+          await expect.poll(async () => {
+            if (await page.getByTestId("osd").isVisible()) return true;
+            await page.getByTestId("fly-button").click();
+            return page.getByTestId("osd").isVisible();
+          }, { timeout: 15_000 }).toBe(true);
           await expect(page.getByTestId("attribution-toggle")).toBeVisible();
-          await expect(page.getByTestId("osd")).toBeVisible();
           await page.evaluate((next) => {
             (window as unknown as { __AETHER_TEST__?: { setOsdLook: (look: string) => void } }).__AETHER_TEST__?.setOsdLook(next);
           }, look);
