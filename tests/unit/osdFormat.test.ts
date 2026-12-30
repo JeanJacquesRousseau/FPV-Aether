@@ -135,6 +135,9 @@ describe("OSD formatters", () => {
       resolvePromptForCharset({ armed: false, crashed: true, crashHint: "CRASH: TIP-OVER", signalLost: false, batteryBand: "ok", armHint: null, rth: false }),
       resolvePromptForCharset({ armed: false, crashed: true, crashHint: "CRASH: WATER", signalLost: false, batteryBand: "ok", armHint: null, rth: false }),
       resolvePromptForCharset({ armed: true, crashed: false, crashHint: null, signalLost: false, batteryBand: "ok", armHint: "Leaving the Malecón area", rth: false }),
+      resolvePromptForCharset({ armed: true, crashed: false, crashHint: null, signalLost: false, batteryBand: "ok", armHint: null, rth: false, armFlash: "Motors armed" }),
+      resolvePromptForCharset({ armed: false, crashed: false, crashHint: null, signalLost: false, batteryBand: "ok", armHint: "LOADING", rth: false }),
+      resolvePromptForCharset({ armed: false, crashed: false, crashHint: null, signalLost: false, batteryBand: "ok", armHint: "NOT LEVEL", rth: false }),
     ]) {
       samples.push((prompt?.text ?? "").toUpperCase());
     }
@@ -183,6 +186,15 @@ describe("OSD formatters", () => {
     expect(resolvePrompt({
       armed: false, crashed: false, crashHint: null, signalLost: false, batteryBand: "ok", armHint: null, rth: false,
     })?.text).toBe("Motors locked");
+    expect(resolvePrompt({
+      armed: true, crashed: false, crashHint: null, signalLost: false, batteryBand: "ok", armHint: null, rth: false, armFlash: "Motors armed",
+    })?.text).toBe("Motors armed");
+    expect(resolvePrompt({
+      armed: false, crashed: false, crashHint: null, signalLost: false, batteryBand: "ok", armHint: "THROTTLE", rth: false,
+    })?.text).toBe("Lower throttle to arm");
+    expect(resolvePrompt({
+      armed: false, crashed: false, crashHint: null, signalLost: false, batteryBand: "ok", armHint: "LOADING", rth: false,
+    })?.text).toBe("Loading arming when ready");
     expect(resolvePrompt({
       armed: true, crashed: false, crashHint: null, signalLost: false, batteryBand: "low", armHint: null, rth: false,
     })?.text).toBe("Aircraft battery low");

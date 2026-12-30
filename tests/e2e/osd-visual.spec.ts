@@ -88,6 +88,7 @@ async function freezeScene(page: Page): Promise<void> {
     hook?.setPaused(false);
   });
   await page.waitForTimeout(220);
+  await expect.poll(async () => page.getByTestId("osd-prompt").innerText(), { timeout: 4000 }).not.toMatch(/Motors armed/i);
   await page.evaluate(() => {
     const hook = (window as unknown as { __AETHER_TEST__?: { setRenderFrozen: (next: boolean) => void; setPaused: (next: boolean) => void } }).__AETHER_TEST__;
     hook?.setPaused(true);

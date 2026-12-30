@@ -51,6 +51,7 @@ export interface OsdUpdate {
   tookOff: boolean;
   settings: OsdSettings;
   horizon?: { rollDeg: number; offsetPx: number };
+  armFlash?: string | null;
 }
 
 const TEXT_HZ = 15;
@@ -78,6 +79,7 @@ export class Osd {
   private home: Vec3 = { x: 0, y: 0, z: 0 };
   private lastSpeedMps = 0;
   private lastHeightM = 0;
+  private lastPromptKey = "";
 
   displayedSpeedMps(): number {
     return this.lastSpeedMps;
@@ -139,8 +141,12 @@ export class Osd {
     this.updateAttitude(state, input.mode, input.horizon);
     // A paused flight still has to refresh prompts. The flight timer itself uses input.dt.
     this.textAge += input.dt > 0 ? input.dt : 1 / TEXT_HZ;
-    if (this.textAge < 1 / TEXT_HZ) return;
-    this.textAge = 0;
+    const promptKey = `${state.armed ? 1 : 0}|${input.hint ?? ""}|${input.signalLost ? 1 : 0}|${input.armFlash ?? ""}`;
+    const promptDirty = promptKey !== this.lastPromptKey;
+    const analogPending = settings.look === "analog" && document.body.dataset.osdReady !== "true";
+    if (this.textAge < 1 / TEXT_HZ && !promptDirty && !analogPending) return;
+    if (this.textAge >= 1 / TEXT_HZ) this.textAge = 0;
+    this.lastPromptKey = promptKey;
     this.updateText(input);
   }
 
@@ -185,6 +191,7 @@ export class Osd {
       batteryBand: band,
       armHint: input.hint,
       rth: band === "critical" && homeDist > 30,
+      armFlash: input.armFlash ?? null,
     });
 
     this.setText("osd-mode", djiModeLetter(input.mode));
@@ -199,19 +206,25 @@ export class Osd {
     this.setText("osd-bitrate", formatBitrateMbps(link.bitrateMbps));
     this.setText("osd-latency", formatLatencyMs(link.latencyMs));
     this.setText("osd-rec", state.armed ? "REC" : "");
+    const flash = input.armFlash === "Motors armed" || input.armFlash === "Motors locked";
+    const refusal = Boolean(
+      prompt &&
+        !state.armed &&
+        (prompt.tone !== "info" || prompt.text === "Loading arming when ready"),
+    );
     const armingPrompt = !state.armed && !input.signalLost && !input.hint?.startsWith("CRASH");
-    this.setText("osd-armed", armingPrompt ? prompt?.text ?? "" : "");
-    this.setText("osd-prompt", armingPrompt ? "" : prompt?.text ?? "");
+    this.setText("osd-armed", armingPrompt && !refusal ? prompt?.text ?? "" : armingPrompt ? "Motors locked" : "");
+    this.setText("osd-prompt", flash || refusal ? prompt?.text ?? "" : armingPrompt ? "" : prompt?.text ?? "");
 
     const battery = this.els.get("osd-battery");
     battery?.classList.toggle("osd-warn", band === "low");
     battery?.classList.toggle("osd-critical", band === "critical");
     const promptEl = this.els.get("osd-prompt");
-    const promptText = armingPrompt ? "" : prompt?.text ?? "";
+    const promptText = flash || refusal ? prompt?.text ?? "" : armingPrompt ? "" : prompt?.text ?? "";
     promptEl?.classList.toggle("osd-warn", promptText.length > 0 && prompt?.tone === "warn");
     promptEl?.classList.toggle("osd-critical", promptText.length > 0 && prompt?.tone === "critical");
     const armedEl = this.els.get("osd-armed");
-    const armedText = armingPrompt ? prompt?.text ?? "" : "";
+    const armedText = armingPrompt && !refusal ? prompt?.text ?? "" : "";
     armedEl?.classList.toggle("osd-warn", armedText.length > 0 && prompt?.tone === "warn");
     armedEl?.classList.toggle("osd-critical", armedText.length > 0 && prompt?.tone === "critical");
 

@@ -154,6 +154,22 @@ export class InputManager {
     return this.armBlockReason;
   }
 
+  setArmBlockReason(reason: string | null): void {
+    this.armBlockReason = reason;
+  }
+
+  /** Arm with the current throttle after a deferred ready-state request. */
+  requestArm(): boolean {
+    if (this.armed) return true;
+    const processed = this.lastProcessed;
+    const throttle = processed?.throttle ?? this.incrementalThrottle;
+    const source = processed?.source ?? "keyboard";
+    const pad = this.readPad();
+    const needsBind = resolveInputConfig(this.settings, pad, this.store).needsBind;
+    this.tryArm(pad, throttle, source, needsBind, false);
+    return this.armed;
+  }
+
   needsBind(): boolean {
     const pad = this.readPad();
     return resolveInputConfig(this.settings, pad, this.store).needsBind;
@@ -325,7 +341,8 @@ export class InputManager {
     if (this.paused || this.menuCaptured) {
       if (this.armed && presence.lost) this.lostWhilePaused = true;
       this.prevButtons = pad.buttons;
-      this.keyboard.sample();
+      const pausedKeys = this.keyboard.sample();
+      if (pausedKeys.armPressed) this.keyboard.restoreArmEdge();
       return {
         throttle: this.lastCommand?.throttle ?? 0,
         roll: 0,
@@ -343,7 +360,8 @@ export class InputManager {
     if (this.waitRelease) {
       const held = pad.buttons.some(Boolean) || this.keyboard.anyButtonHeld();
       this.prevButtons = pad.buttons;
-      this.keyboard.sample();
+      const waitKeys = this.keyboard.sample();
+      if (waitKeys.armPressed) this.keyboard.restoreArmEdge();
       if (held) {
         return {
           throttle: this.lastCommand?.throttle ?? 0,
