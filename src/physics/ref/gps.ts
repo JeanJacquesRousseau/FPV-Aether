@@ -9,7 +9,7 @@
  * Throttle stick -> vertical speed setpoint, limited by ascent/descent caps.
  * Sticks centred -> velocity setpoint 0, then position hold (captured when braking ends).
  */
-import { v3, clamp, G, qrotate, qrotateInv, qToEuler, rad2deg } from "./math";
+import { v3, clamp, G, qrotate, qrotateInv, qToEuler, qFromEuler, qnormalize, rad2deg } from "./math";
 import type { Vec3, Quat } from "./math";
 import type { ModeLimits } from "./aircraft-params.schema";
 
@@ -152,6 +152,35 @@ export class GpsController {
 
     const yawMax = mode.maxYawRateDps ?? 100;
     return { zDesWorld: zDes, thrustN, yawRateDps: sticks.yaw * yawMax };
+  }
+
+  /**
+   * Hard envelope for Normal and Sport. The velocity loop can overshoot the
+   * setpoint, so the flown speed and tilt are clamped to the DJI spec after integration.
+   */
+  clampEnvelope(vel: Vec3, q: Quat, mode: ModeLimits): { vel: Vec3; q: Quat } {
+    const vhMax = mode.maxHorizontalSpeedMps ?? 10;
+    const upMax = mode.maxAscentSpeedMps ?? 3;
+    const downMax = mode.maxDescentSpeedMps ?? 3;
+    const horiz = Math.hypot(vel.x, vel.y);
+    let next = vel;
+    if (horiz > vhMax && horiz > 1e-9) {
+      const scale = vhMax / horiz;
+      next = v3(vel.x * scale, vel.y * scale, vel.z);
+    }
+    const up = -next.z;
+    if (up > upMax) next = v3(next.x, next.y, -upMax);
+    else if (-up > downMax) next = v3(next.x, next.y, downMax);
+
+    const maxTiltDeg = mode.maxTiltDeg ?? 35;
+    const euler = qToEuler(q);
+    const tiltDeg = Math.hypot(rad2deg(euler.roll), rad2deg(euler.pitch));
+    if (tiltDeg <= maxTiltDeg + 1e-6) return { vel: next, q };
+    const scale = maxTiltDeg / tiltDeg;
+    return {
+      vel: next,
+      q: qnormalize(qFromEuler(euler.roll * scale, euler.pitch * scale, euler.yaw)),
+    };
   }
 
   /**
