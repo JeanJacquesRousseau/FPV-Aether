@@ -54,7 +54,6 @@ async function armMockPad(page: Page): Promise<void> {
 }
 
 test.describe("production keyboard and pad takeoff", () => {
-  test.describe.configure({ mode: "serial" });
   let preview: ChildProcess | null = null;
 
   test.beforeAll(async () => {

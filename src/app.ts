@@ -92,7 +92,6 @@ export async function startApp(): Promise<void> {
   let googleLayer: GoogleVisualLayer | null = null;
   let googleEnabled = false;
   let googleLocked = false;
-  let pendingGoogleResume = false;
 
   async function ensureGoogleGuard(): Promise<GoogleSessionGuard> {
     if (googleGuard) return googleGuard;
@@ -597,16 +596,9 @@ export async function startApp(): Promise<void> {
       environmentRenderer.resize(size.width, size.height, window.devicePixelRatio);
     }
     environmentRenderer.render(renderer, scene, rig.active(), rig.mode === "fpv" && flying);
-    syncWipHudClearance();
-    publishDebug();
-    if (!worldLoading && document.body.dataset.simReady !== "true") {
-      document.body.dataset.simReady = "true";
-      if (isGeodataWorld(world)) void world.finishMaleconArt();
-      if (pendingGoogleResume) {
-        pendingGoogleResume = false;
-        void toggleGoogle(true);
-      }
-    }
+      syncWipHudClearance();
+      publishDebug();
+    document.body.dataset.simReady = "true";
     } catch (error) {
       console.error("Flight frame failed; recovering so the page keeps running.", error);
       try {
@@ -642,7 +634,6 @@ export async function startApp(): Promise<void> {
 
   async function reloadWorld(): Promise<void> {
     worldLoading = true;
-    document.body.dataset.simReady = "false";
     const resumeGoogle = googleEnabled && !googleLocked;
     googleEnabled = false;
     googleLayer?.dispose();
@@ -654,9 +645,7 @@ export async function startApp(): Promise<void> {
     });
     try {
       const { loadLocationWorld } = await import("./world/worldManager");
-      const loaded = await loadLocationWorld(location, keys, { scene, camera: rig.active(), renderer }, world, spawnId, {
-        deferArt: true,
-      });
+      const loaded = await loadLocationWorld(location, keys, { scene, camera: rig.active(), renderer }, world, spawnId);
       world = loaded.world;
       usedFallback = loaded.usedFallback;
       geometryLocationId = usedFallback ? "test-field" : location.id;
@@ -669,8 +658,7 @@ export async function startApp(): Promise<void> {
       rig.setFar(world.kind === "geodata" ? 50000 : 2000);
       syncGoogleToggle();
       respawn();
-      // Google stays off the readiness path. A resumed session turns it back on after the first frame.
-      pendingGoogleResume = resumeGoogle;
+      if (resumeGoogle) await toggleGoogle(true);
     } finally {
       worldLoading = false;
     }

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { expectSimReady } from "./simReady";
+import { expectLocationReady, expectSimReady } from "./simReady";
 
 for (const viewport of [
   { width: 1280, height: 800 },
@@ -65,12 +65,13 @@ for (const viewport of [
     await page.goto("/?dev=1");
     await expectSimReady(page);
     await page.getByTestId("location-selector").selectOption("puerto-plata");
-    await expectSimReady(page);
+    await expectLocationReady(page, "puerto-plata");
     await page.getByTestId("fly-button").click();
     await expect(page.getByTestId("osd")).toBeVisible();
     await expect(page.getByTestId("flight-bar")).toBeVisible();
     await expect(page.getByTestId("osd-armed")).toBeVisible();
-    // The connect hint shows only while flight input is idle. Once a key or stick is active it hides.
+    await expect(page.getByTestId("input-hint")).toBeVisible();
+    await expect(page.getByTestId("input-hint")).toContainText("Connect controller");
     // One snapshot. Per-element Playwright waits stall for tens of seconds while the flight loop owns the main thread.
     const layout = await page.evaluate(() => {
       const box = (el: Element | null) => {
@@ -90,7 +91,8 @@ for (const viewport of [
     });
     const hintBox = layout.blockers.find((item) => item.id === "input-hint")?.box ?? null;
     const mapBox = layout.blockers.find((item) => item.id === "map-banner")?.box ?? null;
-    if (hintBox && mapBox) {
+    expect(hintBox, "controller toast missing").not.toBeNull();
+    if (mapBox && hintBox) {
       expect(overlaps(mapBox, hintBox), "map banner overlaps the controller toast").toBe(false);
     }
     for (const part of layout.parts) {
@@ -213,7 +215,7 @@ test("F29: map banner stays hidden while Settings or the menu is open", async ({
   await page.goto("/?dev=1");
   await expectSimReady(page);
   await page.getByTestId("location-selector").selectOption("puerto-plata");
-  await expectSimReady(page);
+  await expectLocationReady(page, "puerto-plata");
   await expect(page.getByTestId("map-banner")).toBeHidden();
   await page.getByTestId("settings-toggle").click();
   await expect(page.locator("#settings-panel")).toBeVisible();
@@ -227,8 +229,10 @@ test("F29: map banner stays hidden while Settings or the menu is open", async ({
   await page.locator("#settings-close").click();
   await page.getByTestId("fly-button").click();
   await expect(page.getByTestId("map-banner")).toBeHidden();
-  // Connect hint is optional here: it hides as soon as flight input is active.
-  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("input-hint")).toBeVisible();
+  await expect(page.getByTestId("input-hint")).toContainText("Connect controller");
+  await page.keyboard.press("KeyW");
+  await expect(page.getByTestId("input-hint")).toBeHidden();
   await page.locator("#settings-toggle-flight").click();
   await expect(page.getByTestId("input-hint")).toBeHidden();
   await expect(page.getByTestId("map-banner")).toBeHidden();
