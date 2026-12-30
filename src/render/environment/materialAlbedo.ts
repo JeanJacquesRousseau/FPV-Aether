@@ -177,7 +177,6 @@ function terrainEntryFromRaster(
 
 const ART_TAGS: Record<string, string> = {
   "art-road": "asphalt",
-  "art-promenade": "concrete",
   "art-seawall": "landmark",
 };
 

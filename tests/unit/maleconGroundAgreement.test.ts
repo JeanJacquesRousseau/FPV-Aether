@@ -124,4 +124,52 @@ describe("Malecón ground and collision agreement", () => {
     expect(heightMismatch).toHaveLength(0);
     expect(tagMismatch).toHaveLength(0);
   }, 120_000);
+
+  it("keeps the west backdrop strip render within 0.35 m of collision", async () => {
+    installPublicFetch();
+    const catalog = parseLocationsCatalog(JSON.parse(readFileSync(join(root, "public/data/locations.json"), "utf8")));
+    const location = catalog.locations.find((item) => item.id === "puerto-plata")!;
+    const world = new GeodataWorld(location, "pp-malecon-promenade");
+    const loaded = await world.load({
+      scene: new THREE.Scene(),
+      camera: new THREE.PerspectiveCamera(),
+      renderer: {} as THREE.WebGLRenderer,
+    });
+    expect(loaded.ok).toBe(true);
+    await stream(world, -200, -1700);
+    world.getRoot().updateMatrixWorld(true);
+    const { nedToRender, renderToNed } = await import("../../src/coords/nedRender");
+    const misses: unknown[] = [];
+    for (const [north, east] of [
+      [-200, -1700],
+      [-200, -1600],
+      [-200, -1540],
+      [-520, -1700],
+    ] as Array<[number, number]>) {
+      const sample = world.sampleGround(north, east);
+      expect(sample.loaded && sample.down !== null).toBe(true);
+      const raycaster = new THREE.Raycaster();
+      raycaster.set(nedToRender({ x: north, y: east, z: -80 }), nedToRender({ x: 0, y: 0, z: 1 }).normalize());
+      raycaster.far = 200;
+      const hit = raycaster.intersectObject(world.getRoot(), true).find((item) => {
+        let visible = true;
+        let current: THREE.Object3D | null = item.object;
+        while (current) {
+          if (!current.visible) {
+            visible = false;
+            break;
+          }
+          current = current.parent;
+        }
+        return visible && (item.object.name === "malecon-backdrop" || item.object.userData.surface === "terrain");
+      });
+      const rendered = hit ? 9.5 - renderToNed(hit.point).z : null;
+      const collision = 9.5 - sample.down!;
+      if (rendered === null || Math.abs(rendered - collision) > 0.35) {
+        misses.push({ north, east, rendered, collision });
+      }
+    }
+    expect(misses).toEqual([]);
+    world.unload();
+  }, 120_000);
 });

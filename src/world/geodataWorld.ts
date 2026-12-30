@@ -94,8 +94,13 @@ export class GeodataWorld implements World {
   private manifest: MapManifest | null = null;
   private readonly loadedChunks = new Set<string>();
   private readonly pendingChunks = new Set<string>();
+  /** Visual terrain band per chunk: 4 = near (1.25 m), 2 = mid (2.5 m), 1 = far (5 m). Collision stays on the 5 m grid. */
+  private readonly visualLod = new Map<string, number>();
+  /** Built visual terrain for a chunk band, reused when the camera returns to that band. */
+  private readonly visualBandMeshes = new Map<string, { land: THREE.Mesh | null; water: THREE.Mesh | null }>();
   private gate: ChunkCollisionGate;
   private focus: Vec3 = { x: 0, y: 0, z: 0 };
+  private lodFocus: Vec3 = { x: Number.POSITIVE_INFINITY, y: 0, z: 0 };
   private landmark: OlympicLandmarkMount | null = null;
   private landmarkCollisionReady = false;
 
@@ -237,6 +242,7 @@ export class GeodataWorld implements World {
 
   unload(): void {
     if (this.nedRoot.parent) this.nedRoot.parent.remove(this.nedRoot);
+    this.releaseVisualBandMeshes();
     disposeGroup(this.visualRoot);
     disposeGroup(this.collisionRoot);
     this.collisionNed.clear();
@@ -246,6 +252,9 @@ export class GeodataWorld implements World {
     this.nedRoot.clear();
     this.loadedChunks.clear();
     this.pendingChunks.clear();
+    this.visualLod.clear();
+    this.visualBandMeshes.clear();
+    this.lodFocus = { x: Number.POSITIVE_INFINITY, y: 0, z: 0 };
     this.grid = null;
     this.backdrop = null;
     this.buildings = [];
@@ -284,6 +293,10 @@ export class GeodataWorld implements World {
 
   update(camera: THREE.Camera): void {
     this.ensureChunksAround(this.focus, 0.2, false);
+    if (Math.hypot(this.focus.x - this.lodFocus.x, this.focus.y - this.lodFocus.y) > 40) {
+      this.refreshVisualLod();
+      this.lodFocus = { ...this.focus };
+    }
     this.landmark?.lod.update(camera);
   }
 
@@ -607,6 +620,101 @@ export class GeodataWorld implements World {
     }
   }
 
+  private visualBand(id: string): number {
+    if (!this.manifest) return 1;
+    const size = this.manifest.chunkSizeM;
+    const [ns, es] = id.split("_").map(Number);
+    const centreN = (ns ?? 0) * size + size / 2;
+    const centreE = (es ?? 0) * size + size / 2;
+    const dist = Math.hypot(centreN - this.focus.x, centreE - this.focus.y);
+    // Near chunks stay on the 1.25 m grid so the rendered shore stays within 0.1 m of the heightfield.
+    if (dist < 340) return 4;
+    if (dist < 760) return 2;
+    return 1;
+  }
+
+  private buildVisualSurfaces(
+    id: string,
+    minN: number,
+    minE: number,
+    size: number,
+    waterAt: (north: number, east: number, elevationM: number) => boolean,
+    band: number,
+  ): { land: THREE.Mesh | null; water: THREE.Mesh | null } {
+    const divisor = band >= 4 ? 4 : band >= 2 ? 2 : 1;
+    const surfaces = buildTerrainSurfaces(this.grid!, minN, minE, size, waterAt, divisor, {
+      mixedDepth: band >= 4 ? 3 : band >= 2 ? 2 : 1,
+      bentDepth: band >= 4 ? 2 : band >= 2 ? 1 : 0,
+    });
+    if (surfaces.land) {
+      surfaces.land.name = `terrain-${id}`;
+      surfaces.land.userData.surface = "terrain";
+      this.paintGrass(surfaces.land);
+    }
+    if (surfaces.water) {
+      surfaces.water.name = `water-${id}`;
+      surfaces.water.userData.surface = "water";
+      surfaces.water.userData.material = "water";
+    }
+    return surfaces;
+  }
+
+  private visualBandKey(id: string, band: number): string {
+    return `${id}:${band}`;
+  }
+
+  private cachedVisualSurfaces(
+    id: string,
+    minN: number,
+    minE: number,
+    size: number,
+    waterAt: (north: number, east: number, elevationM: number) => boolean,
+    band: number,
+  ): { land: THREE.Mesh | null; water: THREE.Mesh | null } {
+    const key = this.visualBandKey(id, band);
+    const cached = this.visualBandMeshes.get(key);
+    if (cached) return cached;
+    const surfaces = this.buildVisualSurfaces(id, minN, minE, size, waterAt, band);
+    this.visualBandMeshes.set(key, surfaces);
+    return surfaces;
+  }
+
+  private releaseVisualBandMeshes(): void {
+    for (const surfaces of this.visualBandMeshes.values()) {
+      for (const mesh of [surfaces.land, surfaces.water]) {
+        if (!mesh) continue;
+        mesh.removeFromParent();
+        mesh.geometry.dispose();
+        const material = mesh.material;
+        if (Array.isArray(material)) material.forEach((item) => item.dispose());
+        else material.dispose();
+      }
+    }
+    this.visualBandMeshes.clear();
+  }
+
+  private refreshVisualLod(): void {
+    if (!this.grid || !this.manifest || !this.hero) return;
+    const size = this.manifest.chunkSizeM;
+    const waterAt = (north: number, east: number, elevationM: number) =>
+      this.location.id === "puerto-plata" ? elevationM <= 0.25 && this.isWaterAt(north, east, elevationM) : this.isWaterAt(north, east, elevationM);
+    for (const id of this.loadedChunks) {
+      const band = this.visualBand(id);
+      if (this.visualLod.get(id) === band) continue;
+      const [ns, es] = id.split("_").map(Number);
+      const minN = (ns ?? 0) * size;
+      const minE = (es ?? 0) * size;
+      for (const name of [`terrain-${id}`, `water-${id}`]) {
+        const previous = this.visualRoot.getObjectByName(name);
+        if (previous) this.visualRoot.remove(previous);
+      }
+      const surfaces = this.cachedVisualSurfaces(id, minN, minE, size, waterAt, band);
+      if (surfaces.land) this.visualRoot.add(surfaces.land);
+      if (surfaces.water) this.visualRoot.add(surfaces.water);
+      this.visualLod.set(id, band);
+    }
+  }
+
   private chunkIntersectsMap(id: string): boolean {
     if (!this.grid) return false;
     const [ns, es] = id.split("_").map(Number);
@@ -630,12 +738,11 @@ export class GeodataWorld implements World {
     // when the heightfield stands above the coastal water cut.
     const waterAt = (north: number, east: number, elevationM: number) =>
       this.location.id === "puerto-plata" ? elevationM <= 0.25 && this.isWaterAt(north, east, elevationM) : this.isWaterAt(north, east, elevationM);
-    const surfaces = buildTerrainSurfaces(this.grid, minN, minE, size, waterAt, 4);
+    const band = this.visualBand(id);
+    this.visualLod.set(id, band);
+    const surfaces = this.cachedVisualSurfaces(id, minN, minE, size, waterAt, band);
     const collisionSurfaces = buildTerrainSurfaces(this.grid, minN, minE, size, waterAt, 1);
     if (surfaces.land) {
-      surfaces.land.name = `terrain-${id}`;
-      surfaces.land.userData.surface = "terrain";
-      this.paintGrass(surfaces.land);
       this.visualRoot.add(surfaces.land);
       const collisionTerrain = (collisionSurfaces.land ?? surfaces.land).clone();
       collisionTerrain.geometry = (collisionSurfaces.land ?? surfaces.land).geometry.clone();
@@ -646,9 +753,6 @@ export class GeodataWorld implements World {
       this.addNedCollider(collisionTerrain);
     }
     if (surfaces.water) {
-      surfaces.water.name = `water-${id}`;
-      surfaces.water.userData.surface = "water";
-      surfaces.water.userData.material = "water";
       this.visualRoot.add(surfaces.water);
       const collisionWater = (collisionSurfaces.water ?? surfaces.water).clone();
       collisionWater.geometry = (collisionSurfaces.water ?? surfaces.water).geometry.clone();
@@ -937,7 +1041,7 @@ export class GeodataWorld implements World {
         const east = grid.minEast + col * grid.cellM;
         const index = row * grid.cols + col;
         if (dist[index]! < 0 || dist[index] === 0) continue;
-        // The fort sits near the coast. Keep its pad so the roof stays at 11.675 m.
+        // The fort sits near the coast. Keep its pad so the raised roof stays on the platform.
         if (Math.hypot(north + 6.5, east - 15.6) < 80) continue;
         const height = grid.heights[index] ?? grid.originElev;
         grid.heights[index] = Math.min(3, Math.max(0, height));
@@ -975,9 +1079,22 @@ export class GeodataWorld implements World {
     const ty = v - r0;
     const wet = (row: number, col: number) =>
       this.waterIndex.contains(backdrop.minNorth + row * cell, backdrop.minEast + col * cell);
+    const playable = this.manifest?.bounds?.playable?.ned;
     const heightAt = (row: number, col: number) => {
-      const height = sampleTerrainHeight(backdrop, backdrop.minNorth + row * cell, backdrop.minEast + col * cell) ?? 0;
-      return wet(row, col) ? Math.min(height, -0.6) : height;
+      const north = backdrop.minNorth + row * cell;
+      const east = backdrop.minEast + col * cell;
+      const height = sampleTerrainHeight(backdrop, north, east) ?? 0;
+      const insidePlayable =
+        !!playable &&
+        north >= playable.minNorth &&
+        north <= playable.maxNorth &&
+        east >= playable.minEast &&
+        east <= playable.maxEast;
+      const local = insidePlayable && this.grid ? sampleTerrainHeight(this.grid, north, east) : null;
+      // Same drop as buildMaleconHero: inside the DEM the coarse mesh sits 1.5 m under the playable surface.
+      let drawn = local === null ? height : Math.min(height, local, local <= 0.2 ? -0.4 : local) - 1.5;
+      if (wet(row, col)) drawn = Math.min(drawn, -0.6);
+      return drawn;
     };
     const h00 = heightAt(r0, c0);
     const h10 = heightAt(r0, c0 + 1);

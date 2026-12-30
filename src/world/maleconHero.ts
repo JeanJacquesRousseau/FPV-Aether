@@ -56,6 +56,22 @@ function nedMesh(geometry: THREE.BufferGeometry, color: number, surface: string,
 /** Visible balustrade top above the local promenade, shared by the art rail and the collider. */
 export const SEAWALL_RAIL_TOP_M = 1.0;
 
+/** Fort walls rise from a level platform at the highest footprint sample, so every face is a full wall. */
+export function fortPlatformHeights(
+  ring: Array<[number, number]>,
+  grid: TerrainGrid,
+): { min: number; max: number } {
+  const open = ring[0] && ring[ring.length - 1] && ring[0][0] === ring[ring.length - 1]![0] ? ring.slice(0, -1) : ring;
+  let min = Infinity;
+  let max = -Infinity;
+  for (const [north, east] of open) {
+    const height = sampleTerrainHeight(grid, north, east) ?? grid.originElev;
+    min = Math.min(min, height);
+    max = Math.max(max, height);
+  }
+  return { min, max };
+}
+
 function densifyLine(line: Array<[number, number]>, stepM: number): Array<[number, number]> {
   const dense: Array<[number, number]> = [];
   for (let i = 0; i < line.length - 1; i++) {
@@ -149,50 +165,6 @@ function wallGeometry(line: Array<[number, number]>, grid: TerrainGrid, _dropM: 
   return geometry;
 }
 
-function fortWallGeometry(ring: Array<[number, number]>, grid: TerrainGrid, heightM: number): THREE.BufferGeometry {
-  const open = ring[0] && ring[ring.length - 1] && ring[0][0] === ring[ring.length - 1]![0] ? ring.slice(0, -1) : ring;
-  let area = 0;
-  for (let i = 0; i < open.length; i++) {
-    const [n0, e0] = open[i]!;
-    const [n1, e1] = open[(i + 1) % open.length]!;
-    area += e0 * n1 - e1 * n0;
-  }
-  const outward = area >= 0 ? 1 : -1;
-  const thickness = 1.2;
-  const positions: number[] = [];
-  const indices: number[] = [];
-  let ground = Infinity;
-  for (const [north, east] of open) ground = Math.min(ground, sampleTerrainHeight(grid, north, east) ?? grid.originElev);
-  const top = grid.originElev - ground - heightM;
-  const bottom = grid.originElev - ground + 0.4;
-  for (let i = 0; i < open.length; i++) {
-    const a = open[i]!;
-    const b = open[(i + 1) % open.length]!;
-    const dn = b[0] - a[0];
-    const de = b[1] - a[1];
-    const len = Math.hypot(dn, de) || 1;
-    const nn = outward * (de / len) * thickness;
-    const ne = outward * (-dn / len) * thickness;
-    const corners = [
-      [a[0], a[1]],
-      [b[0], b[1]],
-      [b[0] + nn, b[1] + ne],
-      [a[0] + nn, a[1] + ne],
-    ];
-    const base = positions.length / 3;
-    for (const [north, east] of corners) positions.push(north!, east!, top);
-    for (const [north, east] of corners) positions.push(north!, east!, bottom);
-    // Vertical faces only. A roof-height cap outside the footprint would lift a drone onto the wall.
-    const faces = [0, 1, 4, 1, 5, 4, 1, 2, 5, 2, 6, 5, 2, 3, 6, 3, 7, 6, 3, 0, 7, 0, 4, 7];
-    for (const index of faces) indices.push(base + index);
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
-  geometry.setIndex(indices);
-  geometry.computeVertexNormals();
-  return geometry;
-}
-
 function extrudeRing(ring: Array<[number, number]>, grid: TerrainGrid, heightM: number): THREE.BufferGeometry {
   const positions: number[] = [];
   const indices: number[] = [];
@@ -248,14 +220,12 @@ export function buildMaleconHero(
 
   const fort = hero.landmarks.find((item) => item.kind === "fort");
   if (fort?.ring) {
-    const mesh = nedMesh(extrudeRing(fort.ring, grid, fort.heightM), 0xd8c7a4, "landmark", "landmark");
+    const platform = fortPlatformHeights(fort.ring, grid);
+    // Roof sits wallHeight above the platform. The solid runs down to the lowest footprint sample.
+    const mesh = nedMesh(extrudeRing(fort.ring, grid, fort.heightM + (platform.max - platform.min)), 0xd8c7a4, "landmark", "landmark");
     mesh.name = "landmark-fortaleza";
     visual.add(mesh);
     collision.add(mesh.clone());
-    const walls = nedMesh(fortWallGeometry(fort.ring, grid, fort.heightM), 0xd8c7a4, "landmark", "landmark");
-    walls.name = "landmark-fortaleza-walls";
-    walls.visible = false;
-    collision.add(walls);
   }
   const light = hero.landmarks.find((item) => item.kind === "lighthouse");
   if (light?.north !== undefined && light.east !== undefined) {
