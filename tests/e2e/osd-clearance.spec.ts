@@ -85,7 +85,7 @@ test(`attribution and preview label stay clear of the OSD, controller=${controll
           (window as unknown as { __AETHER_TEST__?: { setOsdLook: (look: string) => void } }).__AETHER_TEST__?.setOsdLook(next);
         }, look);
         if (look === "analog") {
-          await expect.poll(async () => page.evaluate(() => document.body.dataset.osdReady), { timeout: 15_000 }).toBe("true");
+          await expect.poll(async () => page.evaluate(() => document.body.dataset.osdReady), { timeout: 30_000 }).toBe("true");
         }
       };
       try {

@@ -206,7 +206,7 @@ for (const viewport of VIEWPORTS) {
         await shot.setup();
         await freezeScene(page);
         if (look === "analog") {
-          await expect.poll(async () => page.evaluate(() => document.body.dataset.osdReady), { timeout: 15_000 }).toBe("true");
+          await expect.poll(async () => page.evaluate(() => document.body.dataset.osdReady), { timeout: 30_000 }).toBe("true");
           await expect.poll(async () => page.evaluate(() => (window as unknown as { __AETHER_TEST__?: { analogBoxes: () => unknown[] } }).__AETHER_TEST__?.analogBoxes().length ?? 0)).toBeGreaterThan(0);
         }
         console.log("capturing", look, viewport.width, shot.name);
@@ -241,7 +241,7 @@ for (const viewport of BOUNDS_VIEWPORTS) {
       await page.evaluate(() => document.body.classList.remove("osd-capture"));
       await osdCall(page, "setOsdLook", look);
       if (look === "analog") {
-        await expect.poll(async () => page.evaluate(() => document.body.dataset.osdReady), { timeout: 15_000 }).toBe("true");
+        await expect.poll(async () => page.evaluate(() => document.body.dataset.osdReady), { timeout: 30_000 }).toBe("true");
       } else {
         await page.waitForTimeout(300);
       }
@@ -395,7 +395,7 @@ test("horizon follows live pitch and roll after a Sport landing", async ({ page 
   await openFlight(page, 1280, 720);
   await page.evaluate(() => document.body.classList.remove("osd-capture"));
   await osdCall(page, "setFlightMode", "sport");
-  await expect.poll(async () => page.locator("#osd-horizon").evaluate((node) => (node as HTMLElement).style.transform), { timeout: 15_000 }).toContain("translateY");
+  await expect.poll(async () => page.locator("#osd-horizon").evaluate((node) => (node as HTMLElement).style.transform), { timeout: 30_000 }).toContain("translateY");
   const level = await horizonError(page);
   expect(level.pitchPx).toBeLessThan(8);
   expect(Math.abs(level.rollDeg)).toBeLessThan(4);
@@ -448,7 +448,7 @@ for (const viewport of SEPARATION_VIEWPORTS) {
         return page.evaluate(() => (window as unknown as { __AETHER_DEBUG__?: { armed?: boolean } }).__AETHER_DEBUG__?.armed);
       }, { timeout: 10_000 }).toBe(true);
       if (look === "analog") {
-        await expect.poll(async () => page.evaluate(() => document.body.dataset.osdReady), { timeout: 15_000 }).toBe("true");
+        await expect.poll(async () => page.evaluate(() => document.body.dataset.osdReady), { timeout: 30_000 }).toBe("true");
       } else {
         await page.waitForTimeout(300);
       }

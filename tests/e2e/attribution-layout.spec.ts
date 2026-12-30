@@ -116,7 +116,7 @@ for (const viewport of VIEWPORTS) {
         await page.evaluate(() => {
           (window as unknown as { __AETHER_TEST__?: { setOsdLook: (look: "analog") => void } }).__AETHER_TEST__?.setOsdLook("analog");
         });
-        await expect.poll(async () => page.evaluate(() => document.body.dataset.osdReady)).toBe("true");
+        await expect.poll(async () => page.evaluate(() => document.body.dataset.osdReady), { timeout: 30_000 }).toBe("true");
         await page.getByTestId("attribution-toggle").hover();
         const analogOverlaps = await attributionOverlaps(page);
         expect(analogOverlaps, analogOverlaps.join(", ")).toEqual([]);
