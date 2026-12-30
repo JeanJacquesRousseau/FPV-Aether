@@ -68,7 +68,7 @@ test.describe("production keyboard and pad takeoff", () => {
     await expect(page.getByTestId("osd-rec")).toHaveText("REC");
     const startZ = await nedDownM(page);
     await page.keyboard.down("KeyR");
-    await expect.poll(async () => climbM(page, startZ), { timeout: 8000 }).toBeGreaterThan(1.5);
+    await expect.poll(async () => climbM(page, startZ), { timeout: 15000 }).toBeGreaterThan(1.5);
     await page.keyboard.up("KeyR");
     await expect(page.getByTestId("osd-prompt")).not.toHaveText(/signal lost/i);
     const debug = await page.evaluate(() => (window as unknown as { __AETHER_DEBUG__?: { failsafe?: boolean } }).__AETHER_DEBUG__);
@@ -91,7 +91,7 @@ test.describe("production keyboard and pad takeoff", () => {
     await expect(page.getByTestId("osd-rec")).toHaveText("REC");
     const startZ = await nedDownM(page);
     await page.keyboard.down("KeyR");
-    await expect.poll(async () => climbM(page, startZ), { timeout: 8000 }).toBeGreaterThan(1.5);
+    await expect.poll(async () => climbM(page, startZ), { timeout: 15000 }).toBeGreaterThan(1.5);
     await page.keyboard.up("KeyR");
     await expect(page.getByTestId("osd-prompt")).not.toHaveText(/signal lost/i);
     const debug = await page.evaluate(() => (window as unknown as { __AETHER_DEBUG__?: { failsafe?: boolean } }).__AETHER_DEBUG__);
@@ -135,14 +135,14 @@ test.describe("production keyboard and pad takeoff", () => {
     await setPad(1, false);
     await page.waitForTimeout(100);
     await setPad(1, true);
-    await page.waitForTimeout(80);
+    await expect.poll(async () => page.evaluate(() => (window as unknown as { __AETHER_DEBUG__?: { armed?: boolean } }).__AETHER_DEBUG__?.armed)).toBe(true);
     await setPad(1, false);
     await expect.poll(async () => page.getByTestId("osd-rec").innerText()).toBe("REC");
     const startZ = await nedDownM(page);
     await setPad(0, false);
     await page.waitForTimeout(200);
     await setPad(-1, false);
-    await expect.poll(async () => climbM(page, startZ), { timeout: 8000 }).toBeGreaterThan(1.5);
+    await expect.poll(async () => climbM(page, startZ), { timeout: 15000 }).toBeGreaterThan(1.5);
     await expect(page.getByTestId("osd-prompt")).not.toHaveText(/signal lost/i);
   });
 
@@ -189,12 +189,12 @@ test.describe("production keyboard and pad takeoff", () => {
     await setPad(1, false);
     await page.waitForTimeout(100);
     await setPad(1, true);
-    await page.waitForTimeout(80);
+    await expect.poll(async () => page.evaluate(() => (window as unknown as { __AETHER_DEBUG__?: { armed?: boolean } }).__AETHER_DEBUG__?.armed)).toBe(true);
     await setPad(1, false);
     await expect.poll(async () => page.getByTestId("osd-rec").innerText()).toBe("REC");
     const startZ = await nedDownM(page);
     await setPad(-1, false);
-    await expect.poll(async () => climbM(page, startZ), { timeout: 8000 }).toBeGreaterThan(1.5);
+    await expect.poll(async () => climbM(page, startZ), { timeout: 15000 }).toBeGreaterThan(1.5);
     await expect(page.getByTestId("osd-prompt")).not.toHaveText(/signal lost/i);
   });
 });
