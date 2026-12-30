@@ -1,7 +1,7 @@
 /**
  * Dedicated DJI FPV conformance suite (slice 1: DJI FPV at Puerto Plata Malecon, DS4 Mode 2).
  * Tests physics/params/dji-fpv-proposed.json in both ISA (15 C, 1013.25 hPa, rho=1.225 kg/m^3)
- * and Malecon calm sunny air (23.32 C, 101614.5 Pa, rho=1.182634 kg/m^3), plus DS4 control feel
+ * and Malecon calm sunny air (23.32 C, 101614.5 Pa, rho=1.182615 kg/m^3), plus DS4 control feel
  * and concrete / building-wall / sea-water / tip-over contact & crash cases.
  */
 import * as fs from "fs";
@@ -15,6 +15,7 @@ import { DJI_FPV_STOCK_RATES, BETAFLIGHT_FREESTYLE_RATES, Rates } from "../../..
 import { GamepadInput, djiFpvDs4Config } from "../../../src/physics/ref/gamepad";
 import { PlaneWorld, CompoundWorld } from "../../../src/physics/ref/collision";
 import { G, v3, qFromEuler } from "../../../src/physics/ref/math";
+import { PUERTO_PLATA_CALM_SUNNY } from "../../../src/environment/releasePreset";
 
 const catalogPath = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../data/drone-catalog.json");
 const catalog = JSON.parse(fs.readFileSync(catalogPath, "utf8")) as { aircraft: Array<AircraftParams & { catalog?: unknown }> };
@@ -24,14 +25,14 @@ const { catalog: _catalog, ...physics } = found;
 const p = physics as AircraftParams;
 
 // Canonical Malecon: puerto-plata-calm-sunny, 2026-01-15 09:00 AST.
-// 23.32 C, QNH 1017.26 hPa, station pressure 101614.5 Pa, rho 1.182634 kg/m^3.
-const MALECON_TEMP_K = 23.32 + 273.15;
+// Density is the release preset value, 1.182615 kg/m^3.
+const MALECON_TEMP_K = PUERTO_PLATA_CALM_SUNNY.atmosphere.temperatureC + 273.15;
 const MALECON_ENV: Environment = {
   sample: () => ({
     windNed: v3(),
-    density: 1.182634,
+    density: PUERTO_PLATA_CALM_SUNNY.atmosphere.densityKgM3,
     temperatureK: MALECON_TEMP_K,
-    pressurePa: 101614.5,
+    pressurePa: PUERTO_PLATA_CALM_SUNNY.atmosphere.pressurePa,
   }),
 };
 

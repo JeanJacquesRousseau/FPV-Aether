@@ -28,6 +28,9 @@ export class AetherPhysicsV1Model implements FlightModel {
   private onGround = false;
   private contact: ContactModel = new V13ContactModel();
   private crashHint: string | null = null;
+  /** Safety disarm stays latched until the arm input returns to disarmed and rises again. */
+  private crashLatched = false;
+  private rearmReleased = false;
   private frozen: { position: { x: number; y: number; z: number }; orientation: { w: number; x: number; y: number; z: number } } | null =
     null;
   private selectedMode: FlightModeId | null = null;
@@ -55,7 +58,19 @@ export class AetherPhysicsV1Model implements FlightModel {
     if (Math.abs(dt - sim.dt) > 1e-12) {
       throw new Error(`aether-physics-v1 expects a ${sim.dt}s step, got ${dt}`);
     }
-    if (this.crashHint?.startsWith("CRASH")) {
+    if (this.crashLatched) {
+      if (!inputs.armed) this.rearmReleased = true;
+      const rearmEdge = this.rearmReleased && inputs.armed && !this.lastArmed;
+      if (!rearmEdge) {
+        this.holdCrash();
+        world.queryCollision(sim.body.s.p, { x: 1, y: 0, z: 0 }, this.collisionRadius());
+        return;
+      }
+      this.crashLatched = false;
+      this.rearmReleased = false;
+      this.crashHint = null;
+      this.frozen = null;
+    } else if (this.crashHint?.startsWith("CRASH")) {
       this.holdCrash();
       world.queryCollision(sim.body.s.p, { x: 1, y: 0, z: 0 }, this.collisionRadius());
       return;
@@ -96,6 +111,8 @@ export class AetherPhysicsV1Model implements FlightModel {
     this.onGround = true;
     this.crashHint = null;
     this.frozen = null;
+    this.crashLatched = false;
+    this.rearmReleased = false;
   }
 
   getState(): RigidBodyState {
@@ -205,6 +222,8 @@ export class AetherPhysicsV1Model implements FlightModel {
     this.onGround = true;
     this.crashHint = null;
     this.frozen = null;
+    this.crashLatched = false;
+    this.rearmReleased = false;
   }
 
   private settleRest(inputs: FlightInputs): void {
@@ -225,19 +244,28 @@ export class AetherPhysicsV1Model implements FlightModel {
   }
 
   private applyCrashClass(world: CollisionWorld): void {
-    if (this.crashHint) return;
     const sim = this.requireSim();
     const waterHit = sim.lastContact?.material === "water" || sim.disarmReason === "water";
     if (waterHit || hitIsWater(null, world, sim.body.s.p, this.collisionRadius())) {
       this.beginWaterCrash(world);
       return;
     }
-    // A disarmed drop can classify as a crash without locking the craft. Motors stop
-    // and the pose freezes only after an armed crash, tip-over, runaway, or water hit.
-    if (sim.disarmReason === "tipover") this.crashHint = "CRASH: TIP-OVER";
-    else if (sim.disarmReason === "crash" || sim.disarmReason === "runaway") this.crashHint = "CRASH";
+    // A bump hint must not hide a later crash or tip-over disarm. The latch holds
+    // until the pilot releases arm and performs a new arm edge.
+    if (sim.disarmReason === "tipover") this.latchCrash("CRASH: TIP-OVER");
+    else if (sim.disarmReason === "crash" || sim.disarmReason === "runaway") this.latchCrash("CRASH");
+    else if (this.crashHint) return;
     else if (sim.lastImpactClass === "landing") this.crashHint = "LANDING";
     else if (sim.lastImpactClass === "bump") this.crashHint = "BUMP";
+  }
+
+  private latchCrash(hint: string): void {
+    this.crashLatched = true;
+    this.rearmReleased = false;
+    this.crashHint = hint;
+    this.requireSim().armed = false;
+    this.lastArmed = false;
+    this.lastThrottle = 0;
   }
 
   private beginWaterCrash(world: CollisionWorld): void {
@@ -253,6 +281,8 @@ export class AetherPhysicsV1Model implements FlightModel {
     for (const motor of sim.motors) motor.reset();
     this.lastArmed = false;
     this.lastThrottle = 0;
+    this.crashLatched = true;
+    this.rearmReleased = false;
     this.crashHint = "CRASH: WATER";
     this.frozen = {
       position: { ...sim.body.s.p },
