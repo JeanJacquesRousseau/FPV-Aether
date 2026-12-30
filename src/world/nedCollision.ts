@@ -5,6 +5,9 @@ import { materialFromOsmTags } from "./surfaceMaterial";
 
 const raycaster = new THREE.Raycaster();
 raycaster.firstHitOnly = true;
+const rayOrigin = new THREE.Vector3();
+const rayDirection = new THREE.Vector3();
+const hitNormal = new THREE.Vector3();
 
 function prepareCollisionMaterials(root: THREE.Object3D): void {
   root.traverse((obj) => {
@@ -14,6 +17,36 @@ function prepareCollisionMaterials(root: THREE.Object3D): void {
       material.side = THREE.DoubleSide;
     }
   });
+}
+
+/** Collision roots are static between chunk builds. Prepare matrices and materials once. */
+export function prepareCollisionRoot(root: THREE.Object3D): void {
+  root.updateMatrixWorld(true);
+  prepareCollisionMaterials(root);
+  root.userData.collisionReady = true;
+}
+
+export function invalidateCollisionRoot(root: THREE.Object3D): void {
+  root.userData.collisionReady = false;
+}
+
+function ensureCollisionRoot(root: THREE.Object3D): void {
+  if (root.userData.collisionReady === true) return;
+  prepareCollisionRoot(root);
+}
+
+function nameHas(object: THREE.Object3D, token: string): boolean {
+  if (object.name.includes(token)) return true;
+  const parent = object.parent?.name;
+  return parent !== undefined && parent.includes(token);
+}
+
+function surfaceOf(object: THREE.Object3D): CollisionHit["surface"] {
+  const tagged = object.userData.surface;
+  if (tagged === "water" || nameHas(object, "water")) return "water";
+  if (tagged === "landmark" || nameHas(object, "landmark")) return "landmark";
+  if (tagged === "building" || tagged === "prop" || nameHas(object, "building")) return "building";
+  return "terrain";
 }
 
 /** Raycast a Three.js Y-up root using NED origin/direction, returning a NED hit. */
@@ -56,14 +89,14 @@ export function raycastNedLocal(
   maxDistance: number,
   options?: { skipGround?: boolean },
 ): CollisionHit | null {
-  root.updateMatrixWorld(true);
-  prepareCollisionMaterials(root);
-  const dir = new THREE.Vector3(direction.x, direction.y, direction.z);
-  if (dir.lengthSq() < 1e-12) return null;
-  dir.normalize();
+  ensureCollisionRoot(root);
+  rayDirection.set(direction.x, direction.y, direction.z);
+  if (rayDirection.lengthSq() < 1e-12) return null;
+  rayDirection.normalize();
+  rayOrigin.set(origin.x, origin.y, origin.z);
   raycaster.near = 0;
   raycaster.far = maxDistance;
-  raycaster.set(new THREE.Vector3(origin.x, origin.y, origin.z), dir);
+  raycaster.set(rayOrigin, rayDirection);
   const previousFirstHitOnly = raycaster.firstHitOnly;
   if (options?.skipGround) raycaster.firstHitOnly = false;
   const hits = raycaster.intersectObject(root, true);
@@ -71,28 +104,23 @@ export function raycastNedLocal(
   const hit = options?.skipGround
     ? hits.find((item) => {
         const surface = item.object.userData.surface;
-        const name = `${item.object.name} ${item.object.parent?.name ?? ""}`;
-        return surface !== "terrain" && surface !== "water" && !name.includes("collision-terrain") && !name.includes("collision-water");
+        return (
+          surface !== "terrain" &&
+          surface !== "water" &&
+          !nameHas(item.object, "collision-terrain") &&
+          !nameHas(item.object, "collision-water")
+        );
       })
     : hits[0];
   if (!hit || !hit.face) return null;
-  const normal = hit.face.normal.clone().normalize();
-  const name = `${hit.object.name} ${hit.object.parent?.name ?? ""}`;
-  const tagged = hit.object.userData.surface;
-  const surface =
-    tagged === "water" || name.includes("water")
-      ? "water"
-      : tagged === "landmark" || name.includes("landmark")
-        ? "landmark"
-        : tagged === "building" || tagged === "prop" || name.includes("building")
-          ? "building"
-          : "terrain";
+  hitNormal.copy(hit.face.normal).normalize();
+  const surface = surfaceOf(hit.object);
   const material =
     (hit.object.userData.material as SurfaceMaterial | undefined) ??
     materialFromOsmTags(hit.object.userData.osmTags, surface);
   return {
     point: { x: hit.point.x, y: hit.point.y, z: hit.point.z },
-    normal: { x: normal.x, y: normal.y, z: normal.z },
+    normal: { x: hitNormal.x, y: hitNormal.y, z: hitNormal.z },
     distance: hit.distance,
     surface,
     material,

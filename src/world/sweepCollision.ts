@@ -3,6 +3,18 @@ import type { Box3 } from "three";
 import type { ExtendedTriangle } from "three-mesh-bvh";
 import type { SurfaceMaterial, SweepCollisionHit } from "../physics/types";
 import type { Vec3 } from "../physics/types";
+import { prepareCollisionRoot } from "./nedCollision";
+
+const sweepStart = new THREE.Vector3();
+const sweepEnd = new THREE.Vector3();
+const sweepDelta = new THREE.Vector3();
+const sweepDirection = new THREE.Vector3();
+const sweepBox = new THREE.Box3();
+const sweepClosest = new THREE.Vector3();
+const sweepCentre = new THREE.Vector3();
+const sweepBestPoint = new THREE.Vector3();
+const sweepBestNormal = new THREE.Vector3();
+const sweepNormal = new THREE.Vector3();
 
 const MISS_POINT = { x: 0, y: 0, z: 0 };
 const MISS_NORMAL = { x: 0, y: 0, z: -1 };
@@ -37,11 +49,10 @@ function segmentDistance(
   const step = Math.max(0.005, Math.min(0.05, radius || 0.05));
   const samples = Math.max(8, Math.ceil(start.distanceTo(end) / step));
   let best = Infinity;
-  const centre = new THREE.Vector3();
   for (let i = 0; i <= samples; i++) {
-    centre.copy(start).lerp(end, i / samples);
-    triangle.closestPointToPoint(centre, closest);
-    best = Math.min(best, closest.distanceTo(centre));
+    sweepCentre.copy(start).lerp(end, i / samples);
+    triangle.closestPointToPoint(sweepCentre, closest);
+    best = Math.min(best, closest.distanceTo(sweepCentre));
   }
   return best;
 }
@@ -51,23 +62,25 @@ function segmentDistance(
  * A contact at the end of the motion counts, and a thin triangle between samples is not skipped.
  */
 export function sweepNedLocal(root: THREE.Object3D, from: Vec3, to: Vec3, radius: number): SweepCollisionHit {
-  root.updateMatrixWorld(true);
-  const start = new THREE.Vector3(from.x, from.y, from.z);
-  const end = new THREE.Vector3(to.x, to.y, to.z);
-  const delta = end.clone().sub(start);
+  if (root.userData.collisionReady !== true) prepareCollisionRoot(root);
+  const start = sweepStart.set(from.x, from.y, from.z);
+  const end = sweepEnd.set(to.x, to.y, to.z);
+  const delta = sweepDelta.copy(end).sub(start);
   const length = delta.length();
-  const direction = length > 1e-9 ? delta.clone().multiplyScalar(1 / length) : new THREE.Vector3(0, 0, 1);
-  const sweepBox = new THREE.Box3().setFromPoints([start, end]).expandByScalar(Math.max(radius, 0) + 1e-4);
+  const direction = sweepDirection;
+  if (length > 1e-9) direction.copy(delta).multiplyScalar(1 / length);
+  else direction.set(0, 0, 1);
+  sweepBox.setFromPoints([start, end]).expandByScalar(Math.max(radius, 0) + 1e-4);
 
   let bestToi = 1;
-  let bestPoint = new THREE.Vector3();
-  let bestNormal = new THREE.Vector3(0, 0, -1);
+  const bestPoint = sweepBestPoint;
+  const bestNormal = sweepBestNormal.set(0, 0, -1);
   let bestMaterial: SurfaceMaterial = "grass";
   let startedInside = false;
   let hitAny = false;
 
-  const closest = new THREE.Vector3();
-  const centre = new THREE.Vector3();
+  const closest = sweepClosest;
+  const centre = sweepCentre;
 
   root.traverse((obj) => {
     if (!(obj instanceof THREE.Mesh) || !obj.geometry.boundsTree) {
@@ -111,7 +124,7 @@ export function sweepNedLocal(root: THREE.Object3D, from: Vec3, to: Vec3, radius
           const hi = hitToi;
           bestToi = hi;
           bestPoint.copy(closest);
-          bestNormal.copy(triangle.getNormal(new THREE.Vector3()));
+          bestNormal.copy(triangle.getNormal(sweepNormal));
           if (bestNormal.dot(direction) > 0) bestNormal.negate();
           bestMaterial = materialOf(obj);
           hitAny = true;

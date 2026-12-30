@@ -120,7 +120,8 @@ export class RaycastCollisionAdapter implements CollisionQuery {
       let material = hit.material;
       let surface = hit.surface;
       // Native sweeps may omit a usable material. Raycasts still carry the surface kind.
-      if (!hit.surface) {
+      // Once the sweep has resolved a material, the 26 raycasts only repeat that lookup.
+      if (!hit.surface && mapMaterial(hit.material) === null) {
         const ray = this.querySphereByRaycast(p, r);
         if (ray) {
           material = ray.material;

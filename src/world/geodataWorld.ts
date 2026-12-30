@@ -9,10 +9,10 @@ import type { LocationDefinition, LocationSpawn } from "../data/locationsCatalog
 import { resolveSpawn } from "../data/locationsCatalog";
 import { openDataAttributions } from "./attributions";
 import { buildBvh, installBvh } from "./bvh";
-import { raycastNedLocal } from "./nedCollision";
+import { invalidateCollisionRoot, prepareCollisionRoot, raycastNedLocal } from "./nedCollision";
 import { invalidateSphereSweepCache } from "./sphereSweep";
 import { buildBuildingsMesh, buildTerrainSurfaces, type BuildingFootprint } from "./meshBuild";
-import { isWaterSurface, WaterPolygonIndex, waterOuterRing, type WaterPolygon } from "./waterMask";
+import { WaterPolygonIndex, waterOuterRing, type WaterPolygon } from "./waterMask";
 import { materialAtPoint, materialFromOsmTags, type SurfacePolygon, type SurfaceWay } from "./surfaceMaterial";
 import { sweepNedLocal } from "./sweepCollision";
 import {
@@ -83,6 +83,8 @@ export class GeodataWorld implements World {
   private depthValues: Float32Array | null = null;
   private materialHeader: RasterHeader | null = null;
   private materialValues: Uint8Array | null = null;
+  private readonly heroMaterialCache = new Map<number, Map<number, SurfaceMaterial>>();
+  private readonly waterCache = new Map<number, Map<number, boolean>>();
   /** Per 512 m chunk: 256 x 256 cells of 2 m. 0 = unknown, 1 = land, 2 = water. */
   private readonly environmentWater = new Map<number, Uint8Array>();
   private environmentWaterChunk = Number.NaN;
@@ -217,6 +219,8 @@ export class GeodataWorld implements World {
       buildBvh(this.collisionRoot);
       buildBvh(this.collisionNed);
       buildBvh(this.collisionStructures);
+      prepareCollisionRoot(this.collisionStructures);
+      prepareCollisionRoot(this.collisionNed);
     }
 
     const items = openDataAttributions(this.location.id);
@@ -251,6 +255,10 @@ export class GeodataWorld implements World {
     this.depthValues = null;
     this.materialHeader = null;
     this.materialValues = null;
+    this.heroMaterialCache.clear();
+    this.waterCache.clear();
+    invalidateCollisionRoot(this.collisionStructures);
+    invalidateCollisionRoot(this.collisionNed);
     this.environmentWater.clear();
     this.environmentWaterChunk = Number.NaN;
     this.environmentWaterMask = null;
@@ -463,7 +471,7 @@ export class GeodataWorld implements World {
     if (water) {
       return { loaded: true, down: this.grid.originElev, surface: "water", water: true, material: "water" };
     }
-    const material = this.hero ? heroMaterialAt(this.hero, north, east, false) : "grass";
+    const material = this.hero ? this.cachedHeroMaterial(north, east) : "grass";
     return { loaded: true, down: terrain, surface: "terrain", water: false, material };
   }
 
@@ -495,7 +503,7 @@ export class GeodataWorld implements World {
       return { ...sweep, material: "water" };
     }
     if (this.hero && sweep.material !== "concrete") {
-      return { ...sweep, material: heroMaterialAt(this.hero, sweep.point.x, sweep.point.y, false) };
+      return { ...sweep, material: this.cachedHeroMaterial(sweep.point.x, sweep.point.y) };
     }
     return sweep;
   }
@@ -655,7 +663,8 @@ export class GeodataWorld implements World {
     buildBvh(this.collisionNed);
     buildBvh(this.collisionStructures);
     this.nedRoot.updateMatrixWorld(true);
-    this.collisionNed.updateMatrixWorld(true);
+    prepareCollisionRoot(this.collisionNed);
+    prepareCollisionRoot(this.collisionStructures);
     invalidateSphereSweepCache(this.collisionNed);
     this.loadedChunks.add(id);
     this.invalidateEnvironmentWater();
@@ -827,7 +836,7 @@ export class GeodataWorld implements World {
         toi: hi,
         point: { x: point.x, y: point.y, z: ground },
         normal: { x: 0, y: 0, z: -1 },
-        material: water ? "water" : this.hero ? heroMaterialAt(this.hero, point.x, point.y, false) : "grass",
+        material: water ? "water" : this.hero ? this.cachedHeroMaterial(point.x, point.y) : "grass",
         startedInside: false,
       };
     }
@@ -898,14 +907,33 @@ export class GeodataWorld implements World {
   }
 
   private isWaterAt(north: number, east: number, elevationM: number): boolean {
-    return isWaterSurface({
-      elevationM,
-      north,
-      east,
-      coastal: this.location.id === "cabarete" || this.location.id === "puerto-plata",
-      polygons: this.waterPolygons,
-      index: this.waterIndex,
-    });
+    let column = this.waterCache.get(north);
+    let indexed = column?.get(east);
+    if (indexed === undefined) {
+      indexed = this.waterIndex.contains(north, east);
+      if (!column) {
+        column = new Map();
+        this.waterCache.set(north, column);
+      }
+      column.set(east, indexed);
+    }
+    if (indexed) return true;
+    const coastal = this.location.id === "cabarete" || this.location.id === "puerto-plata";
+    return coastal && elevationM <= 0.25;
+  }
+
+  private cachedHeroMaterial(north: number, east: number): SurfaceMaterial {
+    if (!this.hero) return "grass";
+    let column = this.heroMaterialCache.get(north);
+    const cached = column?.get(east);
+    if (cached) return cached;
+    const material = heroMaterialAt(this.hero, north, east, false);
+    if (!column) {
+      column = new Map();
+      this.heroMaterialCache.set(north, column);
+    }
+    column.set(east, material);
+    return material;
   }
 
   private decorateHit(hit: CollisionHit): CollisionHit {
@@ -926,7 +954,7 @@ export class GeodataWorld implements World {
       return { ...hit, surface: "water", material: "water" };
     }
     const material = this.hero
-      ? heroMaterialAt(this.hero, hit.point.x, hit.point.y, false)
+      ? this.cachedHeroMaterial(hit.point.x, hit.point.y)
       : materialAtPoint(hit.point.x, hit.point.y, this.surfacePolygons, this.surfaceWays, "grass");
     return { ...hit, surface: hit.surface === "water" ? "terrain" : hit.surface, material };
   }
@@ -1044,7 +1072,7 @@ export class GeodataWorld implements World {
       this.collisionRoot.add(mount.collisionRoot);
       this.addNedCollider(mount.collisionRoot);
       buildBvh(this.collisionNed);
-      this.collisionNed.updateMatrixWorld(true);
+      prepareCollisionRoot(this.collisionNed);
       invalidateSphereSweepCache(this.collisionNed);
       this.nedRoot.updateMatrixWorld(true);
       this.landmarkCollisionReady = true;
