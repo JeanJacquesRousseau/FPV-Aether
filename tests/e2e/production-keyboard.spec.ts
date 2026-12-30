@@ -209,16 +209,17 @@ test.describe("production keyboard and pad takeoff", () => {
     await page.getByTestId("fly-button").click();
     await expect(page.getByTestId("osd")).toBeVisible();
     await armMockPad(page);
-    await setMockPad(page, -1, false);
     const startZ = await nedDownM(page);
-    await expect.poll(async () => climbM(page, startZ), { timeout: 15000 }).toBeGreaterThan(1.5);
+    await setMockPad(page, -1, false);
+    await expect.poll(async () => climbM(page, startZ), { timeout: 15000 }).toBeGreaterThan(3);
 
     await page.evaluate(() => {
       const pad = (window as unknown as { __mockPad: { axes: number[]; timestamp: number } }).__mockPad;
       pad.axes = [1, 1, 1, 0];
       pad.timestamp += 1;
     });
-    await expect.poll(async () => page.getByTestId("osd-prompt").innerText(), { timeout: 12_000 }).toMatch(/crash|tip/i);
+    await expect.poll(async () => page.evaluate(() => (window as unknown as { __AETHER_DEBUG__?: { crashHint?: string | null } }).__AETHER_DEBUG__?.crashHint ?? ""), { timeout: 15_000 }).toMatch(/^CRASH/);
+    await expect(page.getByTestId("osd-prompt")).toHaveText(/Aircraft crashed|Aircraft tipped over/);
     const crashedAt = await page.evaluate(() => (window as unknown as { __AETHER_DEBUG__?: { simTimeS?: number } }).__AETHER_DEBUG__?.simTimeS ?? 0);
     await page.waitForTimeout(3000);
     const afterHold = await page.evaluate(() => (window as unknown as { __AETHER_DEBUG__?: { simTimeS?: number; envTimeS?: number } }).__AETHER_DEBUG__);
@@ -290,13 +291,14 @@ test.describe("production keyboard and pad takeoff", () => {
     await armMockPad(page);
     const startZ = await nedDownM(page);
     await setMockPad(page, -1, false);
-    await expect.poll(async () => climbM(page, startZ), { timeout: 15000 }).toBeGreaterThan(1.5);
+    await expect.poll(async () => climbM(page, startZ), { timeout: 15000 }).toBeGreaterThan(3);
     await page.evaluate(() => {
       const pad = (window as unknown as { __mockPad: { axes: number[]; timestamp: number } }).__mockPad;
       pad.axes = [1, 1, 1, 0];
       pad.timestamp += 1;
     });
-    await expect.poll(async () => page.getByTestId("osd-prompt").innerText(), { timeout: 12_000 }).toMatch(/Aircraft crashed|Aircraft tipped over/);
+    await expect.poll(async () => page.evaluate(() => (window as unknown as { __AETHER_DEBUG__?: { crashHint?: string | null } }).__AETHER_DEBUG__?.crashHint ?? ""), { timeout: 15_000 }).toMatch(/^CRASH/);
+    await expect(page.getByTestId("osd-prompt")).toHaveText(/Aircraft crashed|Aircraft tipped over/);
     await expect.poll(async () => page.evaluate(() => (window as unknown as { __AETHER_DEBUG__?: { armed?: boolean } }).__AETHER_DEBUG__?.armed)).toBe(false);
     const panel = await page.getByTestId("osd-prompt").evaluate((el) => getComputedStyle(el).backgroundColor);
     expect(panel).not.toBe("rgba(0, 0, 0, 0)");
