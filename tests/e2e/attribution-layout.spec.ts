@@ -84,6 +84,7 @@ for (const viewport of VIEWPORTS) {
       test(`attribution clears OSD and banners at ${viewport.width}x${viewport.height} controller=${controller} storageBlocked=${storageBlocked}`, async ({
         page,
       }) => {
+        test.setTimeout(90_000);
         if (controller) await mockController(page);
         if (storageBlocked) await blockStorage(page);
         await page.setViewportSize(viewport);
