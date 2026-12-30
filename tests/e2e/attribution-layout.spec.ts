@@ -3,6 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 const VIEWPORTS = [
   { width: 1280, height: 800 },
   { width: 390, height: 844 },
+  { width: 844, height: 390 },
 ] as const;
 
 async function mockController(page: Page): Promise<void> {
@@ -92,6 +93,10 @@ for (const viewport of VIEWPORTS) {
         }
         const overlaps = await attributionOverlaps(page);
         expect(overlaps, overlaps.join(", ")).toEqual([]);
+        const box = await page.getByTestId("attribution").boundingBox();
+        expect(box).toBeTruthy();
+        expect(box!.y + box!.height).toBeGreaterThan(viewport.height * 0.55);
+        expect(box!.x + box!.width).toBeGreaterThan(viewport.width * 0.55);
       });
     }
   }

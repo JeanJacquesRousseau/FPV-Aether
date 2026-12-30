@@ -22,6 +22,8 @@ export interface ContactResult {
 export interface ContactOptions {
   /** True when the craft is disarmed or commanded thrust is low enough to settle. */
   lowThrust?: boolean;
+  /** True when net upward force can lift the craft off the contact. */
+  releaseContact?: boolean;
 }
 
 /**
@@ -69,6 +71,18 @@ export class InterimContactModel implements ContactModel {
 
     if (!hit || hit.distance > Math.max(travelLen, radius) + radius + CONTACT_REST_SKIN_M) {
       return { position: body.position, velocity: body.velocity, hit: null, queried: true, resting: false };
+    }
+    if (options.releaseContact) {
+      // Lift is available: keep the physics pose unless it has gone through the surface.
+      const normal = normalize(hit.normal);
+      const separation = dot(sub(body.position, hit.point), normal);
+      if (separation >= radius) {
+        return { position: body.position, velocity: body.velocity, hit, queried: true, resting: false };
+      }
+      const position = add(hit.point, scale(normal, radius));
+      const vn = dot(body.velocity, normal);
+      const velocity = vn < 0 ? sub(body.velocity, scale(normal, vn)) : { ...body.velocity };
+      return { position, velocity, hit, queried: true, resting: false };
     }
 
     let normal = normalize(hit.normal);

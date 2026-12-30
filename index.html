@@ -4,6 +4,8 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Aether FPV</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="/favicon.ico" sizes="any" />
     <link rel="stylesheet" href="/src/styles.css" />
   </head>
   <body>
@@ -46,7 +48,7 @@
           <p id="menu-aircraft-note" class="hint" data-testid="aircraft-name"></p>
           <div class="row">
             <button type="button" id="fly-button" data-testid="fly-button">Fly</button>
-            <button type="button" id="weather-toggle" data-testid="weather-toggle">Weather</button>
+            <button type="button" id="weather-toggle" class="hidden" data-testid="weather-toggle">Weather</button>
             <button type="button" id="settings-toggle" data-testid="settings-toggle">Settings</button>
           </div>
         </div>
@@ -64,7 +66,7 @@
           Mode
           <select id="flight-mode-selector-flight" data-testid="flight-mode-selector-flight"></select>
         </label>
-        <button type="button" id="weather-toggle-flight" data-testid="weather-toggle-flight">Weather</button>
+        <button type="button" id="weather-toggle-flight" class="hidden" data-testid="weather-toggle-flight">Weather</button>
         <button type="button" id="settings-toggle-flight">Settings</button>
         <button type="button" id="google-toggle" data-testid="google-toggle">Photorealistic 3D (Google)</button>
         <button type="button" id="credits-toggle" data-testid="credits-toggle">Credits</button>

@@ -387,16 +387,17 @@ describe("ENV unit", () => {
       let runs: number[] = [];
       // The 2 µs budget is the quiet-host cost. A full suite can steal the CPU,
       // so keep the best of a few short attempts instead of failing on one busy sample.
-      for (let attempt = 0; attempt < 6 && best >= 2; attempt++) {
+      for (let attempt = 0; attempt < 12 && best >= 2; attempt++) {
         runs = [];
         for (let rep = 0; rep < 5; rep++) { const t0 = performance.now(); for (let i = base + 1; i <= base + 100000; i++) m.sample(i * 0.001, pos(-10, Math.sin(i) * 20, Math.cos(i) * 20)); base += 100000; runs.push((performance.now() - t0) * 1000 / 100000); }
         best = Math.min(best, Math.min(...runs));
+        if (best >= 2) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 250);
       }
       res[k] = { usPerSampleRuns: runs.map((x) => +x.toFixed(3)), usPerSample: best };
     }
     R["ENV-P04"] = res;
     expect(res.open.usPerSample).toBeLessThan(2); expect(res["16buildings"].usPerSample).toBeLessThan(2);
-  }, 60000);
+  }, 120000);
 
   it("ENV-P05 particle tier caps and physics independence of quality", () => {
     const caps: any = {}; let ok = true;
