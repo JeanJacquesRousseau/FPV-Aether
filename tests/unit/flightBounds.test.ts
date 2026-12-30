@@ -46,9 +46,9 @@ describe("Malecón flight bounds", () => {
     expect(ring).toEqual({ minNorth: -5600, maxNorth: 3000, minEast: -3600, maxEast: 3600 });
     expect(box).toMatchObject({
       minNorth: -2341,
-      maxNorth: 869,
-      minEast: -1270,
-      maxEast: 1874,
+      maxNorth: 1900,
+      minEast: -1900,
+      maxEast: 3000,
       ceilingM: 300,
       softMarginM: 150,
     });

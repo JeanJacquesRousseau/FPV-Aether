@@ -216,6 +216,8 @@ export class GeodataWorld implements World {
       buildBvh(this.collisionRoot);
       buildBvh(this.collisionNed);
       buildBvh(this.collisionStructures);
+      const sea = this.manifest?.bounds?.playable?.ned;
+      if (sea && this.grid) this.visualRoot.add(openSeaPlane(sea, this.grid.originElev));
     }
 
     const items = openDataAttributions(this.location.id);
@@ -441,6 +443,9 @@ export class GeodataWorld implements World {
 
   sampleGround(north: number, east: number): GroundSample {
     const id = chunkIdFor(north, east, this.manifest?.chunkSizeM ?? CHUNK_SIZE_M);
+    if (this.openSea(north, east)) {
+      return { loaded: true, down: this.grid!.originElev, surface: "water", water: true, material: "water" };
+    }
     if (!this.loadedChunks.has(id) || !this.grid) {
       return { loaded: false, down: null, surface: null, water: false };
     }
@@ -759,6 +764,7 @@ export class GeodataWorld implements World {
 
   private surfaceDown(north: number, east: number): number | null {
     if (!this.grid) return null;
+    if (this.openSea(north, east)) return this.grid.originElev;
     const terrain = terrainDown(this.grid, north, east);
     if (terrain === null) return null;
     const elevationM = this.grid.originElev - terrain;
@@ -896,7 +902,14 @@ export class GeodataWorld implements World {
     }
   }
 
+  /** Outside the DEM the Malecón map is open sea, so flight is not held for a missing chunk. */
+  private openSea(north: number, east: number): boolean {
+    if (this.location.id !== "puerto-plata" || !this.grid) return false;
+    return sampleTerrainHeight(this.grid, north, east) === null;
+  }
+
   private isWaterAt(north: number, east: number, elevationM: number): boolean {
+    if (this.openSea(north, east)) return true;
     return isWaterSurface({
       elevationM,
       north,
@@ -1019,6 +1032,8 @@ export class GeodataWorld implements World {
     if (this.location.id === "mtl-olympic-stadium" && isOlympicLandmarkChunk(id) && !this.landmarkCollisionReady) {
       return false;
     }
+    // Chunks past the DEM are open sea. They never build, and they must not hold the drone.
+    if (this.location.id === "puerto-plata" && this.grid && !this.chunkIntersectsMap(id)) return true;
     return this.loadedChunks.has(id);
   }
 
@@ -1053,6 +1068,30 @@ export class GeodataWorld implements World {
       this.landmarkCollisionReady = false;
     }
   }
+}
+
+function openSeaPlane(
+  box: { minNorth: number; maxNorth: number; minEast: number; maxEast: number },
+  originElev: number,
+): THREE.Mesh {
+  const positions = [
+    box.minNorth, box.minEast, originElev,
+    box.maxNorth, box.minEast, originElev,
+    box.maxNorth, box.maxEast, originElev,
+    box.minNorth, box.maxEast, originElev,
+  ];
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setIndex([0, 1, 2, 0, 2, 3]);
+  geometry.computeVertexNormals();
+  const mesh = new THREE.Mesh(
+    geometry,
+    new THREE.MeshStandardMaterial({ color: 0x1a5f86, roughness: 0.18, metalness: 0.04, side: THREE.DoubleSide }),
+  );
+  mesh.name = "malecon-open-sea";
+  mesh.userData.surface = "water";
+  mesh.userData.material = "water";
+  return mesh;
 }
 
 function footprintInChunk(building: BuildingFootprint, minN: number, minE: number, size: number): boolean {
