@@ -87,7 +87,7 @@ for (const viewport of VIEWPORTS) {
         if (controller) await mockController(page);
         if (storageBlocked) await blockStorage(page);
         await page.setViewportSize(viewport);
-        await page.goto("/?dev=1");
+        await page.goto("/?dev=1&test=1");
         await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
         await page.getByTestId("location-selector").selectOption("mtl-olympic-stadium");
         await expect(page.getByTestId("location-selector")).toHaveValue("mtl-olympic-stadium");

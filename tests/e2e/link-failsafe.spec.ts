@@ -207,13 +207,18 @@ test("pad disconnect under 3.5 s resumes, and over 3.5 s starts RTH", async ({ p
   await setPad(page, 0);
 });
 
+for (const mode of ["normal", "sport", "acro"] as const) {
 for (const [label, axis] of [["0%", -1], ["50%", 0], ["100%", 1]] as const) {
-  test(`reconnect at ${label} throttle holds altitude until the stick is centred`, async ({ page }) => {
+  test(`reconnect at ${label} throttle holds altitude in ${mode} until the stick is centred`, async ({ page }) => {
     test.setTimeout(180_000);
     await mockPad(page);
     await armPad(page);
+    if (mode !== "normal") await hook(page, "setFlightMode", mode);
     await disconnectPad(page);
-    await expect(page.getByTestId("osd-prompt")).toHaveText("Controller disconnected", { timeout: 15000 });
+    await expect(page.getByTestId("osd-prompt")).toHaveText(
+      mode === "acro" ? "Controller disconnected — switched to Normal" : "Controller disconnected",
+      { timeout: 15000 },
+    );
     await setPad(page, 0);
     await hook(page, "advance", 1.2);
     const before = (await debug(page))?.position?.z ?? 0;
@@ -224,6 +229,7 @@ for (const [label, axis] of [["0%", -1], ["50%", 0], ["100%", 1]] as const) {
       (window as unknown as { __padConnected: boolean }).__padConnected = true;
     }, axis);
     await reconnectPad(page);
+    await expect(page.getByTestId("osd-prompt")).toHaveText("Controller reconnected — centre throttle", { timeout: 15000 });
     await page.evaluate((throttle) => {
       const pad = (window as unknown as { __mockPad: { axes: number[]; timestamp: number } }).__mockPad;
       pad.axes[1] = throttle;
@@ -234,6 +240,7 @@ for (const [label, axis] of [["0%", -1], ["50%", 0], ["100%", 1]] as const) {
     expect(Math.abs(before - after)).toBeLessThanOrEqual(0.3);
     expect((await debug(page))?.armed).toBe(true);
   });
+}
 }
 
 test("a replacement pad at a new index restores control", async ({ page }) => {

@@ -31,6 +31,9 @@ describe("analog character grid", () => {
     expect(small.scale).toBeGreaterThanOrEqual(2);
     expect(small.cols * (12 * small.scale + 1)).toBeLessThanOrEqual(693);
     expect(small.rows * (18 * small.scale + 1)).toBeLessThanOrEqual(390);
+    const toolbar = chooseAnalogGrid(640, 360, 56);
+    expect(toolbar.scale).toBeGreaterThanOrEqual(2);
+    expect(toolbar.compact).toBe(true);
   });
 
   it("keeps a blank column between bottom-row fields on both canvases", () => {

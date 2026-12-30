@@ -127,6 +127,9 @@ export default defineConfig({
           if (normalized.includes("/src/sim/linkQuality") || normalized.includes("/src/sim/failsafeRth")) {
             return "link-failsafe";
           }
+          if (normalized.includes("/src/input/inputManager") || normalized.includes("/src/ui/osd.ts") || normalized.includes("/src/ui/osd/prompts")) {
+            return "flight-ui";
+          }
         },
       },
     },

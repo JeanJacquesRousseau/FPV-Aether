@@ -138,7 +138,7 @@ export async function startApp(): Promise<void> {
   let forcedLinkQuality: number | null = null;
   let forcedVideoQuality: number | null = null;
   const hookParams = new URLSearchParams(window.location.search);
-  const testMode = hookParams.get("test") === "1" || hookParams.get("dev") === "1";
+  const testMode = hookParams.get("test") === "1";
   let testHooksReady = !testMode;
   const linkEvents: string[] = [];
   let renderFrozen = false;
@@ -458,8 +458,7 @@ export async function startApp(): Promise<void> {
         homeArmed = false;
         flightRoute.length = 0;
       } else if (homeArmed && !tookOff && !state.onGround && homePoint.z - state.position.z > 0.4) {
-        homePoint = { ...state.position };
-        osd.setHome(homePoint);
+        // Keep home at the ground-level arming position so a landing on the same spot reads near 0.
         tookOff = true;
       }
       visual.root.visible = rig.mode === "chase";

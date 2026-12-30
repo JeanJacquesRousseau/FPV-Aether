@@ -68,7 +68,6 @@ export interface FailsafeStepResult {
 
 const HOLD_RTH_S = 1;
 const RTH_APPROACH_M = 10;
-const RTH_LAND_M = 1.5;
 const APPROACH_GAIN = 1.2;
 const SPORT_SPEED_MPS = 16;
 const RETRACE_STEP_M = 1;
@@ -297,9 +296,10 @@ function guide(controller: FailsafeRthController, input: FailsafeStepInput): Fli
   const dist = homeDistanceM(input);
   const yawHome = yawToward(input.state, input.home);
   if (controller.phase === "land" || controller.phase === "rth-land") {
-    const pitch = dist > 0.4 ? speedPitch(Math.min(RTH_MID_SPEED_MPS, APPROACH_GAIN * dist)) : 0;
-    const throttle = dist > RTH_LAND_M ? hover : 0.36;
-    return stick(throttle, 0, pitch, yawHome);
+    const pitch = dist > 0.35 ? speedPitch(Math.min(1.6, 0.7 * dist)) : 0;
+    // GPS modes hold altitude at throttle 0.5. Landing has to stay below that
+    // even when the craft drifts just outside 1.5 m, or the descent stalls.
+    return stick(0.34, 0, pitch, yawHome);
   }
   const avoid = obstacleClimb(input);
   if (controller.phase === "rth-retrace") {
