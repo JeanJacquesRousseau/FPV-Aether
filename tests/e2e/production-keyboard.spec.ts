@@ -184,4 +184,121 @@ test.describe("production keyboard and pad takeoff", () => {
     await expect.poll(async () => climbM(page, startZ), { timeout: 15000 }).toBeGreaterThan(1.5);
     await expect(page.getByTestId("osd-prompt")).not.toHaveText(/signal lost/i);
   });
+
+  test("mocked DS4 re-arms in Manual after a crash hold", async ({ page }) => {
+    test.setTimeout(120_000);
+    const pageErrors: string[] = [];
+    page.on("pageerror", (error) => pageErrors.push(error.message));
+    await page.addInitScript(() => {
+      const buttons = Array.from({ length: 18 }, () => ({ pressed: false, touched: false, value: 0 }));
+      const pad = {
+        id: "Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 09cc)",
+        index: 0,
+        connected: true,
+        mapping: "standard",
+        timestamp: 1,
+        axes: [0, 1, 0, 0],
+        buttons,
+      };
+      (window as unknown as { __mockPad: typeof pad }).__mockPad = pad;
+      navigator.getGamepads = () => [pad as unknown as Gamepad];
+    });
+    await page.goto(`${previewUrl}/`);
+    await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
+    await page.getByTestId("flight-mode-selector").selectOption("acro");
+    await page.getByTestId("fly-button").click();
+    await expect(page.getByTestId("osd")).toBeVisible();
+    await armMockPad(page);
+    await setMockPad(page, -1, false);
+    const startZ = await nedDownM(page);
+    await expect.poll(async () => climbM(page, startZ), { timeout: 15000 }).toBeGreaterThan(1.5);
+
+    await page.evaluate(() => {
+      const pad = (window as unknown as { __mockPad: { axes: number[]; timestamp: number } }).__mockPad;
+      pad.axes = [1, 1, 1, 0];
+      pad.timestamp += 1;
+    });
+    await expect.poll(async () => page.getByTestId("osd-prompt").innerText(), { timeout: 12_000 }).toMatch(/crash|tip/i);
+    const crashedAt = await page.evaluate(() => (window as unknown as { __AETHER_DEBUG__?: { simTimeS?: number } }).__AETHER_DEBUG__?.simTimeS ?? 0);
+    await page.waitForTimeout(3000);
+    const afterHold = await page.evaluate(() => (window as unknown as { __AETHER_DEBUG__?: { simTimeS?: number; envTimeS?: number } }).__AETHER_DEBUG__);
+    // Headless frames can drop catch-up time, but the crash hold must keep running.
+    expect(afterHold?.simTimeS ?? 0).toBeGreaterThan(crashedAt + 0.5);
+    expect(Math.abs((afterHold?.envTimeS ?? -1) - (afterHold?.simTimeS ?? 0))).toBeLessThanOrEqual(0.002);
+    expect(pageErrors).toEqual([]);
+
+    await page.evaluate(() => {
+      const pad = (window as unknown as { __mockPad: { axes: number[]; buttons: { pressed: boolean; value: number }[]; timestamp: number } }).__mockPad;
+      pad.axes = [0, 1, 0, 0];
+      pad.buttons[0]!.pressed = true;
+      pad.buttons[0]!.value = 1;
+      pad.timestamp += 1;
+    });
+    await expect.poll(async () => page.evaluate(() => (window as unknown as { __AETHER_DEBUG__?: { armed?: boolean } }).__AETHER_DEBUG__?.armed), { timeout: 8000 }).toBe(true);
+    await setMockPad(page, 1, false);
+    expect(pageErrors).toEqual([]);
+    // The wreck is still inverted, so reset to the pad and confirm lift-off still works.
+    await page.keyboard.press("Backspace");
+    await expect.poll(async () => page.getByTestId("osd-armed").innerText(), { timeout: 8000 }).toBe("Motors locked");
+    await setMockPad(page, 1, false);
+    await page.waitForTimeout(250);
+    await setMockPad(page, 1, true);
+    await expect.poll(async () => page.evaluate(() => (window as unknown as { __AETHER_DEBUG__?: { armed?: boolean } }).__AETHER_DEBUG__?.armed), { timeout: 8000 }).toBe(true);
+    await setMockPad(page, 1, false);
+    const resetZ = await nedDownM(page);
+    await setMockPad(page, -1, false);
+    await expect.poll(async () => climbM(page, resetZ), { timeout: 15000 }).toBeGreaterThan(1);
+    expect(pageErrors).toEqual([]);
+    await expect(page.getByTestId("osd-prompt")).not.toHaveText(/crash|tip/i);
+  });
+
+  test("disarmed aircraft does not slide on the spawn pad", async ({ page }) => {
+    test.setTimeout(60_000);
+    await page.goto(`${previewUrl}/`);
+    await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
+    await page.getByTestId("fly-button").click();
+    await expect(page.getByTestId("osd")).toBeVisible();
+    const start = await page.evaluate(() => (window as unknown as { __AETHER_DEBUG__?: { position?: { x: number; y: number } } }).__AETHER_DEBUG__?.position);
+    await page.waitForTimeout(2500);
+    const end = await page.evaluate(() => (window as unknown as { __AETHER_DEBUG__?: { position?: { x: number; y: number }; armed?: boolean } }).__AETHER_DEBUG__);
+    expect(end?.armed).toBe(false);
+    const dx = (end?.position?.x ?? 99) - (start?.x ?? 0);
+    const dy = (end?.position?.y ?? 99) - (start?.y ?? 0);
+    expect(Math.hypot(dx, dy)).toBeLessThan(0.25);
+  });
+
+  test("a Manual flip into the promenade crashes and disarms", async ({ page }) => {
+    test.setTimeout(90_000);
+    await page.addInitScript(() => {
+      const buttons = Array.from({ length: 18 }, () => ({ pressed: false, touched: false, value: 0 }));
+      const pad = {
+        id: "Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 09cc)",
+        index: 0,
+        connected: true,
+        mapping: "standard",
+        timestamp: 1,
+        axes: [0, 1, 0, 0],
+        buttons,
+      };
+      (window as unknown as { __mockPad: typeof pad }).__mockPad = pad;
+      navigator.getGamepads = () => [pad as unknown as Gamepad];
+    });
+    await page.goto(`${previewUrl}/`);
+    await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
+    await page.getByTestId("flight-mode-selector").selectOption("acro");
+    await page.getByTestId("fly-button").click();
+    await armMockPad(page);
+    const startZ = await nedDownM(page);
+    await setMockPad(page, -1, false);
+    await expect.poll(async () => climbM(page, startZ), { timeout: 15000 }).toBeGreaterThan(1.5);
+    await page.evaluate(() => {
+      const pad = (window as unknown as { __mockPad: { axes: number[]; timestamp: number } }).__mockPad;
+      pad.axes = [1, 1, 1, 0];
+      pad.timestamp += 1;
+    });
+    await expect.poll(async () => page.getByTestId("osd-prompt").innerText(), { timeout: 12_000 }).toMatch(/Aircraft crashed|Aircraft tipped over/);
+    await expect.poll(async () => page.evaluate(() => (window as unknown as { __AETHER_DEBUG__?: { armed?: boolean } }).__AETHER_DEBUG__?.armed)).toBe(false);
+    const panel = await page.getByTestId("osd-prompt").evaluate((el) => getComputedStyle(el).backgroundColor);
+    expect(panel).not.toBe("rgba(0, 0, 0, 0)");
+  });
 });

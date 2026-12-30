@@ -141,6 +141,20 @@ export function validateAircraftParams(a: unknown, opts: { allowExtraTopLevel?: 
       for (const k of ["roll", "pitch", "yaw"]) tuple4(pid, k, "control.pid", issues);
       num(pid, "levelP", "control.pid", 0, 200, issues);
     }
+    if (ctl.gps !== undefined) {
+      const gps = sub(ctl, "gps", "control", issues);
+      if (gps) {
+        num(gps, "verticalJerkMaxMps3", "control.gps", 1, 500, issues, true);
+        const d = gps.verticalDecelMaxMps2;
+        if (d !== undefined) {
+          if (isObj(d)) {
+            for (const m of ["cine", "normal", "sport"]) num(d, m, "control.gps.verticalDecelMaxMps2", 0.5, 8.5, issues, true);
+            for (const k of Object.keys(d)) if (!["cine", "normal", "sport"].includes(k))
+              issues.push({ path: `control.gps.verticalDecelMaxMps2.${k}`, message: "unknown GPS mode" });
+          } else num(gps, "verticalDecelMaxMps2", "control.gps", 0.5, 8.5, issues, true);
+        }
+      }
+    }
     if (typeof ctl.airmode !== "boolean") issues.push({ path: "control.airmode", message: "missing boolean" });
     num(ctl, "gyroLpfHz", "control", 0, 1000, issues);
   }

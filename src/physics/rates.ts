@@ -11,8 +11,11 @@ export {
   actualRates,
   applyDeadband,
   betaflightRates,
+  BETAFLIGHT_FREESTYLE_RATES,
+  DJI_FPV_STOCK_RATES,
   Rates,
   type AxisRates,
+  type RatePreset,
   type RatesType,
 } from "./ref/rates";
 

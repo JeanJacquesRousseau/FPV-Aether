@@ -17,8 +17,8 @@ export function loadCatalogCraft(id: string): AircraftParams {
   };
   const found = cat.aircraft.find((item) => item.id === id);
   if (!found) throw new Error(`missing catalog craft ${id}`);
-  const { catalog: _catalog, ...physics } = found;
-  return physics;
+  const { catalog, ...physics } = found;
+  return { ...physics, catalog } as AircraftParams;
 }
 
 export const P5 = loadCatalogCraft("iflight-nazgul-evoque-f5-v3");

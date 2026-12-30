@@ -105,3 +105,25 @@ export function isDualShock4(id: string): boolean {
   return (s.includes("054c") && (s.includes("05c4") || s.includes("09cc") || s.includes("0ba0")))
     || s.includes("dualshock 4") || s.includes("wireless controller");
 }
+
+/**
+ * Recommended PS4 DualShock 4 Mode 2 configuration for the DJI FPV per flight mode.
+ * - Normal / Sport: left stick Y is a centred climb-rate command (direct mapping; centre = 0.5 = hold altitude).
+ * - Manual (acro): spring-centred left stick defaults to centredHover at calibrated hoverThrottle
+ *   (callers may override throttleMode to "direct" or "incremental" if preferred).
+ * - Deadzone 0.06 absorbs typical DS4 potentiometer drift (~0.03-0.05) without losing fine control.
+ */
+export function djiFpvDs4Config(
+  mode: "normal" | "sport" | "acro" | "angle" = "normal",
+  hoverThrottle = 0.58,
+  manualThrottleMode: "centredHover" | "direct" | "incremental" = "centredHover",
+): GamepadConfig {
+  const gps = mode === "normal" || mode === "sport";
+  return {
+    ...DEFAULT_GAMEPAD_CONFIG,
+    deadzone: 0.06,
+    throttleMode: gps ? "direct" : manualThrottleMode,
+    hoverThrottle,
+    calibration: { lx: unit(), ly: unit(), rx: unit(), ry: unit() },
+  };
+}
