@@ -508,14 +508,12 @@ export async function startApp(): Promise<void> {
       const hint = input.getOsdHint();
       const processed = input.getLastProcessed();
       if (processed?.keyboardActive) keyboardActive = true;
-      const padActive = Boolean(processed?.raw.connected);
       const reconnectPrompt = hint === "CONNECT CONTROLLER / PRESS ANY BUTTON";
       const showConnect =
         reconnectPrompt &&
         flying &&
         !settingsOpen &&
         !input.isArmed() &&
-        !padActive &&
         !keyboardActive;
       if (showConnect) {
         inputHint.textContent = "Connect controller";
@@ -1062,26 +1060,45 @@ function renderAttributions(open: Attribution[], google: Attribution[]): void {
   const key = attributionKey(items);
   if (key === renderedAttributionKey) return;
   renderedAttributionKey = key;
+  const wasOpen = host.classList.contains("open");
   host.replaceChildren();
   if (items.length === 0) {
     host.classList.add("hidden");
+    host.classList.remove("open");
     return;
   }
   host.classList.remove("hidden");
+  host.classList.toggle("open", wasOpen);
+  const toggle = document.createElement("button");
+  toggle.type = "button";
+  toggle.className = "attribution-toggle";
+  toggle.dataset.testid = "attribution-toggle";
+  toggle.setAttribute("aria-label", "Map attribution");
+  toggle.setAttribute("aria-expanded", wasOpen ? "true" : "false");
+  toggle.textContent = "i";
+  toggle.addEventListener("click", (event) => {
+    event.stopPropagation();
+    const open = host.classList.toggle("open");
+    toggle.setAttribute("aria-expanded", open ? "true" : "false");
+  });
+  const detail = document.createElement("div");
+  detail.className = "attribution-detail";
   for (const item of items) {
     if (item.type === "image") {
       const img = document.createElement("img");
       img.src = item.url;
       img.alt = item.alt;
       img.height = 18;
-      host.append(img);
+      detail.append(img);
+      host.append(img.cloneNode(true));
     } else {
       const span = document.createElement("span");
       span.textContent = item.text;
-      host.append(span);
-      host.append(document.createTextNode(" · "));
+      detail.append(span);
+      detail.append(document.createTextNode(" · "));
     }
   }
+  host.append(toggle, detail);
 }
 
 function fillSelectors(

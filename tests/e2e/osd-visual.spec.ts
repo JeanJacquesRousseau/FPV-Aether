@@ -97,6 +97,7 @@ async function osdCall(page: Page, fn: string, arg?: unknown): Promise<void> {
 const VIEWPORTS = [
   { width: 1920, height: 1080 },
   { width: 1440, height: 810 },
+  { width: 844, height: 390 },
 ] as const;
 
 const LOOKS = ["dji", "analog"] as const;
