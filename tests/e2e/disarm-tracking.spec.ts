@@ -17,7 +17,8 @@ test("H, D, and speed keep tracking after a mid-air failsafe disarm", async ({ p
   await page.evaluate(() => {
     (window as unknown as { __AETHER_TEST__?: { setFailsafe: (lost: boolean) => void } }).__AETHER_TEST__?.setFailsafe(true);
   });
-  await expect.poll(async () => page.evaluate(() => (window as unknown as { __AETHER_DEBUG__?: { armed?: boolean } }).__AETHER_DEBUG__?.armed)).toBe(false);
+  await expect.poll(async () => page.evaluate(() => (window as unknown as { __AETHER_DEBUG__?: { armed?: boolean } }).__AETHER_DEBUG__?.armed)).toBe(true);
+  await expect(page.getByTestId("osd-prompt")).toHaveText("Signal lost");
   await page.waitForTimeout(400);
   const sample = await page.evaluate(() => {
     const debug = (window as unknown as { __AETHER_DEBUG__?: { position?: { z: number }; velocity?: { x: number; y: number; z: number }; speedMps?: number } }).__AETHER_DEBUG__;

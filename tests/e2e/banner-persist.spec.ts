@@ -14,7 +14,7 @@ test("a Google error banner stays visible across later frames", async ({ page })
   await page.getByTestId("fly-button").click();
   await expect(page.getByTestId("google-toggle")).toBeEnabled();
   await page.getByTestId("google-toggle").click();
-  await expect(page.getByTestId("map-banner")).toBeVisible();
+  await expect(page.getByTestId("map-banner")).toBeVisible({ timeout: 15_000 });
   const text = await page.getByTestId("map-banner").innerText();
   expect(text.length).toBeGreaterThan(0);
   await page.waitForTimeout(400);

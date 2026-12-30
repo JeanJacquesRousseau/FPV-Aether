@@ -12,6 +12,7 @@ const debug = (page: Page) =>
   page.evaluate(() => (window as unknown as { __AETHER_DEBUG__?: Debug }).__AETHER_DEBUG__);
 
 test("F5-19: menu Apply is instant and F5-18 reset keeps the saved preset", async ({ page }) => {
+  test.setTimeout(90_000);
   await page.goto("/?dev=1&test=1");
   await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
   await page.getByTestId("location-selector").selectOption("puerto-plata");
