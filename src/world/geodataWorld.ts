@@ -245,7 +245,7 @@ export class GeodataWorld implements World {
       prepareCollisionRoot(this.collisionStructures);
       prepareCollisionRoot(this.collisionNed);
       const sea = this.manifest?.bounds?.playable?.ned;
-      if (sea && this.grid) this.visualRoot.add(openSeaPlane(sea, this.grid.originElev));
+      if (sea && this.grid) this.visualRoot.add(openSeaPlane(sea, this.grid));
     }
     mark("load-done");
 
@@ -1296,17 +1296,42 @@ function buildingMesh(packed: NonNullable<PackedChunk["buildings"]>, materialNam
 
 function openSeaPlane(
   box: { minNorth: number; maxNorth: number; minEast: number; maxEast: number },
-  originElev: number,
+  grid: TerrainGrid,
 ): THREE.Mesh {
-  const positions = [
-    box.minNorth, box.minEast, originElev,
-    box.maxNorth, box.minEast, originElev,
-    box.maxNorth, box.maxEast, originElev,
-    box.minNorth, box.maxEast, originElev,
-  ];
+  // Keep the open-sea sheet outside the detailed heightfield. Inside that grid the
+  // chunk water meshes already draw the mapped sea, and a box-wide plane would sit
+  // under the Malecón even when depth testing hides it.
+  const demMinN = grid.minNorth;
+  const demMinE = grid.minEast;
+  const demMaxN = grid.minNorth + (grid.rows - 1) * grid.cellM;
+  const demMaxE = grid.minEast + (grid.cols - 1) * grid.cellM;
+  const overlapM = 2;
+  const rects: Array<[number, number, number, number]> = [];
+  if (box.maxNorth > demMaxN) {
+    rects.push([Math.max(box.minNorth, demMaxN - overlapM), box.maxNorth, box.minEast, box.maxEast]);
+  }
+  if (box.minNorth < demMinN) {
+    rects.push([box.minNorth, Math.min(box.maxNorth, demMinN + overlapM), box.minEast, box.maxEast]);
+  }
+  const midMinN = Math.max(box.minNorth, demMinN);
+  const midMaxN = Math.min(box.maxNorth, demMaxN);
+  if (midMaxN > midMinN && box.maxEast > demMaxE) {
+    rects.push([midMinN, midMaxN, Math.max(box.minEast, demMaxE - overlapM), box.maxEast]);
+  }
+  if (midMaxN > midMinN && box.minEast < demMinE) {
+    rects.push([midMinN, midMaxN, box.minEast, Math.min(box.maxEast, demMinE + overlapM)]);
+  }
+  const positions: number[] = [];
+  const indices: number[] = [];
+  for (const [minN, maxN, minE, maxE] of rects) {
+    if (maxN - minN < 1 || maxE - minE < 1) continue;
+    const base = positions.length / 3;
+    positions.push(minN, minE, grid.originElev, maxN, minE, grid.originElev, maxN, maxE, grid.originElev, minN, maxE, grid.originElev);
+    indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+  }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
-  geometry.setIndex([0, 1, 2, 0, 2, 3]);
+  geometry.setIndex(indices);
   geometry.computeVertexNormals();
   const material = new THREE.MeshStandardMaterial({ color: 0x1a5f86, roughness: 0.18, metalness: 0.04, side: THREE.DoubleSide });
   material.name = "water";
