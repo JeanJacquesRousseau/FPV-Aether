@@ -89,9 +89,9 @@ describe("QA df4ab11 re-review", () => {
     const sample = world.sampleGround(-6.5, 15.6);
     const hit = world.queryCollision({ x: -6.5, y: 15.6, z: -20 }, { x: 0, y: 0, z: 1 }, 40);
     expect(hit?.surface).toBe("landmark");
-    expect(elevation(hit!.point.z)).toBeCloseTo(11.675, 2);
+    expect(elevation(hit!.point.z)).toBeCloseTo(18.4, 2);
     expect(sample.loaded && sample.surface).toBe("landmark");
-    expect(sample.loaded && sample.down !== null ? elevation(sample.down) : NaN).toBeCloseTo(11.675, 2);
+    expect(sample.loaded && sample.down !== null ? elevation(sample.down) : NaN).toBeCloseTo(18.4, 2);
     world.unload();
   }, 60_000);
 

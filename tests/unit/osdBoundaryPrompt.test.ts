@@ -30,4 +30,10 @@ describe("Malecón boundary OSD prompt", () => {
     const backIn = promptAt(0, 0);
     expect(backIn).toBeNull();
   });
+
+  it("shows Map boundary while the hard hold is active", () => {
+    const held = promptAt(box.maxNorth + 4, 0);
+    expect(held?.text).toBe("Map boundary");
+    expect(held?.tone).toBe("warn");
+  });
 });

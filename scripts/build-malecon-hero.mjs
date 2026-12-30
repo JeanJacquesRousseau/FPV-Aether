@@ -540,8 +540,8 @@ async function main() {
     deckM,
     props,
     landmarks: [
-      { id: "fortaleza", kind: "fort", ring: fortRing, heightM: 7, heightEstimated: true, wallHeightM: 7 },
-      { id: "lighthouse", kind: "lighthouse", north: lightNed.north, east: lightNed.east, heightM: 18, heightEstimated: true },
+      { id: "fortaleza", kind: "fort", ring: fortRing, heightM: 9, heightEstimated: true, wallHeightM: 9 },
+      { id: "lighthouse", kind: "lighthouse", north: lightNed.north, east: lightNed.east, heightM: 24, heightEstimated: true },
       { id: "amphitheatre", kind: "monument", ...( () => { const el = byId.get(543015488); const p = el.geometry[0]; const ned = geoToNed(p.lat, p.lon); return { north: ned.north, east: ned.east }; })() },
     ],
     backdrop: {

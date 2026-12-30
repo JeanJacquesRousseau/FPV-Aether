@@ -158,6 +158,7 @@ describe("Malecón hero acceptance", () => {
     expect(soft.clamped).toBe(false);
     const hard = applyFlightBounds({ x: -2400, y: 0, z: -10 }, { x: -6, y: 2, z: 0 });
     expect(hard.clamped).toBe(true);
+    expect(hard.warning).toBe("Map boundary");
     expect(hard.position.x).toBe(RELEASE_PROFILE.bounds.playable.minNorth);
     expect(hard.velocity.x).toBe(0);
     expect(hard.velocity.y).toBe(2);
