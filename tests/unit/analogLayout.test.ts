@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { analogCanvasSize, analogSlotsCollide, planAnalogLayout } from "../../src/ui/osd/analogLayout";
+import { analogCanvasSize, analogSlotsCollide, chooseAnalogGrid, planAnalogLayout } from "../../src/ui/osd/analogLayout";
 
 const sample = {
   mode: "N",
@@ -25,6 +25,17 @@ describe("analog character grid", () => {
     expect(analogCanvasSize(1920)).toEqual({ cols: 50, rows: 18 });
   });
 
+  it("keeps analog glyphs at an integer scale of at least 2 when the frame allows", () => {
+    expect(chooseAnalogGrid(1920, 1080).scale).toBeGreaterThanOrEqual(2);
+    const small = chooseAnalogGrid(693, 390, 134);
+    expect(small.scale).toBeGreaterThanOrEqual(2);
+    expect(small.cols * (12 * small.scale + 1)).toBeLessThanOrEqual(693);
+    expect(small.rows * (18 * small.scale + 1)).toBeLessThanOrEqual(390);
+    const toolbar = chooseAnalogGrid(640, 360, 56);
+    expect(toolbar.scale).toBeGreaterThanOrEqual(2);
+    expect(toolbar.compact).toBe(true);
+  });
+
   it("keeps a blank column between bottom-row fields on both canvases", () => {
     for (const width of [693, 1920]) {
       const grid = analogCanvasSize(width);
@@ -41,6 +52,11 @@ describe("analog character grid", () => {
       expect(home && timer && timer.col - (home.col + home.text.length)).toBeGreaterThanOrEqual(1);
       expect(timer && battery && battery.col - (timer.col + timer.text.length)).toBeGreaterThanOrEqual(1);
     }
+    const compact = planAnalogLayout({ ...sample, cols: 30, rows: 9, showLinkStats: true, compact: true });
+    expect(analogSlotsCollide(compact)).toEqual([]);
+    expect(compact.some((slot) => slot.id === "analog-bitrate")).toBe(false);
+    const narrow = planAnalogLayout({ ...sample, cols: 24, rows: 6, showLinkStats: false, compact: true });
+    expect(analogSlotsCollide(narrow)).toEqual([]);
   });
 
   it("drops bitrate and latency on the 30-column canvas", () => {

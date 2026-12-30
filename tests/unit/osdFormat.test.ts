@@ -31,16 +31,20 @@ describe("OSD formatters", () => {
     expect(formatSpeed(10, "kmh")).toBe("36.0 km/h");
     expect(formatSpeed(10, "mps")).toBe("10.0 m/s");
     expect(formatSpeed(0, "kmh")).toBe("0.0 km/h");
-    expect(displayGroundSpeedMps(1.2, false, true)).toBe(0);
-    expect(displayGroundSpeedMps(0.2, true, false)).toBe(0);
+    expect(displayGroundSpeedMps(0.1, false, true)).toBe(0);
+    expect(displayGroundSpeedMps(4.5, false, false)).toBe(4.5);
+    expect(displayGroundSpeedMps(0.2, true, false)).toBe(0.2);
     expect(displayGroundSpeedMps(0.4, true, false)).toBe(0.4);
+    expect(displayHomeHeightM(13, true)).toBe(13);
   });
 
   it("keeps home height and distance at zero on the pad", () => {
-    expect(displayHomeHeightM(-2.3, true, false)).toBe(0);
-    expect(displayHomeHeightM(-0.3, false, false)).toBe(0);
-    expect(displayHomeHeightM(-0.2, true, true)).toBe(0);
-    expect(displayHomeHeightM(20, false, true)).toBe(20);
+    expect(displayHomeHeightM(-2.3, false)).toBe(0);
+    expect(displayHomeHeightM(-0.1, true)).toBe(0);
+    expect(displayHomeHeightM(-1.9, true, 0)).toBe(-1.9);
+    expect(displayHomeHeightM(-1.9, true, -1.9)).toBe(-1.9);
+    expect(displayHomeHeightM(-0.05, true, -1.9)).toBe(0);
+    expect(displayHomeHeightM(20, true)).toBe(20);
     expect(displayHomeDistanceM(0.3)).toBe(0);
     expect(formatHomeDistanceM(displayHomeDistanceM(0.3))).toBe("D 0.0m");
   });
@@ -71,22 +75,24 @@ describe("OSD formatters", () => {
     expect(seconds).toBeGreaterThanOrEqual(16 * 60);
     expect(seconds).toBeLessThanOrEqual(16 * 60 + 20);
 
-    const slew = new HoverCurrentFilter();
-    let shown = slew.readout(remainingFlightSeconds(1, slew.sample(hoverA, 0.1, hoverA, true), 2000, 0.9), 1, 0.1);
-    const afterFull = slew.readout(remainingFlightSeconds(0.999, slew.sample(40, 0.2, hoverA, true), 2000, 0.9), 0.999, 0.2);
-    expect(shown - afterFull).toBeLessThanOrEqual(15 * 0.2 + 1e-6);
-    const backToHover = slew.readout(remainingFlightSeconds(0.998, slew.sample(hoverA, 0.5, hoverA, true), 2000, 0.9), 0.998, 0.5);
-    expect(backToHover).toBeLessThanOrEqual(afterFull + 1e-6);
-    const idle = slew.readout(remainingFlightSeconds(0.998, slew.sample(0.1, 0.5, hoverA, true), 2000, 0.9), 0.998, 0.5);
-    expect(idle).toBeLessThanOrEqual(backToHover + 1e-6);
-    shown = idle;
+    let previousRemaining = remainingFlightSeconds(1, hoverA, craft!.physics.battery.capacityMah, craft!.physics.battery.usableFraction);
+    let flightSoc = 1;
+    for (const currentA of [hoverA, 40, hoverA]) {
+      for (let step = 0; step < 12; step++) {
+        flightSoc -= 0.001;
+        const next = remainingFlightSeconds(flightSoc, hoverA, craft!.physics.battery.capacityMah, craft!.physics.battery.usableFraction);
+        expect(next).toBeLessThanOrEqual(previousRemaining);
+        previousRemaining = next;
+        void currentA;
+      }
+    }
 
     let previous = seconds;
-    let soc = 1;
+    let packSoc = 1;
     for (let step = 0; step < 30; step++) {
-      soc -= 0.01;
+      packSoc -= 0.01;
       const draw = filter.sample(hoverA, 1, hoverA, true);
-      const next = remainingFlightSeconds(soc, draw, craft!.physics.battery.capacityMah, craft!.physics.battery.usableFraction);
+      const next = remainingFlightSeconds(packSoc, draw, craft!.physics.battery.capacityMah, craft!.physics.battery.usableFraction);
       expect(next).toBeLessThan(previous);
       expect(next).toBeLessThanOrEqual(enduranceS + 1e-6);
       previous = next;

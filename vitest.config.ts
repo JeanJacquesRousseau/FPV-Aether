@@ -13,5 +13,7 @@ export default defineConfig({
     setupFiles: ["tests/setup/resetInputState.ts"],
     // Map loads and chunk builds sit near Vitest's 5 s default on a busy runner.
     testTimeout: 20_000,
+    // The workerd map-binary check builds dist-cf and starts Miniflare.
+    hookTimeout: 120_000,
   },
 });
