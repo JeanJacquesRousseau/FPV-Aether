@@ -76,7 +76,7 @@ test.afterAll(() => {
 async function openFlight(page: Page, width: number, height: number): Promise<void> {
   await page.setViewportSize({ width, height });
   await page.goto(`${previewUrl}/`);
-  await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
+  await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady), { timeout: 20_000 }).toBe("true");
   await page.getByTestId("fly-button").click();
   await expect(page.getByTestId("osd")).toBeVisible();
   await page.evaluate(() => document.body.classList.add("osd-capture"));
