@@ -102,7 +102,7 @@ Frame: 16:9, letterboxed and centered. Pixel scale targets 1920×1080 and 1440×
 | `osd-home-dist` | 24.5 | 93.8 | left | 2.6% | white | `D 120m` | measured labels |
 | `osd-home-arrow` | 6.0 | 58.0 | center | 2.8% | white | rotating arrow + `H` | measured park position; bearing is live |
 | `osd-gps` | 63.8 | 93.6 | left | 2.4% | white | `20` | estimated |
-| `osd-signal` | 69.6 | 93.6 | left | 2.4% | white | 0–4 bars | measured icon; bar count estimated |
+| `osd-signal` | 68.4 | 93.6 | left | 2.4% | white | 0–4 bars | measured icon; bar count estimated |
 | `osd-bitrate` | 81.5 | 88.6 | left | 2.1% | white | `49.6Mbps` | S4/S7 |
 | `osd-latency` | 90.4 | 88.6 | left | 2.1% | white | `28ms` | S7/S8 |
 | `osd-timer` | 76.0 | 93.8 | left | 2.5% | white | `17'02"` remaining by default; elapsed is a setting | pattern measured; S1 item 9 is remaining time |
