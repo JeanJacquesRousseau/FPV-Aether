@@ -90,12 +90,17 @@ export function buildTerrainSurfaces(
   size: number,
   isWater: (north: number, east: number, elevationM: number) => boolean,
   cellDivisor = 1,
+  sampleHeight: (north: number, east: number) => number = (north, east) => sampleTerrainHeight(grid, north, east) ?? grid.originElev,
+  maxN = minN + size,
+  maxE = minE + size,
 ): { land: THREE.Mesh | null; water: THREE.Mesh | null } {
-  // A divisor of 2 keeps the rendered plane within 0.1 m of the bilinear heightfield.
+  // A divisor of 3 keeps the rendered plane within 0.1 m of the bilinear heightfield.
   // Land and water share one classified grid so shoreline tests run once.
   const cell = grid.cellM / cellDivisor;
-  const cols = Math.ceil(size / cell) + 1;
-  const rows = Math.ceil(size / cell) + 1;
+  const spanN = Math.max(0, maxN - minN);
+  const spanE = Math.max(0, maxE - minE);
+  const cols = Math.ceil(spanE / cell) + 1;
+  const rows = Math.ceil(spanN / cell) + 1;
   const norths: number[] = [];
   const easts: number[] = [];
   const heights: number[] = [];
@@ -110,10 +115,10 @@ export function buildTerrainSurfaces(
     return wet;
   };
   for (let r = 0; r < rows; r++) {
-    const north = minN + r * cell;
+    const north = Math.min(maxN, minN + r * cell);
     for (let c = 0; c < cols; c++) {
-      const east = minE + c * cell;
-      const height = sampleTerrainHeight(grid, north, east) ?? grid.originElev;
+      const east = Math.min(maxE, minE + c * cell);
+      const height = sampleHeight(north, east);
       norths.push(north);
       easts.push(east);
       heights.push(height);
@@ -123,7 +128,7 @@ export function buildTerrainSurfaces(
   const landIndex: number[] = [];
   const waterIndex: number[] = [];
   const addVertex = (north: number, east: number) => {
-    const height = sampleTerrainHeight(grid, north, east) ?? grid.originElev;
+    const height = sampleHeight(north, east);
     norths.push(north);
     easts.push(east);
     heights.push(height);
@@ -145,7 +150,7 @@ export function buildTerrainSurfaces(
     }
     const north = (norths[ia]! + norths[ib]! + norths[ic]!) / 3;
     const east = (easts[ia]! + easts[ib]! + easts[ic]!) / 3;
-    const height = sampleTerrainHeight(grid, north, east) ?? grid.originElev;
+    const height = sampleHeight(north, east);
     if (wetAt(north, east, height)) waterIndex.push(ia, ib, ic);
     else landIndex.push(ia, ib, ic);
   };

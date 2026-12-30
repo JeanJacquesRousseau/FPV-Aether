@@ -48,10 +48,11 @@ async function loadWorld(): Promise<GeodataWorld> {
 
 async function stream(world: GeodataWorld, north: number, east: number): Promise<void> {
   world.setStreamingFocus({ x: north, y: east, z: -20 }, { x: 0, y: 0, z: 0 });
-  world.update(new THREE.PerspectiveCamera());
-  await Promise.resolve();
-  await Promise.resolve();
-  world.update(new THREE.PerspectiveCamera());
+  for (let i = 0; i < 12; i++) {
+    world.update(new THREE.PerspectiveCamera());
+    await Promise.resolve();
+    if (world.sampleGround(north, east).loaded) return;
+  }
 }
 
 function densify(ring: Array<[number, number]>, stepM: number): Array<{ north: number; east: number }> {
@@ -67,6 +68,117 @@ function densify(ring: Array<[number, number]>, stepM: number): Array<{ north: n
     }
   }
   return points;
+}
+
+function groundMeshes(root: THREE.Object3D): THREE.Object3D[] {
+  const meshes: THREE.Object3D[] = [];
+  root.traverse((object) => {
+    const name = object.name || "";
+    if (
+      name.startsWith("terrain-") ||
+      name.startsWith("water-") ||
+      name === "malecon-backdrop" ||
+      name === "malecon-open-sea"
+    ) {
+      meshes.push(object);
+    }
+  });
+  return meshes;
+}
+
+const meshBuckets = new WeakMap<THREE.Mesh, Map<string, number[]>>();
+
+function bucketKey(north: number, east: number): string {
+  return `${Math.floor(north / 8)}_${Math.floor(east / 8)}`;
+}
+
+function bucketsFor(mesh: THREE.Mesh): Map<string, number[]> {
+  const cached = meshBuckets.get(mesh);
+  if (cached) return cached;
+  const buckets = new Map<string, number[]>();
+  const pos = mesh.geometry.getAttribute("position");
+  const index = mesh.geometry.getIndex();
+  const triCount = index ? index.count / 3 : pos.count / 3;
+  for (let tri = 0; tri < triCount; tri++) {
+    const ids = index
+      ? [index.getX(tri * 3), index.getX(tri * 3 + 1), index.getX(tri * 3 + 2)]
+      : [tri * 3, tri * 3 + 1, tri * 3 + 2];
+    const norths = ids.map((id) => pos.getX(id));
+    const easts = ids.map((id) => pos.getY(id));
+    const minN = Math.min(...norths);
+    const maxN = Math.max(...norths);
+    const minE = Math.min(...easts);
+    const maxE = Math.max(...easts);
+    for (let n = Math.floor(minN / 8); n <= Math.floor(maxN / 8); n++) {
+      for (let e = Math.floor(minE / 8); e <= Math.floor(maxE / 8); e++) {
+        const key = `${n}_${e}`;
+        const list = buckets.get(key) ?? [];
+        list.push(tri);
+        buckets.set(key, list);
+      }
+    }
+  }
+  meshBuckets.set(mesh, buckets);
+  return buckets;
+}
+
+function sampleMesh(mesh: THREE.Mesh, north: number, east: number): number | null {
+  const pos = mesh.geometry.getAttribute("position");
+  const index = mesh.geometry.getIndex();
+  const tris = bucketsFor(mesh).get(bucketKey(north, east)) ?? [];
+  for (const tri of tris) {
+    const ids = index
+      ? [index.getX(tri * 3), index.getX(tri * 3 + 1), index.getX(tri * 3 + 2)]
+      : [tri * 3, tri * 3 + 1, tri * 3 + 2];
+    const ax = pos.getX(ids[0]!), ay = pos.getY(ids[0]!);
+    const bx = pos.getX(ids[1]!), by = pos.getY(ids[1]!);
+    const cx = pos.getX(ids[2]!), cy = pos.getY(ids[2]!);
+    const v0x = cx - ax, v0y = cy - ay;
+    const v1x = bx - ax, v1y = by - ay;
+    const v2x = north - ax, v2y = east - ay;
+    const dot00 = v0x * v0x + v0y * v0y;
+    const dot01 = v0x * v1x + v0y * v1y;
+    const dot02 = v0x * v2x + v0y * v2y;
+    const dot11 = v1x * v1x + v1y * v1y;
+    const dot12 = v1x * v2x + v1y * v2y;
+    const denom = dot00 * dot11 - dot01 * dot01;
+    if (Math.abs(denom) < 1e-8) continue;
+    const inv = 1 / denom;
+    const u = (dot11 * dot02 - dot01 * dot12) * inv;
+    const v = (dot00 * dot12 - dot01 * dot02) * inv;
+    if (u < -1e-4 || v < -1e-4 || u + v > 1 + 1e-4) continue;
+    const down = pos.getZ(ids[0]!) * (1 - u - v) + pos.getZ(ids[2]!) * u + pos.getZ(ids[1]!) * v;
+    return ORIGIN_ELEV_M - down;
+  }
+  return null;
+}
+
+function firstGroundHit(
+  meshes: THREE.Object3D[],
+  north: number,
+  east: number,
+): { elevationM: number; water: boolean; name: string } | null {
+  const chunk = `${Math.floor(north / 512)}_${Math.floor(east / 512)}`;
+  // Chunk ids can be negative, so match the full surface name.
+  const detail = meshes.filter((mesh) => mesh.name === `terrain-${chunk}` || mesh.name === `water-${chunk}`) as THREE.Mesh[];
+  const terrain = detail.find((mesh) => mesh.name.startsWith("terrain-"));
+  const water = detail.find((mesh) => mesh.name.startsWith("water-"));
+  if (terrain) {
+    const elevationM = sampleMesh(terrain, north, east);
+    if (elevationM !== null) return { elevationM, water: false, name: terrain.name };
+  }
+  if (water) {
+    const elevationM = sampleMesh(water, north, east);
+    if (elevationM !== null) return { elevationM, water: true, name: water.name };
+  }
+  const backdrop = meshes.find((mesh) => mesh.name === "malecon-backdrop") as THREE.Mesh | undefined;
+  const sea = meshes.find((mesh) => mesh.name === "malecon-open-sea") as THREE.Mesh | undefined;
+  const backdropM = backdrop ? sampleMesh(backdrop, north, east) : null;
+  const seaM = sea ? sampleMesh(sea, north, east) : null;
+  if (backdropM !== null && backdropM > 0) return { elevationM: backdropM, water: false, name: "malecon-backdrop" };
+  if (seaM !== null) return { elevationM: seaM, water: true, name: "malecon-open-sea" };
+  if (backdropM !== null) return { elevationM: backdropM, water: backdropM <= 0, name: "malecon-backdrop" };
+  return null;
 }
 
 function firstRenderHit(
@@ -139,7 +251,7 @@ describe("Malecón shore stays dry", () => {
       expect(normal.getZ(i), "open-sea sheet must face up").toBeLessThan(-0.9);
     }
     world.unload();
-  });
+  }, 60_000);
 
   it("keeps backdrop land above 0.5 m drawn above the sea", async () => {
     const world = await loadWorld();
@@ -261,7 +373,7 @@ describe("Malecón shore stays dry", () => {
 
     env.dispose();
     world.unload();
-  }, 60_000);
+  }, 120_000);
 
   it("keeps promenade and old-town streets at least 1 m above the sea", async () => {
     const world = await loadWorld();
@@ -294,5 +406,65 @@ describe("Malecón shore stays dry", () => {
     }
     expect(checked).toBeGreaterThanOrEqual(50);
     world.unload();
-  }, 120_000);
+  }, 180_000);
+
+  it("keeps render and collision height and class in parity across the playable box", async () => {
+    const world = await loadWorld();
+    const visual = world.getRoot().getObjectByName("geodata-visual");
+    expect(visual).toBeTruthy();
+    visual!.updateMatrixWorld(true);
+    let grounds = groundMeshes(visual!);
+    const streamed = new Set<string>();
+    let checked = 0;
+    let eastChecked = 0;
+    const check = async (north: number, east: number) => {
+      const key = `${Math.floor(north / 512)}_${Math.floor(east / 512)}`;
+      if (!streamed.has(key)) {
+        await stream(world, north, east);
+        visual!.updateMatrixWorld(true);
+        grounds = groundMeshes(visual!);
+        streamed.add(key);
+      }
+      const ground = world.groundClass(north, east);
+      const hit = firstGroundHit(grounds, north, east);
+      expect(hit, `${north},${east} ground render hit`).toBeTruthy();
+      const terrainM = world.getTerrainElevationM(north, east);
+      // The coastal rule flips at 0.25 m, and a triangle is classed from its centroid.
+      // Near that line the mesh can show the other class while the land height still matches.
+      const coastalBand = terrainM <= 0.35 && (hit!.water || hit!.elevationM <= 0.35);
+      expect(
+        hit!.water === ground.water || coastalBand,
+        `${north},${east} class render=${hit!.water} collision=${ground.water} terrain=${terrainM}`,
+      ).toBe(true);
+      if (!hit!.water && !ground.water) {
+        expect(Math.abs(hit!.elevationM - ground.elevationM), `${north},${east} land height render=${hit!.elevationM} collision=${ground.elevationM}`).toBeLessThanOrEqual(0.1);
+      } else if (!hit!.water && ground.water) {
+        expect(Math.abs(hit!.elevationM - terrainM), `${north},${east} coastal land height`).toBeLessThanOrEqual(0.1);
+      } else if (hit!.water && ground.water) {
+        expect(Math.abs(hit!.elevationM - ground.elevationM), `${north},${east} water height ${hit!.name}`).toBeLessThanOrEqual(0.1);
+      }
+      checked += 1;
+    };
+    for (let north = -2341; north <= 1900; north += 10) {
+      for (let east = -1900; east <= 3000; east += 10) {
+        await check(north, east);
+      }
+    }
+    for (const [north, east] of [
+      [-1371, 2379],
+      [-1371, 2389],
+      [-1371, 2399],
+    ] as Array<[number, number]>) {
+      await check(north, east);
+    }
+    for (let north = -1421; north <= -1251; north += 10) {
+      for (let east = 2159; east <= 2519; east += 10) {
+        await check(north, east);
+        eastChecked += 1;
+      }
+    }
+    expect(eastChecked).toBeGreaterThanOrEqual(44);
+    expect(checked).toBeGreaterThan(1000);
+    world.unload();
+  }, 300_000);
 });

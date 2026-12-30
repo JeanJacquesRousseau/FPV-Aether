@@ -451,6 +451,13 @@ export class GeodataWorld implements World {
     return this.buildings;
   }
 
+  /** Ground height MSL and water class shared by chunk meshes and collision. */
+  groundClass(north: number, east: number): { elevationM: number; water: boolean } {
+    const elevationM = this.surfaceHeightM(north, east);
+    const water = this.isWaterAt(north, east, elevationM);
+    return { elevationM: water ? 0 : elevationM, water };
+  }
+
   sampleGround(north: number, east: number): GroundSample {
     const id = chunkIdFor(north, east, this.manifest?.chunkSizeM ?? CHUNK_SIZE_M);
     if (this.openSea(north, east)) {
@@ -628,8 +635,21 @@ export class GeodataWorld implements World {
     const minN = (ns ?? 0) * size;
     const minE = (es ?? 0) * size;
     const waterAt = (north: number, east: number, elevationM: number) => this.isWaterAt(north, east, elevationM);
-    const surfaces = buildTerrainSurfaces(this.grid, minN, minE, size, waterAt, 2);
-    const collisionSurfaces = buildTerrainSurfaces(this.grid, minN, minE, size, waterAt, 1);
+    const heightAt = (north: number, east: number) => this.surfaceHeightM(north, east);
+    // Chunks may overlap the heightfield and still extend past it. Build only the
+    // detailed grid; outside it the backdrop and open sea are the rendered ground.
+    const demMaxN = this.grid.minNorth + (this.grid.rows - 1) * this.grid.cellM;
+    const demMaxE = this.grid.minEast + (this.grid.cols - 1) * this.grid.cellM;
+    const clipMinN = Math.max(minN, this.grid.minNorth);
+    const clipMinE = Math.max(minE, this.grid.minEast);
+    const clipMaxN = Math.min(minN + size, demMaxN);
+    const clipMaxE = Math.min(minE + size, demMaxE);
+    if (clipMaxN - clipMinN < 1 || clipMaxE - clipMinE < 1) {
+      this.loadedChunks.add(id);
+      return;
+    }
+    const surfaces = buildTerrainSurfaces(this.grid, clipMinN, clipMinE, size, waterAt, 3, heightAt, clipMaxN, clipMaxE);
+    const collisionSurfaces = buildTerrainSurfaces(this.grid, clipMinN, clipMinE, size, waterAt, 1, heightAt, clipMaxN, clipMaxE);
     if (surfaces.land) {
       surfaces.land.name = `terrain-${id}`;
       surfaces.land.userData.surface = "terrain";
@@ -990,6 +1010,15 @@ export class GeodataWorld implements World {
     // Same split as buildMaleconHero: (i, i+1, i+cols) and (i+1, i+cols+1, i+cols).
     if (first) return h00 * (1 - tx - ty) + h10 * tx + h01 * ty;
     return h10 * (1 - ty) + h11 * (tx + ty - 1) + h01 * (1 - tx);
+  }
+
+  /** Height MSL shared by chunk meshes and collision. */
+  private surfaceHeightM(north: number, east: number): number {
+    if (!this.grid) return 0;
+    const dem = sampleTerrainHeight(this.grid, north, east);
+    if (dem !== null) return dem;
+    const backdrop = this.renderedBackdropHeight(north, east) ?? this.backdropHeight(north, east);
+    return backdrop ?? 0;
   }
 
   private groundDownAt(north: number, east: number): number | null {
