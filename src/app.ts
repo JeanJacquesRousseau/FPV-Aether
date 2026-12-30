@@ -35,6 +35,8 @@ import {
   locationHints,
 } from "./environment/worldBridge";
 import { beginFlight, shouldAdvanceFlight } from "./sim/flightGate";
+import { FailsafeRthController } from "./sim/failsafeRth";
+import { LinkQualityTracker, type LinkQualitySample } from "./sim/linkQuality";
 import { PHYSICS_DT, SimulationLoop } from "./sim/loop";
 import { requireElement } from "./ui/dom";
 import { DebugOverlay } from "./ui/debugOverlay";
@@ -136,7 +138,18 @@ export async function startApp(): Promise<void> {
   let pointerY = window.innerHeight;
   let chromeRevealedUntil = 0;
   let forcedSignalLoss = false;
+  let forcedLinkQuality: number | null = null;
+  let forcedVideoQuality: number | null = null;
+  const testMode = new URLSearchParams(window.location.search).get("test") === "1";
   let renderFrozen = false;
+  const linkTracker = new LinkQualityTracker();
+  const failsafeRth = new FailsafeRthController();
+  let lastLink: LinkQualitySample = linkTracker.snapshot();
+  let lastLinkSimTime = -1;
+  let lastFailsafePrompt: "lost-rth" | "rth-cancel" | "hover" | "land" | null = null;
+  let rthSavedMode: string | null = null;
+  let lastFailsafeArmed = false;
+  const flightRoute: { x: number; y: number; z: number }[] = [];
   let flying = false;
   let paused = false;
   let notLevelPrompt = false;
@@ -383,17 +396,7 @@ export async function startApp(): Promise<void> {
         world.isCollisionReady(preview.position) &&
         world.getGroundDown(preview.position.x, preview.position.y) !== null;
       if (!paused && shouldAdvanceFlight(flying, worldReady)) {
-        loop.advance(frameDt, () => {
-          const command = input.sample(PHYSICS_DT);
-          return {
-            throttle: command.throttle,
-            roll: command.roll,
-            pitch: command.pitch,
-            yaw: command.yaw,
-            armed: input.isArmed(),
-            environment: envModel,
-          };
-        });
+        loop.advance(frameDt, sampleFlightInputs);
       } else {
         input.sample(PHYSICS_DT);
         if (flying && loop && !paused) beginFlight(loop);
@@ -407,7 +410,7 @@ export async function startApp(): Promise<void> {
         rig.toggle();
         syncCameraButton();
       }
-      if (events.debugToggle) debug.toggle();
+      if (events.debugToggle && devCatalog) debug.toggle();
       if (events.hudToggle) {
         settings.osdVisible = !settings.osdVisible;
         saveSettings(store, settings);
@@ -503,7 +506,15 @@ export async function startApp(): Promise<void> {
             ? notLevelHint(input)
             : osdHint(model.getCrashHint?.() ?? boundaryHint ?? input.getOsdHint()),
           horizon: cameraHorizon(rig, osdFrame()),
-          signalLost: forcedSignalLoss || input.isFailsafe(),
+          signalLost: forcedSignalLoss || lastLink.lost || input.isPadLost(),
+          weakSignal: lastLink.weak && !lastLink.lost && !input.isPadLost(),
+          controllerDisconnected: input.isPadLost(),
+          controllerReconnected: (input.consumeReconnectPrompt() || input.isThrottleGated()) && !input.isPadLost(),
+          rthCancelHint: lastFailsafePrompt === "rth-cancel" ? rthCancelPrompt(input) : null,
+          failsafeHover: lastFailsafePrompt === "hover",
+          linkBars: lastLink.bars,
+          videoBars: lastLink.videoBars,
+          linkQuality: lastLink.quality,
           tookOff,
           settings: {
             visible: settings.osdVisible,
@@ -695,6 +706,14 @@ export async function startApp(): Promise<void> {
     homeArmed = false;
     tookOff = false;
     osd.setHome(homePoint);
+    linkTracker.reset();
+    failsafeRth.reset();
+    lastLink = linkTracker.snapshot();
+    lastLinkSimTime = -1;
+    lastFailsafePrompt = null;
+    forcedLinkQuality = null;
+    forcedSignalLoss = false;
+    rthSavedMode = null;
     envModel.reset(currentLocationWeather().seed);
     const weather = currentLocationWeather();
     environmentRenderer.setClock(weather.localDate, weather.localHour);
@@ -866,6 +885,11 @@ export async function startApp(): Promise<void> {
     return hint;
   }
 
+  function rthCancelPrompt(manager: InputManager): string {
+    const pad = manager.getLastProcessed()?.source === "gamepad";
+    return pad ? "Signal restored — press △ to cancel RTH" : "Signal restored — press G to cancel RTH";
+  }
+
   function revealFlightChrome(): void {
     chromeRevealedUntil = performance.now() + 2000;
     lastPointerMs = performance.now();
@@ -1007,6 +1031,11 @@ export async function startApp(): Promise<void> {
       geometryLocationId,
       weatherPresetId: currentPresetId(),
       failsafe: input.isFailsafe(),
+      linkQuality: lastLink.quality,
+      linkBars: lastLink.bars,
+      linkLost: lastLink.lost,
+      rthActive: failsafeRth.isActive() || lastFailsafeArmed,
+      failsafePhase: failsafeRth.phase,
       armed: input.isArmed(),
       armBlockReason: input.getArmBlockReason(),
       crashHint: model.getCrashHint?.() ?? null,
@@ -1021,6 +1050,67 @@ export async function startApp(): Promise<void> {
 
   const sampleFlightInputs = () => {
     const command = input.sample(PHYSICS_DT);
+    const state = model.getState();
+    if (state.armed) {
+      const last = flightRoute[flightRoute.length - 1];
+      if (!last || Math.hypot(state.position.x - last.x, state.position.y - last.y, state.position.z - last.z) > 2) {
+        flightRoute.push({ ...state.position });
+        if (flightRoute.length > 400) flightRoute.shift();
+      }
+    }
+    const dtLink = lastLinkSimTime < 0 ? 0.02 : Math.max(PHYSICS_DT, state.time - lastLinkSimTime);
+    if (lastLinkSimTime < 0 || state.time - lastLinkSimTime >= 0.02) {
+      lastLink = linkTracker.step({
+        craft: state.position,
+        home: homePoint,
+        region: settings.radioRegion,
+        world,
+        dt: dtLink,
+        forcedQuality: forcedLinkQuality,
+        forcedVideoQuality,
+      });
+      lastLinkSimTime = state.time;
+    }
+    const rthPressed = command.rthPressed;
+    const failsafe = failsafeRth.step({
+      dt: PHYSICS_DT,
+      armed: input.isArmed(),
+      homeRecorded: homeArmed || tookOff,
+      gpsAvailable: settings.gpsAvailable,
+      linkLost: lastLink.lost || forcedSignalLoss || input.isPadLost(),
+      linkRestored: !(lastLink.lost || forcedSignalLoss || input.isPadLost()),
+      rthPressed: rthPressed && !(lastLink.lost || input.isPadLost()),
+      rthHeldS: command.rthHeldS,
+      flightMode: model.getFlightMode?.() ?? aircraft.physics.control.defaultMode,
+      signalLostAction: settings.signalLostAction,
+      rthAltitudeM: settings.rthAltitudeM,
+      state,
+      home: homePoint,
+      route: flightRoute,
+      world,
+    });
+    lastFailsafePrompt = failsafe.prompt;
+    lastFailsafeArmed = failsafe.rthActive || failsafe.hoverActive;
+    if (failsafe.switchToNormal) {
+      if (!rthSavedMode) rthSavedMode = model.getFlightMode?.() ?? "acro";
+      model.setFlightMode?.("normal");
+      input.setFlightMode("normal");
+    } else if (rthSavedMode && !failsafe.rthActive && !failsafe.hoverActive) {
+      model.setFlightMode?.(rthSavedMode);
+      input.setFlightMode(rthSavedMode);
+      rthSavedMode = null;
+    }
+    if (failsafe.disarm) input.setArmed(false);
+    if (failsafe.override) {
+      return {
+        throttle: failsafe.override.throttle,
+        roll: failsafe.override.roll,
+        pitch: failsafe.override.pitch,
+        yaw: failsafe.override.yaw,
+        armed: failsafe.override.armed && !failsafe.disarm,
+        environment: envModel,
+      };
+    }
     return {
       throttle: command.throttle,
       roll: command.roll,
@@ -1035,6 +1125,12 @@ export async function startApp(): Promise<void> {
       advance: (seconds: number) => number;
       setArmed: (armed: boolean) => void;
       setFailsafe: (lost: boolean) => void;
+      setLinkQuality: (quality: number | null) => void;
+      setQuality: (next: { rc: number; video: number } | null) => void;
+      snapshot: () => unknown;
+      losCost: () => { ms: number; raycasts: number };
+      losFixtures: () => unknown;
+      getLink: () => LinkQualitySample;
       setBatterySoc: (soc: number) => void;
       setOsdLook: (look: "dji" | "analog") => void;
       setPaused: (next: boolean) => void;
@@ -1067,8 +1163,47 @@ export async function startApp(): Promise<void> {
     },
     setFailsafe(lost: boolean) {
       forcedSignalLoss = lost;
-      if (lost) input.forceFailsafe();
-      else input.clearFailsafe();
+      forcedLinkQuality = lost ? 0 : null;
+      if (!lost) {
+        input.clearFailsafe();
+        failsafeRth.reset();
+        linkTracker.reset();
+        lastLink = linkTracker.snapshot();
+      }
+    },
+    setLinkQuality(quality: number | null) {
+      forcedLinkQuality = quality;
+      forcedSignalLoss = quality !== null && quality < 0.08;
+    },
+    setQuality(next: { rc: number; video: number } | null) {
+      if (!testMode) return;
+      forcedLinkQuality = next ? next.rc : null;
+      forcedVideoQuality = next ? next.video : null;
+      forcedSignalLoss = next !== null && next.rc < 0.08;
+    },
+    snapshot() {
+      const state = model.getState();
+      return {
+        position: state.position,
+        home: homePoint,
+        link: lastLink,
+        padLost: input.isPadLost(),
+        failsafe: failsafeRth.phase,
+        armed: input.isArmed(),
+      };
+    },
+    losCost() {
+      return { ms: linkTracker.lastLosMs, raycasts: linkTracker.lastRaycasts };
+    },
+    losFixtures() {
+      return {
+        building: { blocked: { north: -40, east: 80, agl: 8 }, clear: { north: -20, east: 40, agl: 40 } },
+        fort: { blocked: { north: -90, east: 10, agl: 6 }, clear: { north: -20, east: 10, agl: 40 } },
+        terrain: { blocked: { north: -200, east: 400, agl: 2 }, clear: { north: -200, east: 400, agl: 40 } },
+      };
+    },
+    getLink() {
+      return lastLink;
     },
     setPaused(next: boolean) {
       paused = next;
@@ -1132,6 +1267,13 @@ export async function startApp(): Promise<void> {
       settingsPanel.setSettings(settings);
     },
   };
+  const testHooks = (window as unknown as { __AETHER_TEST__?: Record<string, unknown> }).__AETHER_TEST__;
+  (window as unknown as { __aetherTest?: unknown }).__aetherTest = testHooks;
+  if (testMode && testHooks) {
+    const linkTest = { version: 1, ...testHooks };
+    (window as unknown as { __AETHER_LINK_TEST__?: unknown }).__AETHER_LINK_TEST__ = linkTest;
+    (window as unknown as { __AETHER_TEST__?: unknown }).__AETHER_TEST__ = linkTest;
+  }
 
   function syncCameraButton(): void {
     requireElement("camera-toggle").textContent = rig.mode === "fpv" ? "Chase cam" : "FPV cam";

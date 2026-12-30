@@ -19,7 +19,10 @@ export interface ButtonBindings {
   reset: number;
   camera: number;
   debug: number;
+  rth: number;
 }
+
+export type RadioRegionSetting = "CE" | "FCC";
 
 export interface InputSettings {
   throttleMode: ThrottleMode;
@@ -38,6 +41,10 @@ export interface InputSettings {
   osdSpeedUnit: "kmh" | "mps";
   osdFlightTime: "elapsed" | "remaining";
   trainingOverlays: boolean;
+  radioRegion: RadioRegionSetting;
+  rthAltitudeM: number;
+  signalLostAction: "rth" | "hover" | "land";
+  gpsAvailable: boolean;
 }
 
 export interface RawGamepadSnapshot {

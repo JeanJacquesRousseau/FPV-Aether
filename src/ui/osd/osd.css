@@ -83,6 +83,37 @@
 .osd-warn { color: #ffb020; }
 .osd-critical { color: #ff3b30; }
 
+.osd-signal-bars {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 0.28em;
+  height: 0.95em;
+  min-width: 2.4em;
+}
+
+.osd-signal-group {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 0.08em;
+}
+
+.osd-signal-label {
+  font-size: 0.55em;
+  margin-right: 0.08em;
+  opacity: 0.85;
+}
+
+.osd-signal-bar {
+  display: block;
+  width: 0.16em;
+  background: rgba(255, 255, 255, 0.22);
+  border-radius: 0.04em;
+}
+
+.osd-signal-bar.is-on { background: #fff; }
+.osd-signal.osd-warn .osd-signal-bar.is-on { background: #ffb020; }
+.osd-signal.osd-critical .osd-signal-bar.is-on { background: #ff3b30; }
+
 .osd-prompt.osd-warn:not(:empty),
 .osd-prompt.osd-critical:not(:empty),
 .osd-armed.osd-warn:not(:empty),

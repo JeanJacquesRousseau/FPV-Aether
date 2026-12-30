@@ -47,7 +47,7 @@ describe("N17 unrelated disconnect", () => {
     input.sample(0.001);
     expect(input.isArmed()).toBe(true);
     expect(input.isFailsafe()).toBe(false);
-    expect(input.getOsdHint()).not.toBe("RX LOSS / FAILSAFE");
+    expect(input.getOsdHint()).not.toBe("CONTROLLER DISCONNECTED");
   });
 
   it("ignores pad disconnects during keyboard-only flight", () => {

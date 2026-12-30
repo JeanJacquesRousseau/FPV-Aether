@@ -48,13 +48,12 @@ describe("F34 layout drop after failsafe", () => {
     current = pad([0, 0, -1, 0.5, 0, -1]);
     listeners.get("gamepadconnected")?.({ gamepad: { id: ID, index: 0 } });
     input.sample(0.001);
-    expect(input.isArmed()).toBe(false);
-    expect(input.isFailsafe()).toBe(true);
+    expect(input.isArmed()).toBe(true);
     expect(input.needsBind()).toBe(true);
 
     current = pad([0, 0, -1, 0.5, 0, -1], [true, false, false, false]);
     input.sample(0.001);
-    expect(input.isArmed()).toBe(false);
+    expect(input.isArmed()).toBe(true);
 
     current = pad([0, 0, -1, 0, 0, -1]);
     input.sample(0.001);
@@ -66,12 +65,9 @@ describe("F34 layout drop after failsafe", () => {
     expect(input.needsBind()).toBe(false);
     expect(input.getBindings().axes.roll).toBe(3);
 
-    current = pad([0, 0, -1, 0, 0, -1], [false, false, false, false]);
-    input.sample(0.001);
-    current = pad([0, 0, -1, 0, 0, -1], [true, false, false, false]);
-    input.sample(0.001);
     expect(input.isArmed()).toBe(true);
     current = pad([0, 0, -1, 0.5, 0, -1]);
+    input.sample(0.001);
     expect(input.sample(0.001).roll).toBeCloseTo(0.468, 3);
   });
 });

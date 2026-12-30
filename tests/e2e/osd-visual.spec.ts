@@ -420,6 +420,7 @@ const SEPARATION_VIEWPORTS = [
   { width: 1440, height: 810 },
   { width: 1280, height: 800 },
   { width: 844, height: 390 },
+  { width: 640, height: 400 },
 ] as const;
 
 for (const viewport of SEPARATION_VIEWPORTS) {
@@ -496,7 +497,7 @@ test("warning panels stay hidden while their text is empty", async ({ page }) =>
   await osdCall(page, "setOsdLook", "dji");
   await osdCall(page, "setArmed", true);
   await osdCall(page, "setFailsafe", true);
-  await expect(page.getByTestId("osd-prompt")).toHaveText("RC signal lost");
+  await expect(page.getByTestId("osd-prompt")).toHaveText("Signal lost. RTH");
   const shown = await page.getByTestId("osd-prompt").evaluate((node) => getComputedStyle(node).backgroundColor);
   expect(shown).not.toBe("rgba(0, 0, 0, 0)");
   const promptBox = await page.getByTestId("osd-prompt").boundingBox();

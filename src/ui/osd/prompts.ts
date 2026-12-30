@@ -3,9 +3,14 @@ export interface PromptInput {
   crashed: boolean;
   crashHint: string | null;
   signalLost: boolean;
+  weakSignal?: boolean;
+  controllerDisconnected?: boolean;
+  controllerReconnected?: boolean;
   batteryBand: "ok" | "low" | "critical";
   armHint: string | null;
   rth: boolean;
+  rthCancelHint?: string | null;
+  failsafeHover?: boolean;
 }
 
 export interface OsdPrompt {
@@ -24,8 +29,12 @@ export function resolvePrompt(input: PromptInput): OsdPrompt | null {
     const water = input.crashHint?.includes("WATER");
     return { text: water ? "Aircraft crashed in water" : "Aircraft crashed", tone: "critical" };
   }
-  if (input.signalLost) return { text: "RC signal lost", tone: "critical" };
+  if (input.controllerDisconnected) return { text: "Controller disconnected", tone: "critical" };
+  if (input.rthCancelHint) return { text: input.rthCancelHint, tone: "warn" };
+  if (input.controllerReconnected) return { text: "Controller reconnected", tone: "info" };
+  if (input.signalLost) return { text: input.failsafeHover ? "Signal lost" : "Signal lost. RTH", tone: "critical" };
   if (input.rth) return { text: "Low battery RTH", tone: "critical" };
+  if (input.weakSignal) return { text: "Weak signal", tone: "warn" };
   if (input.batteryBand === "critical") return { text: "Aircraft battery critically low", tone: "critical" };
   if (input.batteryBand === "low") return { text: "Aircraft battery low", tone: "warn" };
   if (!input.armed) {
@@ -36,4 +45,10 @@ export function resolvePrompt(input: PromptInput): OsdPrompt | null {
     return { text: "Motors locked", tone: "info" };
   }
   return null;
+}
+
+export function linkTone(bars: number, lost: boolean): "good" | "weak" | "critical" {
+  if (lost || bars <= 1) return "critical";
+  if (bars <= 2) return "weak";
+  return "good";
 }

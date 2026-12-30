@@ -8,6 +8,8 @@ export interface KeyboardState {
   resetPressed: boolean;
   cameraPressed: boolean;
   debugPressed: boolean;
+  rthPressed: boolean;
+  rthHeld: boolean;
   modePressed: boolean;
   hudPressed: boolean;
   weatherPressed: boolean;
@@ -36,6 +38,7 @@ export class KeyboardInput {
   private resetEdge = false;
   private cameraEdge = false;
   private debugEdge = false;
+  private rthEdge = false;
   private modeEdge = false;
   private hudEdge = false;
   private weatherEdge = false;
@@ -73,6 +76,8 @@ export class KeyboardInput {
       resetPressed: this.resetEdge,
       cameraPressed: this.cameraEdge,
       debugPressed: this.debugEdge,
+      rthPressed: this.rthEdge,
+      rthHeld: this.held("KeyG"),
       modePressed: this.modeEdge,
       hudPressed: this.hudEdge,
       weatherPressed: this.weatherEdge,
@@ -83,6 +88,7 @@ export class KeyboardInput {
     this.resetEdge = false;
     this.cameraEdge = false;
     this.debugEdge = false;
+    this.rthEdge = false;
     this.modeEdge = false;
     this.hudEdge = false;
     this.weatherEdge = false;
@@ -146,6 +152,8 @@ export class KeyboardInput {
       this.cameraEdge = true;
     } else if (event.code === "Backquote") {
       this.debugEdge = true;
+    } else if (event.code === "KeyG") {
+      this.rthEdge = true;
     } else if (event.code === "KeyM") {
       this.modeEdge = true;
     } else if (event.code === "KeyH") {

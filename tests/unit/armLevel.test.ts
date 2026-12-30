@@ -86,6 +86,8 @@ describe("level arming safety", () => {
       crashed: false,
       crashHint: null,
       signalLost: false,
+      weakSignal: false,
+      controllerDisconnected: false,
       batteryBand: "ok",
       armHint: "NOT LEVEL|Aircraft not level — press ○ to reset",
       rth: false,

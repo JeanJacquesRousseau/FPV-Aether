@@ -32,7 +32,8 @@ export function defaultSettings(): InputSettings {
       arm: 0, // Cross
       reset: 1, // Circle
       camera: 2, // Square
-      debug: 3, // Triangle
+      debug: 8, // Share. Triangle is RTH.
+      rth: 3, // Triangle: press to cancel RTH, hold 1 s to start RTH
     },
     cameraUptiltDeg: null,
     cameraFovHorizontalDeg: null,
@@ -45,6 +46,10 @@ export function defaultSettings(): InputSettings {
     osdSpeedUnit: "kmh",
     osdFlightTime: "remaining",
     trainingOverlays: false,
+    radioRegion: "CE",
+    rthAltitudeM: 30,
+    signalLostAction: "rth",
+    gpsAvailable: true,
   };
 }
 
@@ -126,11 +131,24 @@ function mergeSettings(defaults: InputSettings, parsed: Record<string, unknown>)
   if (parsed.osdSpeedUnit === "kmh" || parsed.osdSpeedUnit === "mps") next.osdSpeedUnit = parsed.osdSpeedUnit;
   if (parsed.osdFlightTime === "elapsed" || parsed.osdFlightTime === "remaining") next.osdFlightTime = parsed.osdFlightTime;
   if (typeof parsed.trainingOverlays === "boolean") next.trainingOverlays = parsed.trainingOverlays;
+  if (parsed.radioRegion === "CE" || parsed.radioRegion === "FCC") next.radioRegion = parsed.radioRegion;
+  if (typeof parsed.rthAltitudeM === "number" && Number.isFinite(parsed.rthAltitudeM)) {
+    next.rthAltitudeM = Math.min(120, Math.max(20, parsed.rthAltitudeM));
+  }
+  if (parsed.signalLostAction === "rth" || parsed.signalLostAction === "hover" || parsed.signalLostAction === "land") {
+    next.signalLostAction = parsed.signalLostAction;
+  }
+  if (typeof parsed.gpsAvailable === "boolean") next.gpsAvailable = parsed.gpsAvailable;
 
   if (isRecord(parsed.buttons)) {
-    for (const key of ["arm", "reset", "camera", "debug"] as const) {
+    for (const key of ["arm", "reset", "camera", "debug", "rth"] as const) {
       const value = parsed.buttons[key];
       if (typeof value === "number" && Number.isFinite(value)) next.buttons[key] = value;
+    }
+    // Older profiles stored debug on Triangle. Triangle is now RTH.
+    if (typeof parsed.buttons.rth !== "number" && next.buttons.debug === 3) {
+      next.buttons.rth = 3;
+      next.buttons.debug = 8;
     }
   }
 

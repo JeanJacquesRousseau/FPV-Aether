@@ -24,7 +24,7 @@ import {
 import { heightAboveHomeM, homeArrowDeg, horizontalDistanceM } from "./osd/homeArrow";
 import { OSD_LAYOUT } from "./osd/layout";
 import { simulateLink } from "./osd/linkModel";
-import { resolvePrompt } from "./osd/prompts";
+import { linkTone, resolvePrompt } from "./osd/prompts";
 import "./osd/osd.css";
 
 export type OsdLook = "dji" | "analog";
@@ -48,6 +48,14 @@ export interface OsdUpdate {
   dt: number;
   hint: string | null;
   signalLost: boolean;
+  weakSignal?: boolean;
+  controllerDisconnected?: boolean;
+  rthCancelHint?: string | null;
+  failsafeHover?: boolean;
+  linkBars?: number;
+  videoBars?: number;
+  controllerReconnected?: boolean;
+  linkQuality?: number;
   tookOff: boolean;
   settings: OsdSettings;
   horizon?: { rollDeg: number; offsetPx: number };
@@ -167,15 +175,24 @@ export class Osd {
       settings.flightTime === "remaining"
         ? this.currentFilter.readout(rawRemaining, soc, sampleDt)
         : this.flightTime;
-    const link = simulateLink(state.time, homeDist, input.signalLost);
+    const link = simulateLink(state.time, homeDist, input.signalLost, {
+      bars: input.linkBars ?? (input.signalLost ? 0 : 4),
+      quality: input.linkQuality ?? (input.signalLost ? 0 : 1),
+      lost: input.signalLost,
+    });
     const prompt = resolvePrompt({
       armed: state.armed,
       crashed: Boolean(input.hint?.startsWith("CRASH")),
       crashHint: input.hint,
       signalLost: input.signalLost,
+      weakSignal: Boolean(input.weakSignal),
+      controllerDisconnected: Boolean(input.controllerDisconnected),
+      controllerReconnected: Boolean(input.controllerReconnected),
       batteryBand: band,
       armHint: input.hint,
       rth: band === "critical" && homeDist > 30,
+      rthCancelHint: input.rthCancelHint ?? null,
+      failsafeHover: Boolean(input.failsafeHover),
     });
 
     this.setText("osd-mode", djiModeLetter(input.mode));
@@ -186,7 +203,7 @@ export class Osd {
     this.setText("osd-battery", formatBatteryPercent(soc));
     this.setText("osd-voltage", formatVoltage(volts));
     this.setText("osd-gps", formatGpsSats(link.gpsSats));
-    this.setText("osd-signal", "|".repeat(link.signalBars) || "-");
+    this.setSignalBars(link.signalBars, input.videoBars ?? link.signalBars, linkTone(link.signalBars, input.signalLost));
     this.setText("osd-bitrate", formatBitrateMbps(link.bitrateMbps));
     this.setText("osd-latency", formatLatencyMs(link.latencyMs));
     this.setText("osd-rec", state.armed ? "REC" : "");
@@ -220,10 +237,12 @@ export class Osd {
             timer: formatFlightTime(timerSeconds),
             gps: formatGpsSats(link.gpsSats),
             signalBars: link.signalBars,
+            videoBars: input.videoBars ?? lastVideoBars(link.signalBars),
+            signalTone: linkTone(Math.min(link.signalBars, input.videoBars ?? link.signalBars), input.signalLost),
             bitrate: formatBitrateMbps(link.bitrateMbps),
             latency: formatLatencyMs(link.latencyMs),
             rec: state.armed,
-            prompt: prompt?.text ? prompt.text.toUpperCase() : null,
+            prompt: prompt?.text ? prompt.text.toUpperCase().replaceAll("△", "TRI").replaceAll("—", "-") : null,
             armed: state.armed,
             homeArrowDeg: homeArrowDeg(attitude.yawRad, state.position, this.home),
             pal: true,
@@ -250,6 +269,21 @@ export class Osd {
       });
     }
     return this.analogLoad;
+  }
+
+  private setSignalBars(rcBars: number, videoBars: number, tone: "good" | "weak" | "critical"): void {
+    const el = this.els.get("osd-signal");
+    if (!el) return;
+    const key = `${rcBars}:${videoBars}:${tone}`;
+    if (this.lastText.get("osd-signal") === key) return;
+    this.lastText.set("osd-signal", key);
+    el.replaceChildren();
+    el.dataset.bars = String(rcBars);
+    el.dataset.videoBars = String(videoBars);
+    el.dataset.tone = tone;
+    el.classList.toggle("osd-warn", tone === "weak");
+    el.classList.toggle("osd-critical", tone === "critical");
+    el.append(barGroup("RC", rcBars), barGroup("VID", videoBars));
   }
 
   private setText(id: string, value: string): void {
@@ -301,6 +335,9 @@ export class Osd {
       if (id === "osd-home-arrow") {
         el.innerHTML = `<span id="osd-home-arrow-glyph" class="osd-home-arrow-glyph">▲</span>H`;
       }
+      if (id === "osd-signal") {
+        el.classList.add("osd-signal-bars");
+      }
       digital.append(el);
       this.els.set(id, el);
     }
@@ -324,6 +361,26 @@ export class Osd {
     canvas.dataset.testid = "osd-analog-canvas";
     this.root.append(digital, canvas);
   }
+}
+
+function barGroup(label: string, bars: number): HTMLElement {
+  const group = document.createElement("span");
+  group.className = "osd-signal-group";
+  const tag = document.createElement("span");
+  tag.className = "osd-signal-label";
+  tag.textContent = label;
+  group.append(tag);
+  for (let i = 1; i <= 4; i++) {
+    const bar = document.createElement("span");
+    bar.className = "osd-signal-bar" + (i <= bars ? " is-on" : "");
+    bar.style.height = `${34 + i * 16}%`;
+    group.append(bar);
+  }
+  return group;
+}
+
+function lastVideoBars(fallback: number): number {
+  return fallback;
 }
 
 function analogTopInset(frame: HTMLElement): number {

@@ -42,10 +42,10 @@ describe("failsafe hint clears on reset", () => {
 
     input.resetFlightState();
     expect(input.isFailsafe()).toBe(false);
-    expect(input.getOsdHint()).not.toBe("RX LOSS / FAILSAFE");
+    expect(input.getOsdHint()).not.toBe("CONTROLLER DISCONNECTED");
 
     now = 440;
     input.sample(0.001);
-    expect(input.getOsdHint()).not.toBe("RX LOSS / FAILSAFE");
+    expect(input.getOsdHint()).not.toBe("CONTROLLER DISCONNECTED");
   });
 });
