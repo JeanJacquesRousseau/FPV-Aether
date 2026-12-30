@@ -8,7 +8,8 @@ import { parseLocationsCatalog } from "../../src/data/locationsCatalog";
 import { CALM_ENVIRONMENT } from "../../src/environment/calm";
 import { AetherPhysicsV1Model } from "../../src/physics/aetherPhysicsV1";
 import { GeodataWorld } from "../../src/world/geodataWorld";
-import { SEAWALL_RAIL_TOP_M, type MaleconHeroData } from "../../src/world/maleconHero";
+import { decodeBackdrop, SEAWALL_RAIL_TOP_M, type MaleconHeroData } from "../../src/world/maleconHero";
+import { sampleTerrainHeight } from "../../src/world/terrainGrid";
 import { WaterPolygonIndex, waterOuterRing, type WaterPolygon } from "../../src/world/waterMask";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -168,6 +169,7 @@ describe("Malecón spawn and seawall agreement", () => {
     expect(mesh).toBeTruthy();
     const position = mesh.geometry.getAttribute("position");
     const indexAttr = mesh.geometry.getIndex()!;
+    const backdrop = decodeBackdrop(readFileSync(join(root, "public/maps/puerto-plata/terrain-backdrop.bin")).buffer);
     const rises: unknown[] = [];
     for (let i = 0; i < indexAttr.count; i += 3) {
       const corners = [0, 1, 2].map((offset) => {
@@ -186,8 +188,11 @@ describe("Malecón spawn and seawall agreement", () => {
           });
         }
       }
+      const landCorner = corners.some((corner) => (sampleTerrainHeight(backdrop, corner.north, corner.east) ?? 0) > 0.5);
       for (const sample of samples) {
-        if (index.contains(sample.north, sample.east) && sample.elev > 0.1) {
+        // A shore triangle may slope from land above +0.5 m down to the sea. Fully low
+        // water triangles still have to stay at or below the surface.
+        if (!landCorner && index.contains(sample.north, sample.east) && sample.elev > 0.1) {
           rises.push(sample);
           if (rises.length > 8) break;
         }

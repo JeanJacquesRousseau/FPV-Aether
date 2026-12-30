@@ -8,7 +8,14 @@ import { parseLocationsCatalog } from "../../src/data/locationsCatalog";
 import { seaHorizonSkirtY } from "../../src/render/environment/calmSeaMaterial";
 import { GeodataWorld } from "../../src/world/geodataWorld";
 import type { MaleconHeroData } from "../../src/world/maleconHero";
-import { decodeTerrainBin } from "../../src/world/terrainGrid";
+import { decodeBackdrop } from "../../src/world/maleconHero";
+import { WaterPolygonIndex, waterOuterRing, type WaterPolygon } from "../../src/world/waterMask";
+import { decodeTerrainBin, sampleTerrainHeight } from "../../src/world/terrainGrid";
+import { EnvironmentRenderer } from "../../src/render/environment/environmentRenderer";
+import { ENVIRONMENT_LOCATIONS } from "../../src/environment/maps";
+import { PUERTO_PLATA_CALM_SUNNY } from "../../src/environment/releasePreset";
+import { EnvironmentModel } from "../../src/environment/environment";
+import { releaseCalmSunny } from "../../src/environment/presets";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
 const ORIGIN_ELEV_M = 9.5;
@@ -123,8 +130,102 @@ describe("Malecón shore stays dry", () => {
       if (north >= 1120 || east >= 2120 || east <= -1520) outside += 1;
     }
     expect(outside).toBeGreaterThan(0);
+
+    const normal = sea.geometry.getAttribute("normal");
+    expect(normal).toBeTruthy();
+    for (let i = 0; i < normal.count; i++) {
+      expect(normal.getZ(i), "open-sea sheet must face up").toBeLessThan(-0.9);
+    }
     world.unload();
   });
+
+  it("keeps backdrop land above 0.5 m drawn above the sea", async () => {
+    const world = await loadWorld();
+    const backdrop = decodeBackdrop(readFileSync(join(root, "public/maps/puerto-plata/terrain-backdrop.bin")).buffer);
+    const dem = decodeTerrainBin(readFileSync(join(root, "public/maps/puerto-plata/terrain.bin")).buffer);
+    const water = JSON.parse(readFileSync(join(root, "public/maps/puerto-plata/water.json"), "utf8")) as { polygons: WaterPolygon[] };
+    const waterIndex = new WaterPolygonIndex(
+      water.polygons.map((poly) => ({ outer: waterOuterRing(poly), inners: poly.inners ?? [], ring: waterOuterRing(poly) })),
+    );
+    const visual = world.getRoot().getObjectByName("geodata-visual");
+    expect(visual).toBeTruthy();
+    const samples: Array<[number, number]> = [[1199, -1700], [1089, -1560], [1159, -1760], [-1471, 2589], [-1721, 2759]];
+    for (let north = 1080; north <= 1230; north += 10) {
+      for (let east = -1760; east <= -1560; east += 20) samples.push([north, east]);
+    }
+    for (let north = -1800; north <= -1400; north += 40) {
+      for (let east = 2400; east <= 2800; east += 40) samples.push([north, east]);
+    }
+    let checked = 0;
+    for (const [north, east] of samples) {
+      const source = sampleTerrainHeight(backdrop, north, east);
+      if (source === null || source <= 0.5) continue;
+      if (sampleTerrainHeight(dem, north, east) !== null) continue;
+      if (waterIndex.contains(north, east)) continue;
+      const hit = firstRenderHit(visual!, north, east);
+      expect(hit, `${north},${east} render hit`).toBeTruthy();
+      expect(hit!.water, `${north},${east} water first (${hit!.name}) source=${source}`).toBe(false);
+      expect(hit!.elevationM, `${north},${east} drawn height`).toBeGreaterThan(0);
+      const ground = world.sampleGround(north, east);
+      expect(ground.loaded && !ground.water, `${north},${east} collision land`).toBe(true);
+      checked += 1;
+    }
+    expect(checked).toBeGreaterThan(20);
+    const example = firstRenderHit(visual!, 1199, -1700);
+    expect(example?.water).toBe(false);
+    expect(example!.elevationM).toBeGreaterThan(1.5);
+    world.unload();
+  }, 60_000);
+
+  it("applies the calm-sea material to water chunks streamed in later", async () => {
+    const world = await loadWorld();
+    const scene = new THREE.Scene();
+    scene.add(world.getRoot());
+    const renderer = {
+      shadowMap: { enabled: true },
+      toneMapping: THREE.AgXToneMapping,
+      toneMappingExposure: 1,
+      setPixelRatio() {},
+      getDrawingBufferSize(target: THREE.Vector2) {
+        return target.set(16, 16);
+      },
+      setRenderTarget() {},
+      render() {},
+    } as unknown as THREE.WebGLRenderer;
+    const env = new EnvironmentRenderer({ scene, renderer });
+    env.attachWorld(world, ENVIRONMENT_LOCATIONS["puerto-plata"], "America/Santo_Domingo");
+    env.setClock("2026-01-15", 9);
+    env.applyReleaseLook(PUERTO_PLATA_CALM_SUNNY);
+    const model = new EnvironmentModel(releaseCalmSunny().config);
+
+    const calmCount = () => {
+      let calm = 0;
+      let water = 0;
+      world.getRoot().traverse((obj) => {
+        if (!(obj instanceof THREE.Mesh) || !obj.name.startsWith("water-")) return;
+        water += 1;
+        const material = obj.material as THREE.Material;
+        if (material.userData.calmSeaUniforms && obj.geometry.getAttribute("waterDepthM")) calm += 1;
+      });
+      return { calm, water };
+    };
+
+    const before = calmCount();
+    expect(before.water).toBeGreaterThan(0);
+    expect(before.calm).toBe(before.water);
+
+    await stream(world, -1130, 1750);
+    const streamed = calmCount();
+    expect(streamed.water).toBeGreaterThan(before.water);
+
+    env.update(new THREE.PerspectiveCamera(), 0, model, false, { x: 0, y: 0, z: 0 });
+    const after = calmCount();
+    expect(after.water).toBe(streamed.water);
+    expect(after.calm).toBe(after.water);
+
+    env.dispose();
+    world.unload();
+  }, 60_000);
 
   it("keeps promenade and old-town streets at least 1 m above the sea", async () => {
     const world = await loadWorld();

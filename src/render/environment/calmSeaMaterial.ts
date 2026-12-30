@@ -137,6 +137,7 @@ export function applyCalmSea(
     if (!mesh.isMesh) return;
     const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
     if (mesh.userData.surface !== "water" && !mats.some((m) => m.userData.surface === "water")) return;
+    if (mats.some((m) => m.userData.calmSeaUniforms)) return;
     if (sampleDepth || !mesh.geometry.getAttribute("waterDepthM")) writeWaterDepthAttribute(mesh, sampleDepth);
     const material = createCalmSeaMaterial(options);
     mesh.material = material;

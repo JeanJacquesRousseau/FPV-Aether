@@ -969,22 +969,22 @@ export class GeodataWorld implements World {
     const r0 = Math.min(rows - 2, Math.floor(v));
     const tx = u - c0;
     const ty = v - r0;
-    const wet = (row: number, col: number) =>
-      this.waterIndex.contains(backdrop.minNorth + row * cell, backdrop.minEast + col * cell);
+    const mesh = this.visualRoot.getObjectByName("malecon-backdrop");
+    const position = mesh instanceof THREE.Mesh ? mesh.geometry.getAttribute("position") : null;
     const heightAt = (row: number, col: number) => {
+      if (position) {
+        const index = row * cols + col;
+        if (index < position.count) return backdrop.originElev - position.getZ(index);
+      }
       const height = sampleTerrainHeight(backdrop, backdrop.minNorth + row * cell, backdrop.minEast + col * cell) ?? 0;
-      return wet(row, col) ? Math.min(height, -0.6) : height;
+      const wet = this.waterIndex.contains(backdrop.minNorth + row * cell, backdrop.minEast + col * cell);
+      return wet && height <= 0.5 ? Math.min(height, -0.6) : height;
     };
     const h00 = heightAt(r0, c0);
     const h10 = heightAt(r0, c0 + 1);
     const h01 = heightAt(r0 + 1, c0);
     const h11 = heightAt(r0 + 1, c0 + 1);
     const first = tx + ty <= 1;
-    const corners = first ? [wet(r0, c0), wet(r0, c0 + 1), wet(r0 + 1, c0)] : [wet(r0, c0 + 1), wet(r0 + 1, c0 + 1), wet(r0 + 1, c0)];
-    const centreN = backdrop.minNorth + (r0 + (first ? 1 / 3 : 2 / 3)) * cell;
-    const centreE = backdrop.minEast + (c0 + (first ? 1 / 3 : 2 / 3)) * cell;
-    // buildMaleconHero drops every corner of a water-touching triangle to -0.6 m.
-    if (corners.some(Boolean) || this.waterIndex.contains(centreN, centreE)) return -0.6;
     // Same split as buildMaleconHero: (i, i+1, i+cols) and (i+1, i+cols+1, i+cols).
     if (first) return h00 * (1 - tx - ty) + h10 * tx + h01 * ty;
     return h10 * (1 - ty) + h11 * (tx + ty - 1) + h01 * (1 - tx);
@@ -1204,7 +1204,8 @@ function openSeaPlane(
     if (maxN - minN < 1 || maxE - minE < 1) continue;
     const base = positions.length / 3;
     positions.push(minN, minE, grid.originElev, maxN, minE, grid.originElev, maxN, maxE, grid.originElev, minN, maxE, grid.originElev);
-    indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    // Wind so the face normal points NED −Z (up). applyCalmSea draws front faces only.
+    indices.push(base, base + 2, base + 1, base, base + 3, base + 2);
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
