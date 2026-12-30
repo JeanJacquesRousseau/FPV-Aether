@@ -3,7 +3,7 @@
  * charset: white glyphs and a black outline. Not a DJI or Betaflight font file.
  * The alignment grid is a debug guide and stays off unless the caller asks for it.
  */
-import { chooseAnalogGrid, planAnalogLayout } from "./analogLayout";
+import { analogCornerReservePx, chooseAnalogGrid, planAnalogLayout } from "./analogLayout";
 import { ANALOG_CHAR_H, ANALOG_CHAR_W, analogGlyphMask } from "./analogCharset";
 
 export interface AnalogFrame {
@@ -77,7 +77,7 @@ export class AnalogOsd {
     const insetX = cssWidth * 0.05;
     const insetBottom = cssHeight * 0.05;
     const insetTop = Math.max(cssHeight * 0.05, frame.topInsetPx ?? 0);
-    const cornerReserve = cssWidth >= 900 ? 120 : 36;
+    const cornerReserve = analogCornerReservePx(cssWidth);
     const safeW = Math.max(1, cssWidth - insetX * 2 - cornerReserve);
     const safeH = Math.max(1, cssHeight - insetTop - insetBottom);
     const glyphW = CHAR_W * scale;
