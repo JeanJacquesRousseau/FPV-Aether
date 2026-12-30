@@ -265,11 +265,17 @@ export function setCalmSeaEnvironmentMix(material: THREE.Material, mix: number):
   if (u?.uSeaEnvMix) u.uSeaEnvMix.value = mix;
 }
 
+/** Render-space Y of the horizon skirt: 0.25 m below sea level for this origin. */
+export function seaHorizonSkirtY(originElevM: number): number {
+  // NED down maps to render −Y, so sea level is Y = −originElev.
+  return -originElevM - 0.25;
+}
+
 /**
  * Sea skirt beyond the terrain tile, so the horizon is water rather than the dark
- * downward sky seen past the map edge. Sits 0.2 m below sea level to avoid z-fighting.
+ * downward sky seen past the map edge. Sits 0.25 m below sea level to avoid z-fighting.
  */
-export function createSeaHorizonSkirt(radiusM = 40000): THREE.Mesh {
+export function createSeaHorizonSkirt(radiusM = 40000, originElevM = 0): THREE.Mesh {
   // A disc under the whole map. Land and the mapped sea sit above it, so only the
   // area past the terrain edge is visible.
   const geo = new THREE.CircleGeometry(radiusM, 96);
@@ -279,7 +285,7 @@ export function createSeaHorizonSkirt(radiusM = 40000): THREE.Mesh {
   const mesh = new THREE.Mesh(geo, createCalmSeaMaterial());
   mesh.userData.surface = "water";
   mesh.name = "release-sea-horizon";
-  mesh.position.y = -0.25;
+  mesh.position.y = seaHorizonSkirtY(originElevM);
   mesh.frustumCulled = false;
   mesh.receiveShadow = false;
   return mesh;

@@ -1,7 +1,11 @@
 import { test, expect, type Page } from "@playwright/test";
-import { writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { expectSimReady } from "../simReady";
 const out: Record<string, unknown> = {};
-test.afterAll(() => writeFileSync("/tmp/pr5qa/qa-e2e-results.json", JSON.stringify(out, null, 2)));
+test.afterAll(() => {
+  mkdirSync("test-results", { recursive: true });
+  writeFileSync("test-results/qa-pr5-e2e-results.json", JSON.stringify(out, null, 2));
+});
 
 async function mockPad(page: Page) {
   await page.addInitScript(() => {
@@ -20,7 +24,7 @@ async function start(page: Page) {
   page.on("pageerror", (e) => errors.push(String(e.stack ?? e).slice(0, 600)));
   page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
   await page.goto("/?dev=1");
-  await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
+  await expectSimReady(page);
 }
 
 test("ENV-26 / ENV-U02 / ENV-U06: pause while armed keeps arm state and env time", async ({ page }) => {
@@ -88,11 +92,11 @@ test("ENV-V04: weather persists across reload; corrupt data loads default", asyn
   await page.getByTestId("weather-preset-rain").click(); await page.getByTestId("weather-quality").selectOption("low");
   await page.getByTestId("weather-apply").click();
   const saved = await page.evaluate(() => localStorage.getItem("aether-fpv-weather-v1"));
-  await page.reload(); await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
+  await page.reload(); await expectSimReady(page);
   await page.waitForTimeout(500);
   const r = await dbg(page);
   await page.evaluate(() => localStorage.setItem("aether-fpv-weather-v1", "{corrupt"));
-  await page.reload(); await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
+  await page.reload(); await expectSimReady(page);
   await page.getByTestId("fly-button").click(); await page.waitForTimeout(800);
   const c = await dbg(page);
   out["ENV-V04"] = { savedExcerpt: (saved ?? "").slice(0, 300), afterReload: { presetId: r?.weatherPresetId, quality: r?.quality, seed: r?.seed }, afterCorrupt: { presetId: c?.weatherPresetId, quality: c?.quality, flightBarVisible: await page.getByTestId("flight-bar").isVisible() } };

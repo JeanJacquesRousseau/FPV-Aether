@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { expectSimReady } from "./simReady";
 
 async function mockPad(page: Page): Promise<void> {
   await page.addInitScript(() => {
@@ -54,7 +55,7 @@ async function reconnect(page: Page): Promise<void> {
 test("paused disconnect and reconnect keep physics time frozen", async ({ page }) => {
   await mockPad(page);
   await page.goto("/?dev=1");
-  await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
+  await expectSimReady(page);
   await page.getByTestId("fly-button").click();
   await page.waitForTimeout(400);
   await press(page, 9, true);
@@ -78,7 +79,7 @@ test("paused disconnect and reconnect keep physics time frozen", async ({ page }
 test("unarmed disconnect shows the reconnect prompt", async ({ page }) => {
   await mockPad(page);
   await page.goto("/?dev=1");
-  await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
+  await expectSimReady(page);
   await page.getByTestId("fly-button").click();
   await page.waitForTimeout(500);
   const before = await debug(page);
