@@ -60,9 +60,8 @@ export function formatAltitudeM(heightM: number): string {
  * Before takeoff, and for tiny contact negatives, the goggle readout stays at 0.
  */
 export function displayHomeHeightM(heightM: number, onGround: boolean, tookOff: boolean): number {
-  if (!tookOff && onGround) return 0;
-  if (onGround && Math.abs(heightM) <= HOME_HEIGHT_DEADBAND_M) return 0;
-  if (onGround && heightM < 0) return 0;
+  if (!tookOff) return 0;
+  if (onGround && heightM <= HOME_HEIGHT_DEADBAND_M) return 0;
   return heightM;
 }
 

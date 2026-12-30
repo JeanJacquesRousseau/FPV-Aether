@@ -507,7 +507,7 @@ export async function startApp(): Promise<void> {
       const inputHint = requireElement("input-hint");
       const hint = input.getOsdHint();
       const processed = input.getLastProcessed();
-      if (processed?.keyboardActive || processed?.source === "keyboard") keyboardActive = true;
+      if (processed?.keyboardActive) keyboardActive = true;
       const padActive = Boolean(processed?.raw.connected);
       const reconnectPrompt = hint === "CONNECT CONTROLLER / PRESS ANY BUTTON";
       const showConnect =

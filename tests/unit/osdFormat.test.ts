@@ -28,6 +28,7 @@ describe("OSD formatters", () => {
 
   it("keeps home height and distance at zero on the pad", () => {
     expect(displayHomeHeightM(-2.3, true, false)).toBe(0);
+    expect(displayHomeHeightM(-0.3, false, false)).toBe(0);
     expect(displayHomeHeightM(-0.2, true, true)).toBe(0);
     expect(displayHomeHeightM(20, false, true)).toBe(20);
     expect(displayHomeDistanceM(0.3)).toBe(0);
