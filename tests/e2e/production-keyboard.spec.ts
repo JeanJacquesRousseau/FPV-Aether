@@ -137,7 +137,7 @@ test.describe("production keyboard and pad takeoff", () => {
     await setPad(1, true);
     await page.waitForTimeout(80);
     await setPad(1, false);
-    await expect(page.getByTestId("osd-rec")).toHaveText("REC");
+    await expect.poll(async () => page.getByTestId("osd-rec").innerText()).toBe("REC");
     const startZ = await nedDownM(page);
     await setPad(0, false);
     await page.waitForTimeout(200);
@@ -191,7 +191,7 @@ test.describe("production keyboard and pad takeoff", () => {
     await setPad(1, true);
     await page.waitForTimeout(80);
     await setPad(1, false);
-    await expect(page.getByTestId("osd-rec")).toHaveText("REC");
+    await expect.poll(async () => page.getByTestId("osd-rec").innerText()).toBe("REC");
     const startZ = await nedDownM(page);
     await setPad(-1, false);
     await expect.poll(async () => climbM(page, startZ), { timeout: 8000 }).toBeGreaterThan(1.5);
