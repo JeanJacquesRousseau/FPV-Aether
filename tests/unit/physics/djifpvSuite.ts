@@ -274,6 +274,205 @@ for (const [envName, env] of [["ISA", CALM_ISA], ["Malecon", MALECON_ENV]] as co
       delay >= -1e-9 && delay <= 0.050 + 1e-9 && z0 - sim.body.s.p.z > 0.05);
   }
 
+  // F13-7: centring at any vertical speed >= 2 m/s, in any acceleration state.
+  if (envName === "ISA" || envName === "Malecon") {
+    type MatrixCase = { label: string; start: "normal" | "sport"; end: "normal" | "sport"; dir: 1 | -1;
+      kind: "switch" | "zero" | "half" | "steady"; value: number };
+    const matrix: MatrixCase[] = [];
+    for (const dir of [-1, 1] as const) {
+      for (const value of [0.1, 0.2, 0.3, 0.4, 0.5])
+        matrix.push({ label: "N->S " + value + "s", start: "normal", end: "sport", dir, kind: "switch", value });
+      for (const m of ["normal", "sport"] as const) {
+        for (const value of [0.4, 0.5, 0.7, 1.0, 1.5])
+          matrix.push({ label: m + " from rest " + value + "s", start: m, end: m, dir, kind: "zero", value });
+        for (const value of [0, 0.1, 0.3, 0.5])
+          matrix.push({ label: m + " from half " + value + "s", start: m, end: m, dir, kind: "half", value });
+        for (const value of [2, 2.5, 3, 4])
+          matrix.push({ label: m + " steady " + value + "m/s", start: m, end: m, dir, kind: "steady", value });
+      }
+    }
+    const groups: { id: string; label: string; match: (m: MatrixCase) => boolean }[] = [
+      { id: "DJI-S-11", label: "N->S climb stops", match: m => m.kind === "switch" && m.dir < 0 },
+      { id: "DJI-S-11", label: "N->S descent stops", match: m => m.kind === "switch" && m.dir > 0 },
+      { id: "DJI-N-11", label: "Normal mid-acceleration stops", match: m => m.kind !== "switch" && m.end === "normal" },
+      { id: "DJI-S-11", label: "Sport mid-acceleration stops", match: m => m.kind !== "switch" && m.end === "sport" },
+    ];
+    for (const group of groups) {
+      let allOk = true, count = 0, worstAvg = Infinity, worstMargin = Infinity, worstOver = 0, worstLimit = 0;
+      let worstSettle = 0, maxPeakRatio = 0, maxClimbDecel = 0;
+      const failures: string[] = [];
+      for (const c of matrix.filter(group.match)) {
+        const sim = new Simulator(p, { mode: c.start });
+        sim.environment = env;
+        sim.presetMotors(Math.sqrt((p.mass.auwKg * G) / 4 / p.propulsion.kT));
+        const run = (stick: number, seconds: number) => {
+          for (let i = 0; i < Math.round(seconds / sim.dt); i++)
+            sim.step({ roll: 0, pitch: 0, yaw: 0, throttle: 0.5 - c.dir * 0.5 * stick });
+        };
+        run(0, 1);
+        if (c.kind === "switch") { run(1, 4); sim.mode = "sport"; run(1, c.value); }
+        else if (c.kind === "zero") run(1, c.value);
+        else if (c.kind === "half") { run(0.5, 3); if (c.value > 0) run(1, c.value); }
+        else {
+          const lim = sim.modeLimits();
+          const cap = c.dir < 0 ? (lim.maxAscentSpeedMps ?? 3) : (lim.maxDescentSpeedMps ?? 3);
+          // Allow for the small steady-speed tracking error at the 2 m/s acceptance boundary.
+          run((c.value === 2 && c.dir > 0 ? 2.02 : c.value) / cap, 3);
+        }
+        const d = c.dir, z0 = sim.body.s.p.z, v0 = d * sim.body.s.v.z;
+        const settleLimit = c.end === "normal" ? 1.5 : 2.5;
+        const lim = sim.modeLimits();
+        const upCap = lim.maxAscentSpeedMps ?? 3, downCap = lim.maxDescentSpeedMps ?? 3;
+        let overshoot = 0, peakDecel = 0, prev = sim.body.s.v.z, lastMoving = 0;
+        let reversals = 0, sign = d as number, peakRatio = Math.max(-prev / upCap, prev / downCap);
+        const zs: number[] = [];
+        const deadline = Math.round(settleLimit / sim.dt);
+        for (let i = 0; i < deadline + 3001; i++) {
+          sim.step({ roll: 0, pitch: 0, yaw: 0, throttle: 0.5 });
+          const t = (i + 1) * sim.dt, v = sim.body.s.v.z;
+          overshoot = Math.max(overshoot, d * (sim.body.s.p.z - z0));
+          peakDecel = Math.max(peakDecel, -d * (v - prev) / sim.dt);
+          peakRatio = Math.max(peakRatio, -v / upCap, v / downCap);
+          prev = v;
+          if (Math.abs(v) >= 0.2) lastMoving = t;
+          if (Math.abs(v) > 0.05) {
+            const sg = Math.sign(v);
+            if (sg !== sign) { reversals++; sign = sg; }
+          }
+          zs.push(sim.body.s.p.z);
+        }
+        const window = zs.slice(deadline - 1, deadline + 3000);
+        const drift = Math.max(...window) - Math.min(...window);
+        const limit = v0 * v0 / 10 + 0.5;
+        const avg = overshoot > 0 ? v0 * v0 / (2 * overshoot) : Infinity;
+        const ok = v0 >= 2 && avg >= 5 && overshoot <= limit && lastMoving <= settleLimit &&
+          reversals <= 1 && drift < 0.5 && peakRatio <= 1.05 && (d > 0 || peakDecel <= G) && sim.armed;
+        const name = c.label + (d < 0 ? " climb" : " descent");
+        console.log("  " + name + ": v0=" + (d * v0).toFixed(3) + " m/s ov=" + overshoot.toFixed(3) +
+          "/" + limit.toFixed(3) + " m avg=" + avg.toFixed(3) + " settle=" + lastMoving.toFixed(3) +
+          " s peakDec=" + peakDecel.toFixed(3) + (ok ? "" : " FAIL"));
+        if (!ok) failures.push(name);
+        allOk = allOk && ok;
+        count++;
+        worstAvg = Math.min(worstAvg, avg);
+        if (limit - overshoot < worstMargin) { worstMargin = limit - overshoot; worstOver = overshoot; worstLimit = limit; }
+        worstSettle = Math.max(worstSettle, lastMoving);
+        maxPeakRatio = Math.max(maxPeakRatio, peakRatio);
+        if (d < 0) maxClimbDecel = Math.max(maxClimbDecel, peakDecel);
+      }
+      check(group.id, envName, group.label,
+        "n=" + count + " minAvg=" + worstAvg.toFixed(2) + " closestOv=" + worstOver.toFixed(2) + "/" + worstLimit.toFixed(2) +
+        "m settle<=" + worstSettle.toFixed(2) + "s peak/cap=" + maxPeakRatio.toFixed(3) +
+        " climbPeakDec=" + maxClimbDecel.toFixed(2) + (failures.length ? " failed: " + failures.join(", ") : ""),
+        "avg>=5; ov<=v0^2/10+0.5; settle", allOk && count > 0);
+    }
+
+    // QA LIVE-3: Manual takeoff on level ground.
+    type Q = { w: number; x: number; y: number; z: number };
+    const angle = (a: Q, b: Q): number => {
+      const x = a.w * b.x - a.x * b.w - a.y * b.z + a.z * b.y;
+      const y = a.w * b.y + a.x * b.z - a.y * b.w - a.z * b.x;
+      const z = a.w * b.z - a.x * b.y + a.y * b.x - a.z * b.w;
+      const w = a.w * b.w + a.x * b.x + a.y * b.y + a.z * b.z;
+      return 2 * Math.atan2(Math.hypot(x, y, z), Math.abs(w)) * 180 / Math.PI;
+    };
+    const tilted = (a: ReturnType<typeof v3>, b: ReturnType<typeof v3>): number =>
+      Math.atan2(Math.hypot(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x),
+        a.x * b.x + a.y * b.y + a.z * b.z) * 180 / Math.PI;
+
+    const manualFlight = (sim: Simulator, throttle: number) => {
+      const z0 = sim.body.s.p.z;
+      let lift = -1, drift = 0, atLiftTilt = NaN, maxAttitude = 0, reached = false, complete = false;
+      const qa = { ...sim.body.s.q };
+      let lp = v3();
+      sim.setArmed(true, 0);
+      for (let i = 0; i < 10000 && sim.armed; i++) {
+        sim.step({ roll: 0, pitch: 0, yaw: 0, throttle });
+        const s = sim.body.s;
+        if (!reached) {
+          maxAttitude = Math.max(maxAttitude, angle(qa, s.q));
+          if (z0 - s.p.z >= 1) reached = true;
+        }
+        if (lift < 0 && !sim.onGround && z0 - s.p.z > 0.001) {
+          lift = i; lp = { ...s.p };
+          atLiftTilt = tilted(qrotate(s.q, v3(0, 0, -1)), v3(0, 0, -1));
+        }
+        if (lift >= 0) {
+          drift = Math.max(drift, Math.hypot(s.p.x - lp.x, s.p.y - lp.y));
+          if (i - lift >= Math.round(3 / sim.dt)) { complete = true; break; }
+        }
+      }
+      return { drift, atLiftTilt, maxAttitude, ok: reached && complete && sim.armed };
+    };
+
+    for (const throttle of [0.65, 0.75, 1.0]) {
+      const sim = new Simulator(p, { mode: "acro", world: PlaneWorld.flat(0, "concrete"), armed: false });
+      sim.environment = env;
+      sim.placeOnGround(0, 0, 305 * Math.PI / 180);
+      const input = { roll: 0, pitch: 0, yaw: 0, throttle: 0 };
+      for (let i = 0; i < 1000; i++) sim.step(input);
+      const rested = sim.onGround && !sim.armed;
+      // Arm and spend 0.3 s at idle, as a pilot would, so spin-up is included.
+      const qa = { ...sim.body.s.q };
+      const armed = sim.setArmed(true, 0);
+      let idleChange = 0;
+      for (let i = 0; i < 300; i++) {
+        sim.step(input);
+        idleChange = Math.max(idleChange, angle(qa, sim.body.s.q));
+      }
+      const f = manualFlight(sim, throttle);
+      const change = Math.max(idleChange, f.maxAttitude + idleChange);
+      check("DJI-M-05", envName, "Manual level takeoff thr " + throttle.toFixed(2),
+        "attitude<=" + change.toFixed(4) + "deg drift=" + f.drift.toFixed(4) + "m liftTilt=" + f.atLiftTilt.toFixed(4) + "deg",
+        "attitude<=1deg drift<=0.5m", rested && armed && f.ok && change <= 1 && f.drift <= 0.5);
+    }
+
+    for (const slope of [1.68, 5.1]) {
+      const a = slope * Math.PI / 180;
+      const normal = v3(Math.sin(a), 0, -Math.cos(a)); // downhill toward north
+      const sim = new Simulator(p, { mode: "acro", world: new PlaneWorld(v3(), normal, "concrete"), armed: false });
+      sim.environment = env;
+      sim.placeOnGround(0, 0, 305 * Math.PI / 180);
+      const idle = { roll: 0, pitch: 0, yaw: 0, throttle: 0 };
+      const feet = sim.contactSpheres.filter(s => s.name.startsWith("foot"));
+      const gap = (): number => {
+        let worst = 0;
+        for (const f of feet) {
+          const c = qrotate(sim.body.s.q, f.c);
+          const s = sim.body.s.p;
+          const g = (c.x + s.x) * normal.x + (c.y + s.y) * normal.y + (c.z + s.z) * normal.z - f.r;
+          worst = Math.max(worst, Math.abs(g));
+        }
+        return worst;
+      };
+      for (let i = 0; i < 3000; i++) sim.step(idle);
+      let maxError = 0, maxRate = 0, maxGap = 0;
+      const q0 = { ...sim.body.s.q };
+      let rocking = 0;
+      const sample = () => {
+        maxError = Math.max(maxError, tilted(qrotate(sim.body.s.q, v3(0, 0, -1)), normal));
+        const w = sim.body.s.w;
+        maxRate = Math.max(maxRate, Math.hypot(w.x, w.y, w.z) * 180 / Math.PI);
+        maxGap = Math.max(maxGap, gap());
+        rocking = Math.max(rocking, angle(q0, sim.body.s.q));
+      };
+      for (let i = 0; i < 1000; i++) { sim.step(idle); sample(); }
+      const ground = sim.onGround;
+      const armed = sim.setArmed(true, 0);
+      for (let i = 0; i < 300; i++) { sim.step(idle); sample(); }
+      check("DJI-M-06", envName, "Rest on four feet, slope " + slope + "deg",
+        "feet=" + feet.length + " error=" + maxError.toFixed(4) + "deg rock=" + rocking.toFixed(4) +
+        "deg rate=" + maxRate.toFixed(4) + "deg/s gap=" + (maxGap * 1000).toFixed(3) + "mm",
+        "4 feet; error<=0.3deg; stable",
+        feet.length === 4 && ground && armed && sim.armed && maxError <= 0.3 && rocking <= 0.1 &&
+        maxRate <= 1 && maxGap <= 0.001);
+      const f = manualFlight(sim, 0.65);
+      // Informational: Manual keeps the slope attitude at lift-off, so drift is not gated.
+      console.log("INFO " + envName + " Manual takeoff slope " + slope + "deg: lift tilt=" +
+        f.atLiftTilt.toFixed(3) + "deg drift 3s=" + f.drift.toFixed(3) + "m (not gated)");
+    }
+  }
+
   // --- Manual mode top speed ---
   const flyM = (pd: number) => {
     const s = new Simulator(p, { mode: "acro" }); s.environment = env; s.battery.infinite = true;
@@ -286,6 +485,160 @@ for (const [envName, env] of [["ISA", CALM_ISA], ["Malecon", MALECON_ENV]] as co
   let mlo = 0, mhi = 88;
   for (let k = 0; k < 12; k++) { const mid = (mlo + mhi) / 2; if (flyM(mid).vz > 0) mhi = mid; else mlo = mid; }
   const mVh = flyM((mlo + mhi) / 2).vh;
+
+  // F25-1: gentle landing, throttle 0 at touchdown, observed for 10 s.
+  {
+    const errTo = (q: { w: number; x: number; y: number; z: number }, n: { x: number; y: number; z: number }) => {
+      const up = qrotate(q, v3(0, 0, -1));
+      return Math.acos(Math.max(-1, Math.min(1, up.x * n.x + up.y * n.y + up.z * n.z))) * 180 / Math.PI;
+    };
+    let count = 0, fails = 0, worstSlide = 0, worstDrift = 0, worstFin = 0;
+    const failed: string[] = [];
+    for (const mode of ["normal", "sport", "acro"] as const) {
+      for (const slope of [0, 1.68, 5.1]) {
+        const cases: [number, number, "pitch" | "roll"][] = [[0.3, 0, "pitch"], [0.7, 0, "pitch"], [1.5, 0, "pitch"], [0.7, 5, "pitch"], [0.7, 5, "roll"]];
+        for (const [speed, tilt, axis] of cases) {
+          const a = slope * Math.PI / 180;
+          const n = slope === 0 ? v3(0, 0, -1) : v3(Math.sin(a), 0, -Math.cos(a));
+          const world = slope === 0 ? PlaneWorld.flat(0, "concrete") : new PlaneWorld(v3(), n, "concrete");
+          const sim = new Simulator(p, { mode, world, armed: false });
+          sim.environment = env;
+          sim.placeOnGround(0, 0, 305 * Math.PI / 180);
+          sim.body.s.p.z -= 0.22;
+          if (tilt) {
+            const qTilt = axis === "roll" ? qFromEuler(tilt * Math.PI / 180, 0, 0) : qFromEuler(0, tilt * Math.PI / 180, 0);
+            sim.body.s.q = { ...sim.body.s.q };
+            // qmul is not imported; compose yaw * tilt via the simulator heading already applied by placeOnGround.
+            const qa = sim.body.s.q;
+            sim.body.s.q = {
+              w: qa.w * qTilt.w - qa.x * qTilt.x - qa.y * qTilt.y - qa.z * qTilt.z,
+              x: qa.w * qTilt.x + qa.x * qTilt.w + qa.y * qTilt.z - qa.z * qTilt.y,
+              y: qa.w * qTilt.y - qa.x * qTilt.z + qa.y * qTilt.w + qa.z * qTilt.x,
+              z: qa.w * qTilt.z + qa.x * qTilt.y - qa.y * qTilt.x + qa.z * qTilt.w,
+            };
+          }
+          sim.contact.reset();
+          sim.setArmed(true, 0);
+          sim.presetMotors(Math.sqrt((p.mass.auwKg * G) / 4 / p.propulsion.kT));
+          sim.body.s.v = v3(0, 0, speed);
+          let touched = false, tTouch = 0;
+          let p0 = { x: 0, y: 0 }, p05: { x: number; y: number } | null = null;
+          let slide = 0, drift = 0, air = 0, maxAir = 0;
+          for (let i = 0; i < 20000; i++) {
+            sim.step({ roll: 0, pitch: 0, yaw: 0, throttle: touched ? 0 : (mode === "acro" ? 0.48 : 0.42) });
+            if (!touched && sim.onGround) {
+              touched = true; tTouch = sim.time; p0 = { x: sim.body.s.p.x, y: sim.body.s.p.y };
+            }
+            if (!touched) { if (sim.time > 8) break; continue; }
+            const dt = sim.time - tTouch;
+            const d = Math.hypot(sim.body.s.p.x - p0.x, sim.body.s.p.y - p0.y);
+            if (dt <= 0.5) slide = Math.max(slide, d);
+            if (p05 === null && dt >= 0.5) p05 = { x: sim.body.s.p.x, y: sim.body.s.p.y };
+            if (p05) drift = Math.max(drift, Math.hypot(sim.body.s.p.x - p05.x, sim.body.s.p.y - p05.y));
+            if (!sim.onGround) { air++; maxAir = Math.max(maxAir, air); } else air = 0;
+            if (dt >= 10) break;
+          }
+          const fin = touched ? errTo(sim.body.s.q, n) : 99;
+          const ok = touched && sim.armed && fin <= 1 && slide <= 0.03 && drift <= 0.002 && maxAir < 500;
+          count++;
+          worstSlide = Math.max(worstSlide, slide);
+          worstDrift = Math.max(worstDrift, drift);
+          worstFin = Math.max(worstFin, fin);
+          if (!ok) { fails++; failed.push(mode + "/" + slope + "/" + speed + "/" + tilt + axis); }
+        }
+      }
+    }
+    check("F25-1", envName, "Gentle landing matrix, throttle 0",
+      "n=" + count + " fail=" + fails + " slide<=" + (worstSlide * 100).toFixed(2) + "cm drift<=" + (worstDrift * 1000).toFixed(2) +
+      "mm fin<=" + worstFin.toFixed(2) + "deg" + (failed.length ? " " + failed.join(",") : ""),
+      "slide<=3cm; drift 0.5-10s<=2mm; final<=1deg; armed", count === 45 && fails === 0);
+  }
+
+  // F25-2: after a mode switch, braking is keyed to the actual v0, not the new mode cap.
+  {
+    const nUp = 8, nDown = 7, sUp = 15, sDown = 10;
+    const make = (mode: "normal" | "sport") => {
+      const sim = new Simulator(p, { mode });
+      sim.environment = env;
+      sim.presetMotors(Math.sqrt((p.mass.auwKg * G) / 4 / p.propulsion.kT));
+      for (let i = 0; i < 1000; i++) sim.step({ roll: 0, pitch: 0, yaw: 0, throttle: 0.5 });
+      return sim;
+    };
+    let centreOk = true, centreN = 0, worstAvg = Infinity, worstSettle = 0;
+    const centreFail: string[] = [];
+    // S->N and N->S, climb and descent, centre shortly after the switch.
+    for (const sw of [
+      { from: "sport", to: "normal" },
+      { from: "normal", to: "sport" },
+    ] as const) {
+      for (const dir of [-1, 1] as const) {
+        for (const hold of [0.2, 0.5, 1.5]) {
+          const sim = make(sw.from);
+          const throttle = dir < 0 ? 1 : 0;
+          for (let i = 0; i < Math.round(hold / sim.dt); i++) sim.step({ roll: 0, pitch: 0, yaw: 0, throttle });
+          sim.mode = sw.to;
+          for (let i = 0; i < Math.round(0.3 / sim.dt); i++) sim.step({ roll: 0, pitch: 0, yaw: 0, throttle });
+          const d = dir, z0 = sim.body.s.p.z, v0 = d * sim.body.s.v.z;
+          const nCap = d < 0 ? nUp : nDown;
+          const settleLimit = Math.abs(v0) <= nCap * 1.05 ? 1.5 : 2.5;
+          let overshoot = 0, lastMoving = 0;
+          for (let i = 0; i < Math.round(6 / sim.dt); i++) {
+            sim.step({ roll: 0, pitch: 0, yaw: 0, throttle: 0.5 });
+            const t = (i + 1) * sim.dt, v = sim.body.s.v.z;
+            overshoot = Math.max(overshoot, d * (sim.body.s.p.z - z0));
+            if (Math.abs(v) >= 0.2) lastMoving = t;
+          }
+          const limit = v0 * v0 / 10 + 0.5;
+          const avg = overshoot > 0 ? v0 * v0 / (2 * overshoot) : Infinity;
+          const eligible = v0 >= 2;
+          const ok = !eligible || (avg >= 5 && overshoot <= limit && lastMoving <= settleLimit && sim.armed);
+          centreN++;
+          worstAvg = Math.min(worstAvg, avg);
+          worstSettle = Math.max(worstSettle, lastMoving);
+          if (!ok) { centreOk = false; centreFail.push(sw.from + "->" + sw.to + (d < 0 ? " up" : " down") + " " + hold + "s v0=" + v0.toFixed(2)); }
+        }
+      }
+    }
+    check("F25-2", envName, "Centre after mode switch, keyed to v0",
+      "n=" + centreN + " minAvg=" + worstAvg.toFixed(2) + " settle<=" + worstSettle.toFixed(2) + "s" + (centreFail.length ? " failed " + centreFail.join(",") : ""),
+      "ov<=v0^2/10+0.5; avg>=5; settle 1.5s if |v0|<=Ncap*1.05 else 2.5s", centreOk && centreN > 0);
+
+    let heldOk = true, heldN = 0;
+    const heldFail: string[] = [];
+    let worstReach = 0, worstAllow = Infinity;
+    for (const dir of [-1, 1] as const) {
+      const sim = make("sport");
+      const throttle = dir < 0 ? 1 : 0;
+      for (let i = 0; i < 3500; i++) sim.step({ roll: 0, pitch: 0, yaw: 0, throttle });
+      const v0 = dir * sim.body.s.v.z;
+      const prevCap = dir < 0 ? sUp : sDown;
+      const nCap = dir < 0 ? nUp : nDown;
+      sim.mode = "normal";
+      const allow = (v0 - nCap) / 5 + 0.5;
+      let reached = NaN, peak = v0, prev = v0, mono = true, later = false;
+      for (let i = 0; i < 4000; i++) {
+        sim.step({ roll: 0, pitch: 0, yaw: 0, throttle });
+        const speed = dir * sim.body.s.v.z;
+        peak = Math.max(peak, speed);
+        if (Number.isNaN(reached)) {
+          if (speed > prev + 1e-6) mono = false;
+          if (speed <= nCap * 1.05) reached = (i + 1) * sim.dt;
+        } else if (speed > nCap * 1.05 + 1e-6) later = true;
+        prev = speed;
+      }
+      const ok = v0 > nCap && mono && reached <= allow && !later && peak <= prevCap * 1.05 && sim.armed;
+      heldN++;
+      worstReach = Math.max(worstReach, reached);
+      worstAllow = Math.min(worstAllow, allow);
+      if (!ok) heldFail.push((dir < 0 ? "up" : "down") + " v0=" + v0.toFixed(2) + " reach=" + reached.toFixed(2) + "/" + allow.toFixed(2) + " mono=" + mono + " later=" + later + " peak=" + peak.toFixed(2));
+      heldOk = heldOk && ok;
+    }
+    check("F25-2", envName, "S->N switch with stick held",
+      "n=" + heldN + " reach<=" + worstReach.toFixed(2) + "s allow>=" + worstAllow.toFixed(2) + "s" + (heldFail.length ? " " + heldFail.join("; ") : ""),
+      "|vz| falls monotonically to Ncap*1.05 within (|v0|-Ncap)/5+0.5s; no later excursion; peak<=prev cap*1.05",
+      heldOk && heldN === 2);
+  }
+
   check("DJI-M-01", envName, "Manual max horiz speed", `${mVh.toFixed(2)} m/s`, "39 ±3%", within(mVh, 39, 0.03));
 
   // --- Manual 0-100 km/h (27.78 m/s) level acceleration ---

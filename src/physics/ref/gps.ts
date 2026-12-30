@@ -41,6 +41,9 @@ export interface GpsVerticalParams {
   verticalDecelMaxMps2?: number | { cine?: number; normal?: number; sport?: number };
   /** m/s³. Default 35. */
   verticalJerkMaxMps3?: number;
+  /** Dimensionless. Centring jerk = max(verticalJerkMaxMps3, factor × aMax² / |v0|).
+   *  0 disables adaptive braking jerk. Default 4.2 on DJI FPV, 0 on other aircraft. */
+  verticalBrakeJerkFactor?: number;
 }
 
 export interface GpsOutput {
@@ -71,6 +74,11 @@ export class GpsController {
   motorTauUpS = 0;
   motorTauDownS = 0;
   private brakeTime = 0;
+  private brakeInitialSpeed = Infinity;
+  /** Default adaptive braking factor when control.gps does not specify one. */
+  defaultVerticalBrakeJerkFactor = 0;
+  /** New centring behaviour. Simulator enables it only for DJI FPV or an explicit positive override. */
+  centreBrakingEnabled = true;
   private shapeEnding = false;
   private shapeTarget = NaN;
 
@@ -93,6 +101,7 @@ export class GpsController {
     this.verticalBraking = false;
     this.brakeDirection = 0;
     this.brakeTime = 0;
+    this.brakeInitialSpeed = Infinity;
     this.shapeEnding = false;
     this.shapeTarget = NaN;
   }
@@ -202,6 +211,7 @@ export class GpsController {
             this.verticalBraking = true;
             this.brakeDirection = Math.sign(Math.abs(this.vRef) > 1e-6 ? this.vRef : vel.z);
             this.brakeTime = 0;
+            this.brakeInitialSpeed = Infinity;
           }
           this.brakeTime += dt;
           // Capture the altitude where the aircraft actually comes to rest.
@@ -229,7 +239,30 @@ export class GpsController {
       const d = this.verticalParams.verticalDecelMaxMps2;
       const aMax = typeof d === "number" ? d :
         (mode.mode === "sport" ? d?.sport : mode.mode === "cine" ? d?.cine : d?.normal) ?? (mode.mode === "sport" ? 8 : 7.5);
-      const jerk = this.verticalParams.verticalJerkMaxMps3 ?? 35;
+      let jerk = this.verticalParams.verticalJerkMaxMps3 ?? 35;
+      if (this.centreBrakingEnabled && Math.abs(t) < 0.02 && this.verticalBraking && this.shapeTarget !== 0) {
+        this.brakeInitialSpeed = Math.abs(vel.z);
+        const direction = this.brakeDirection;
+        if (direction !== 0 && this.aRef * direction > 0) {
+          this.aRef = 0;
+          this.shapeEnding = false;
+        }
+        // Remove any reference lead so the setpoint starts from the actual speed.
+        // After an S->N switch the aircraft may already be decelerating, so this is
+        // not limited to the case where the reference acceleration is still speeding up.
+        if (direction !== 0 && this.vRef !== null && vel.z * direction > 0 &&
+            (this.vRef - vel.z) * direction > 0) {
+          this.vRef = vel.z;
+          this.shapeEnding = false;
+        }
+      }
+      if (this.centreBrakingEnabled && this.verticalBraking && Number.isFinite(this.brakeInitialSpeed)) {
+        // Shorter stops need a proportionally shorter deceleration ramp.
+        const factor = this.verticalParams.verticalBrakeJerkFactor ?? this.defaultVerticalBrakeJerkFactor;
+        if (factor > 0 && this.brakeInitialSpeed > 0) {
+          jerk = Math.max(jerk, factor * aMax * aMax / this.brakeInitialSpeed);
+        }
+      }
       if (this.holdAlt !== null) {
         // Settled altitude hold: the position loop provides its own smooth correction.
         this.vRef = vzDes;
