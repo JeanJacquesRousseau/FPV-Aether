@@ -64,6 +64,9 @@ import {
 import { PUERTO_PLATA_CALM_SUNNY } from "./environment/releasePreset";
 import { BUILD_SHA } from "./buildInfo";
 import { appBaseUrl, assetUrl } from "./assetUrl";
+import { PreloadSession, armingPrompt, type PreloadSnapshot } from "./preload/session";
+import { runPreload } from "./preload/runPreload";
+import { GameMenu } from "./ui/gameMenu";
 
 export async function startApp(): Promise<void> {
   const canvas = requireElement<HTMLCanvasElement>("sim-canvas");
@@ -223,7 +226,7 @@ export async function startApp(): Promise<void> {
     rig.toggle();
     syncCameraButton();
   });
-  requireElement("fly-button").addEventListener("click", () => setFlying(true));
+  // Start is wired after the menu chrome exists.
   requireElement("menu-toggle").addEventListener("click", () => setFlying(false));
   requireElement("weather-toggle").addEventListener("click", () => {
     if (devCatalog) void openWeather();
@@ -332,13 +335,74 @@ export async function startApp(): Promise<void> {
     lastPointerMs = performance.now();
   });
   window.addEventListener("keydown", (event) => {
-    if (event.code === "Escape") revealFlightChrome();
+    if (event.code === "Escape") {
+      revealFlightChrome();
+      if (flying) {
+        paused = true;
+        input.setPaused(true);
+        input.setMenuCaptured(true);
+        setFlying(false);
+        gameMenu.show("root");
+      } else if (gameMenu.current() !== "root") {
+        gameMenu.back();
+      }
+    }
     if (event.code !== "Escape") keyboardActive = true;
   });
 
   await reloadWorld();
   setFlying(false);
   syncGoogleToggle();
+
+  const skipMenu = new URLSearchParams(window.location.search).get("skipMenu") === "1";
+  const gameMenu = new GameMenu(devCatalog);
+  const preloadSession = new PreloadSession();
+  let preloadDone = false;
+  let startWhenReady = false;
+  let resumeCatch = false;
+  let osdHintOverride: string | null = null;
+  input.setMenuCaptured(true);
+  const publishPreload = (snapshot: PreloadSnapshot) => {
+    gameMenu.setProgress(snapshot, devCatalog);
+    const startLabel = document.getElementById("preload-label-start");
+    const startBar = document.getElementById("preload-bar-start");
+    if (startLabel) startLabel.textContent = snapshot.done ? "Ready" : `Loading… ${Math.round(snapshot.percent)}%`;
+    if (startBar) startBar.style.width = `${snapshot.percent}%`;
+    document.body.dataset.preloadPercent = String(Math.round(snapshot.percent));
+  };
+  publishPreload(preloadSession.snapshot());
+  document.body.dataset.simReady = "false";
+  const preloadTask = runPreload({
+    renderer,
+    scene,
+    camera: rig.active(),
+    world,
+    aircraft,
+    onProgress: (snapshot) => {
+      publishPreload(snapshot);
+      preloadDone = snapshot.done;
+      if (snapshot.done) {
+        document.body.dataset.simReady = "true";
+        if (startWhenReady || skipMenu) setFlying(true);
+      }
+    },
+  }).catch((error: unknown) => {
+    console.error("Preload failed", error);
+  });
+  void preloadTask;
+
+  requireElement("fly-button").addEventListener("click", () => {
+    if (preloadDone) {
+      setFlying(true);
+      return;
+    }
+    startWhenReady = true;
+    gameMenu.show("progress");
+  });
+  document.getElementById("menu-progress-cancel")?.addEventListener("click", () => {
+    startWhenReady = false;
+    gameMenu.show("root");
+  });
 
   let last = performance.now();
   const tick = (now: number) => {
@@ -358,6 +422,17 @@ export async function startApp(): Promise<void> {
     syncOsdSafeTop(flying);
 
     const menuNav = input.pollMenu(now);
+    if (!flying) {
+      if (menuNav.moveX || menuNav.moveY) gameMenu.move(menuNav.moveX, menuNav.moveY);
+      if (menuNav.select) gameMenu.activate();
+      if (menuNav.cancel) gameMenu.back();
+    } else if (menuNav.openWeather) {
+      paused = true;
+      input.setPaused(true);
+      input.setMenuCaptured(true);
+      setFlying(false);
+      gameMenu.show("root");
+    }
     if (menuNav.openWeather) revealFlightChrome();
     if (menuNav.openWeather && devCatalog) {
       if (weatherOpen()) closeWeather(false);
@@ -385,8 +460,9 @@ export async function startApp(): Promise<void> {
       if (!paused && shouldAdvanceFlight(flying, worldReady)) {
         loop.advance(frameDt, () => {
           const command = input.sample(PHYSICS_DT);
+          if (resumeCatch && command.throttle <= 0.05) resumeCatch = false;
           return {
-            throttle: command.throttle,
+            throttle: resumeCatch ? 0 : command.throttle,
             roll: command.roll,
             pitch: command.pitch,
             yaw: command.yaw,
@@ -433,6 +509,15 @@ export async function startApp(): Promise<void> {
       }
       const tiltNow = (model as FlightModel & { bodyTiltDeg?: () => number }).bodyTiltDeg?.() ?? 0;
       const crashed = Boolean(model.getCrashHint?.()?.startsWith("CRASH"));
+      if (!preloadDone && input.isArmed()) {
+        input.setArmed(false);
+        const prompt = armingPrompt({ stage: "map", label: "", percent: Number(document.body.dataset.preloadPercent ?? 0), done: false });
+        if (prompt) {
+          osdHintOverride = prompt;
+          const label = document.getElementById("preload-label");
+          if (label) label.textContent = prompt;
+        }
+      }
       if (crashed) input.setArmed(false);
       if ((model as FlightModel & { refusedArmNotLevel?: () => boolean }).refusedArmNotLevel?.()) {
         input.setArmed(false);
@@ -498,9 +583,9 @@ export async function startApp(): Promise<void> {
           telemetry,
           mode: telemetry?.mode ?? model.getFlightMode?.() ?? aircraft.physics.control.defaultMode,
           dt: paused ? 0 : frameDt,
-          hint: notLevelPrompt
+          hint: osdHintOverride ?? (notLevelPrompt
             ? notLevelHint(input)
-            : osdHint(model.getCrashHint?.() ?? boundaryHint ?? input.getOsdHint()),
+            : osdHint(model.getCrashHint?.() ?? boundaryHint ?? input.getOsdHint())),
           horizon: cameraHorizon(rig, osdFrame()),
           signalLost: forcedSignalLoss || input.isFailsafe(),
           tookOff,
@@ -597,7 +682,7 @@ export async function startApp(): Promise<void> {
     environmentRenderer.render(renderer, scene, rig.active(), rig.mode === "fpv" && flying);
       syncWipHudClearance();
       publishDebug();
-    document.body.dataset.simReady = "true";
+    if (preloadDone) document.body.dataset.simReady = "true";
     } catch (error) {
       console.error("Flight frame failed; recovering so the page keeps running.", error);
       try {
@@ -823,6 +908,12 @@ export async function startApp(): Promise<void> {
     if (flying && loop) {
       beginFlight(loop);
       last = performance.now();
+      paused = false;
+      input.setPaused(false);
+      input.setMenuCaptured(false);
+      resumeCatch = true;
+    } else if (!flying) {
+      input.setMenuCaptured(true);
     }
   }
 

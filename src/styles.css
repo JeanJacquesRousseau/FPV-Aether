@@ -505,6 +505,21 @@ body.weather-open:not(.flying) .weather {
   .lede, .eyebrow { display: none; }
 }
 
+.menu-card {
+  font-family: "Aether Barlow", "Segoe UI", sans-serif;
+  background: rgba(6, 8, 10, 0.78);
+  color: #f4f7f6;
+}
+.menu-actions { display: flex; flex-direction: column; gap: 8px; margin: 12px 0; }
+.menu-actions button, .menu-focus { outline: 1px solid #f4f7f6; }
+.preload-meter { height: 4px; background: rgba(255,255,255,0.16); margin-top: 10px; }
+.preload-bar { height: 100%; width: 0; background: #f4f7f6; }
+.control-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.control-table td { border-bottom: 1px solid rgba(255,255,255,0.18); padding: 4px 0; }
+.ds4-diagram { width: min(100%, 420px); height: 120px; }
+.menu-card { max-height: min(92vh, 920px); overflow: auto; }
+.menu-legacy.hidden { display: none; }
+
 @media (max-height: 260px) {
   .menu { padding-top: 32px; }
   .menu-input-status {

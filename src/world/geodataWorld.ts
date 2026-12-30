@@ -83,6 +83,7 @@ export class GeodataWorld implements World {
   private depthValues: Float32Array | null = null;
   private materialHeader: RasterHeader | null = null;
   private materialValues: Uint8Array | null = null;
+  private chunksFullyLoaded = false;
   private readonly heroMaterialCache = new Map<number, Map<number, SurfaceMaterial>>();
   private readonly waterCache = new Map<number, Map<number, boolean>>();
   /** Per 512 m chunk: 256 x 256 cells of 2 m. 0 = unknown, 1 = land, 2 = water. */
@@ -257,6 +258,7 @@ export class GeodataWorld implements World {
     this.materialValues = null;
     this.heroMaterialCache.clear();
     this.waterCache.clear();
+    this.chunksFullyLoaded = false;
     invalidateCollisionRoot(this.collisionStructures);
     invalidateCollisionRoot(this.collisionNed);
     this.environmentWater.clear();
@@ -283,8 +285,18 @@ export class GeodataWorld implements World {
   }
 
   update(camera: THREE.Camera): void {
-    this.ensureChunksAround(this.focus, 0.2, false);
+    if (!this.chunksFullyLoaded) this.ensureChunksAround(this.focus, 0.2, false);
     this.landmark?.lod.update(camera);
+  }
+
+  /** Build every map chunk now so flight never streams terrain or buildings. */
+  preloadAllChunks(): void {
+    if (!this.grid || !this.manifest) return;
+    for (const chunk of this.manifest.chunks) {
+      if (!this.chunkIntersectsMap(chunk.id)) continue;
+      this.buildChunk(chunk.id);
+    }
+    this.chunksFullyLoaded = true;
   }
 
   setStreamingFocus(position: Vec3, _velocity: Vec3): void {

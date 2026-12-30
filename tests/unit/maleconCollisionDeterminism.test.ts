@@ -43,7 +43,7 @@ async function fly(spawnId: string, steps: number): Promise<RigidBodyState> {
   const model = createFlightModel(aircraft, null);
   model.init(aircraft, { position: { ...spawn.position }, yawRad: spawn.yawRad });
   const grounded = model as typeof model & {
-    placeOnGround?: (world: GeodataWorld, spawn: { position: typeof spawn.position; yawRad: number }) => void;
+    placeOnGround?: (world: GeodataWorld, pose: { position: { x: number; y: number; z: number }; yawRad: number }) => void;
   };
   grounded.placeOnGround?.(world, { position: spawn.position, yawRad: spawn.yawRad });
   for (let i = 0; i < steps; i++) {
