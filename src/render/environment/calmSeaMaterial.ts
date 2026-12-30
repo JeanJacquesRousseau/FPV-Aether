@@ -60,6 +60,9 @@ export function createCalmSeaMaterial(options: CalmSeaOptions = {}, isWater = tr
     // Previous sky capture and its weight during a time-of-day recapture cross-fade (0 = none).
     uSeaEnvPrev: { value: null as THREE.Texture | null },
     uSeaEnvPrevMix: { value: 0 },
+    // Sky-diffuse scale from the sky PMREM once scene environment lighting replaces the hemisphere
+    // sky fill (0 = old look: the PMREM is reflection only). See skyEnvLighting.ts.
+    uSeaSkyDiffuse: { value: 0 },
     uSeaIsWater: { value: isWater ? 1 : 0 },
   };
   material.userData.calmSeaUniforms = uniforms;
@@ -92,7 +95,8 @@ export function createCalmSeaMaterial(options: CalmSeaOptions = {}, isWater = tr
         uniform float uSeaGlitter;
         uniform float uSeaEnvMix;
         uniform samplerCube uSeaEnvPrev;
-        uniform float uSeaEnvPrevMix;`)
+        uniform float uSeaEnvPrevMix;
+        uniform float uSeaSkyDiffuse;`)
       .replace("#include <color_fragment>", `#include <color_fragment>
         vec3 diffuse = diffuseColor.rgb;
         float shallowW = 1.0 - smoothstep(uShallowM, uDeepM, vWaterDepthM);
@@ -113,7 +117,10 @@ export function createCalmSeaMaterial(options: CalmSeaOptions = {}, isWater = tr
         #if defined( USE_ENVMAP ) && defined( ENVMAP_TYPE_PMREM ) && defined( RE_IndirectDiffuse )
           // The PMREM is only a reflection source here. Its diffuse irradiance would add the sky
           // a second time on top of the hemisphere light, so remove it and keep the specular.
-          irradiance -= getIBLIrradiance( geometryNormal );
+          // uSeaSkyDiffuse 0: remove it all (hemisphere supplies the sky fill).
+          // Above 0: keep uSeaSkyDiffuse x the PMREM diffuse, scaled so it replaces the faded
+          // hemisphere sky fill (environment lighting on).
+          irradiance -= ( 1.0 - uSeaSkyDiffuse / max( envMapIntensity, 1e-4 ) ) * getIBLIrradiance( geometryNormal );
         #endif
         #if defined( USE_ENVMAP ) && defined( ENVMAP_TYPE_PMREM ) && defined( RE_IndirectSpecular )
           // Cross-fade the environment specular in with the reflection (uSeaEnvMix 0 = fallback look).
@@ -162,7 +169,7 @@ export function createCalmSeaMaterial(options: CalmSeaOptions = {}, isWater = tr
         }
         #include <opaque_fragment>`);
   };
-  material.customProgramCacheKey = () => "calm-sea-pp-v4-envprev";
+  material.customProgramCacheKey = () => "calm-sea-pp-v5-skydiffuse";
   return material;
 }
 
@@ -308,4 +315,14 @@ export function createSeaHorizonSkirt(radiusM = 40000, originElevM = 0): THREE.M
   mesh.frustumCulled = false;
   mesh.receiveShadow = false;
   return mesh;
+}
+
+/**
+ * Scale of the sky PMREM diffuse irradiance kept on a calm-sea material, in scene-environment
+ * intensity units (0 = reflection only, the look before environment lighting).
+ */
+export function setCalmSeaSkyDiffuse(material: THREE.Material, scale: number): void {
+  const u = material.userData.calmSeaUniforms as { uSeaSkyDiffuse?: { value: number } } | undefined;
+  if (!u?.uSeaSkyDiffuse) return;
+  u.uSeaSkyDiffuse.value = scale;
 }

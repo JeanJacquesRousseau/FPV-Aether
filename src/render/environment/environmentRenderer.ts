@@ -18,9 +18,14 @@ import {
 } from "../../environment/timeOfDay";
 import {
   applyCalmSea, createSeaHorizonSkirt, seaHorizonSkirtY,
-  setCalmSeaEnvironment, setCalmSeaEnvironmentMix, setCalmSeaPreviousEnvironment, setCalmSeaSun, setCalmSeaTime, type WaterDepthSampler,
+  setCalmSeaEnvironment, setCalmSeaEnvironmentMix, setCalmSeaSkyDiffuse, setCalmSeaPreviousEnvironment, setCalmSeaSun, setCalmSeaTime, type WaterDepthSampler,
 } from "./calmSeaMaterial";
 import { SkyEnvironment } from "./skyEnvironment";
+import {
+  ENV_INTENSITY_FALLBACK, ENV_RECAPTURE_BRIDGE_THRESHOLD, EnvIntensityOverrides, PmremIrradianceProbe,
+  envLightingForTier, luminance,
+} from "./skyEnvLighting";
+export { ENV_LIGHTING_BY_TIER, setEnvLightingOverride } from "./skyEnvLighting";
 import { applyMapMaterialAlbedos, materialTableFromWorld, meanTableAlbedo } from "./materialAlbedo";
 import { clampSceneEvToDjiFpv, DJI_FPV_EV100_MIN, type DjiColourProfile } from "../../environment/djiFpvCamera";
 export type { TimeOfDay, TimeOfDayInput, TimeOfDayOptions } from "../../environment/timeOfDay";
@@ -189,6 +194,34 @@ export class EnvironmentRenderer {
   private releaseEvTarget = PUERTO_PLATA_CALM_SUNNY.exposure.defaultEv100;
   private releaseEv = PUERTO_PLATA_CALM_SUNNY.exposure.defaultEv100;
   private releasePaused = false;
+  /** Sky-PMREM environment lighting (scene.environment). See skyEnvLighting.ts. */
+  private envLightProbe: PmremIrradianceProbe | null = null;
+  private readonly envLightOverrides = new EnvIntensityOverrides();
+  /** Global environmentIntensity at full fade, calibrated per capture. */
+  private envLightCalibrated = ENV_INTENSITY_FALLBACK;
+  /** Fade weight 0..1 of environment lighting (0 = hemisphere fill only). */
+  private envLightWeight = 0;
+  private envLightFadeStartMs: number | null = null;
+  private envLightFadeFrames = 0;
+  /** Tier/flag allows environment lighting. */
+  private envLightWanted = false;
+  /** Compiled and assigned at least once. */
+  private envLightActive = false;
+  private envLightPreparing: Promise<void> | null = null;
+  /** Bridge for a large recapture change: 1 = shown, dips to 0 while the texture swaps. */
+  private envLightBridge = 1;
+  private envLightBridgePhase: "none" | "out" | "in" = "none";
+  private envLightBridgeStartMs = 0;
+  private envLightBridgeFrames = 0;
+  private envLightPendingSwap: THREE.Texture | null = null;
+  private envLightShown: THREE.Texture | null = null;
+  private envLightShownUp = new THREE.Vector3();
+  private envLightScanKey = "";
+  private envLightLastScanMs = -Infinity;
+  private envLightHemiBase = 0;
+  private readonly envLightHemiSky = new THREE.Color();
+  /** Calibration record of the last capture, for QA. */
+  envLightCalibration: { upIrradiance: number[]; hemiUpIrradiance: number[]; intensity: number; axes: number[][] } | null = null;
 
   constructor(options: EnvironmentRendererOptions) {
     this.scene = options.scene;
@@ -440,6 +473,7 @@ export class EnvironmentRenderer {
         const l0 = this.releaseDiffuseLux;
         this.hemi.intensity = crossfadeHemi * (l0 / 1.05);
       }
+      this.applyEnvLightingToHemisphere();
       // The release path used to return before the precipitation and cloud updates, so the
       // particle buffer kept its full draw range and drew white dots over a dry, calm sky.
       this.updatePrecipCount(precipTarget, preview, simTimeS, paused);
@@ -523,6 +557,7 @@ export class EnvironmentRenderer {
       else if (this.world) this.refreshStreamedSea();
       this.updateSeaEnvironment();
       this.updateSeaEnvironmentFade();
+      this.updateEnvLighting();
       for (const m of this.seaMaterials) setCalmSeaSun(m, this.releaseSunDir, this.seaSunIrradiance);
     }
     this.frameMs = performance.now() - started;
@@ -607,6 +642,8 @@ export class EnvironmentRenderer {
     }
     this.seaEnvDisposed = true;
     this.disposeSkyEnvironment();
+    this.envLightProbe?.dispose();
+    this.envLightProbe = null;
     this.target?.dispose();
     this.lensQuad?.geometry.dispose();
     (this.lensQuad?.material as THREE.Material | undefined)?.dispose();
@@ -614,6 +651,7 @@ export class EnvironmentRenderer {
 
   private applyQuality(tier: QualityTier): void {
     this.quality = tier;
+    this.envLightWanted = envLightingForTier(tier);
     const budget = QUALITY_BUDGETS[tier];
     this.renderer.shadowMap.enabled = budget.shadows > 0;
     this.sun.castShadow = budget.shadows > 0;
@@ -1059,7 +1097,255 @@ export class EnvironmentRenderer {
   /** During a continuous drag or blend, recapture at most this often, ms. */
   private static readonly SEA_ENV_DRAG_INTERVAL_MS = 250;
 
+
+  /**
+   * Sky-PMREM environment lighting. Runs once per update after the sea environment update.
+   * Before the deferred capture, and on tiers without envLighting, scene.environment stays unset
+   * and the hemisphere fill is exactly the release value.
+   */
+  private updateEnvLighting(): void {
+    const tex = this.seaEnvBuilt ? this.seaEnvMap : null;
+    if (!tex || !this.envLightWanted || !this.releaseActive) {
+      if (this.envLightActive || this.scene.environment) this.disableEnvLighting();
+      return;
+    }
+    if (!this.envLightActive) {
+      if (!this.envLightPreparing) {
+        this.envLightPreparing = this.prepareEnvLighting(tex).finally(() => { this.envLightPreparing = null; });
+      }
+      return;
+    }
+    // Recapture: the sea environment swapped to a new capture.
+    if (tex !== this.envLightShown && this.envLightBridgePhase === "none") this.onEnvLightingRecapture(tex);
+    this.advanceEnvLightingFades();
+    this.applyEnvLightingIntensities();
+    this.refreshEnvIntensityOverrides();
+  }
+
+  private async prepareEnvLighting(tex: THREE.Texture): Promise<void> {
+    const generation = this.seaEnvGeneration;
+    this.calibrateEnvLighting(tex);
+    // Compile the environment-map variants of the visible PBR materials off the draw path.
+    await this.compileEnvLightingPrograms(tex);
+    if (this.seaEnvDisposed || generation !== this.seaEnvGeneration || !this.envLightWanted) return;
+    if (!this.seaEnvBuilt || this.seaEnvMap !== tex) return; // recaptured meanwhile; retried next update
+    this.scene.environment = tex;
+    this.scene.environmentIntensity = 0;
+    this.envLightShown = tex;
+    this.envLightActive = true;
+    this.envLightWeight = 0;
+    this.envLightFadeStartMs = this.nowMs();
+    this.envLightFadeFrames = 0;
+    this.envLightScanKey = "";
+    performance.mark?.("env-light:swap");
+  }
+
+  private calibrateEnvLighting(tex: THREE.Texture): void {
+    if (!this.envLightProbe) this.envLightProbe = new PmremIrradianceProbe();
+    const axes = this.envLightProbe.measure(this.renderer, tex);
+    // Hemisphere irradiance on an upward face: skyColour * intensity (release value, before reduction).
+    const hi = this.envLightHemiBase > 0 ? this.envLightHemiBase : this.hemi.intensity;
+    const sky = this.envLightHemiBase > 0 ? this.envLightHemiSky : this.hemi.color;
+    const hemiUp = new THREE.Vector3(sky.r, sky.g, sky.b).multiplyScalar(hi);
+    if (!axes) {
+      this.envLightCalibrated = ENV_INTENSITY_FALLBACK;
+      return;
+    }
+    const up = axes[2]!;
+    const lu = luminance(up);
+    this.envLightCalibrated = lu > 1e-9 ? luminance(hemiUp) / lu : ENV_INTENSITY_FALLBACK;
+    this.envLightShownUp.copy(up).multiplyScalar(this.envLightCalibrated);
+    this.envLightCalibration = {
+      upIrradiance: up.toArray(), hemiUpIrradiance: hemiUp.toArray(), intensity: this.envLightCalibrated,
+      axes: axes.map((v) => v.toArray()),
+    };
+  }
+
+  private isSeaMaterial(m: THREE.Material): boolean {
+    return !!m.userData?.calmSeaUniforms || m.userData?.surface === "water"
+      || (this.seaMaterials as THREE.Material[]).includes(m);
+  }
+
+  private envLightingCandidates(): THREE.Mesh[] {
+    const meshes: THREE.Mesh[] = [];
+    const seen = new Set<THREE.Material>();
+    this.scene.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      const lit = mats.filter((m) => m && ((m as THREE.MeshStandardMaterial).isMeshStandardMaterial
+        || (m as THREE.MeshLambertMaterial).isMeshLambertMaterial || (m as THREE.MeshPhongMaterial).isMeshPhongMaterial)
+        && !this.isSeaMaterial(m));
+      if (lit.length === 0 || lit.every((m) => seen.has(m))) return;
+      for (const m of lit) seen.add(m);
+      meshes.push(mesh);
+    });
+    return meshes;
+  }
+
+  private async compileEnvLightingPrograms(tex: THREE.Texture): Promise<void> {
+    const renderer = this.renderer as THREE.WebGLRenderer & {
+      compileAsync?: (scene: THREE.Object3D, camera: THREE.Camera, targetScene?: THREE.Scene | null) => Promise<unknown>;
+    };
+    const camera = this.lastRenderCamera;
+    if (!camera) return;
+    // A proxy scene carries the environment, so the env variants compile while the visible scene
+    // still has no scene.environment and keeps drawing the hemisphere-lit programs.
+    const holder = new THREE.Scene();
+    holder.environment = tex;
+    holder.environmentIntensity = 0;
+    holder.add(this.hemi.clone(), this.sun.clone());
+    for (const mesh of this.envLightingCandidates()) {
+      const proxy = new THREE.Mesh(mesh.geometry, mesh.material);
+      proxy.frustumCulled = false;
+      holder.add(proxy);
+    }
+    try {
+      if (typeof renderer.compileAsync === "function") await renderer.compileAsync(holder, camera, holder);
+      else if (typeof renderer.compile === "function") renderer.compile(holder, camera, holder);
+    } catch {
+      // Compilation is an optimisation; the draw will compile if needed.
+    } finally {
+      holder.clear();
+    }
+  }
+
+  private onEnvLightingRecapture(tex: THREE.Texture): void {
+    const prevUp = this.envLightShownUp.clone();
+    this.calibrateEnvLighting(tex);
+    const a = luminance(prevUp);
+    const b = luminance(this.envLightShownUp);
+    const rel = a > 1e-9 ? Math.abs(b - a) / a : 1;
+    if (rel <= ENV_RECAPTURE_BRIDGE_THRESHOLD || this.envLightWeight < 1) {
+      // Small change (debounced time-of-day step): swap directly; same texture type and size, no recompile.
+      this.scene.environment = tex;
+      this.envLightShown = tex;
+      this.envLightScanKey = "";
+      return;
+    }
+    // Large change: dip the environment intensity to 0 while the hemisphere fill returns, swap, fade back.
+    this.envLightPendingSwap = tex;
+    this.envLightBridgePhase = "out";
+    this.envLightBridgeStartMs = this.nowMs();
+    this.envLightBridgeFrames = 0;
+  }
+
+  private advanceEnvLightingFades(): void {
+    if (this.envLightFadeStartMs !== null) {
+      this.envLightFadeFrames += 1;
+      this.envLightWeight = reflectionFadeProgress(this.nowMs() - this.envLightFadeStartMs, this.envLightFadeFrames);
+      if (this.envLightWeight >= 1) this.envLightFadeStartMs = null;
+    }
+    if (this.envLightBridgePhase !== "none") {
+      this.envLightBridgeFrames += 1;
+      const p = reflectionFadeProgress(this.nowMs() - this.envLightBridgeStartMs, this.envLightBridgeFrames);
+      if (this.envLightBridgePhase === "out") {
+        this.envLightBridge = 1 - p;
+        if (p >= 1) {
+          if (this.envLightPendingSwap) {
+            this.scene.environment = this.envLightPendingSwap;
+            this.envLightShown = this.envLightPendingSwap;
+            this.envLightPendingSwap = null;
+            this.envLightScanKey = "";
+          }
+          this.envLightBridgePhase = "in";
+          this.envLightBridgeStartMs = this.nowMs();
+          this.envLightBridgeFrames = 0;
+        }
+      } else {
+        this.envLightBridge = p;
+        if (p >= 1) this.envLightBridgePhase = "none";
+      }
+    }
+  }
+
+  private envLightLevel(): number {
+    return this.envLightActive ? this.envLightWeight * this.envLightBridge : 0;
+  }
+
+  private applyEnvLightingIntensities(): void {
+    if (!this.envLightActive) return;
+    this.scene.environmentIntensity = this.envLightCalibrated * this.envLightLevel();
+    this.applySeaSkyDiffuse();
+    // Scaled materials follow the faded global intensity.
+    if (this.envLightOverrides.size > 0) {
+      const env = this.envLightShown;
+      const intensity = this.scene.environmentIntensity;
+      for (const m of this.envLightScaledList()) this.envLightOverrides.apply(m, env, intensity, (x) => this.isSeaMaterial(x));
+    }
+  }
+
+  private envLightScaled: THREE.Material[] = [];
+  private envLightScaledList(): THREE.Material[] {
+    return this.envLightScaled;
+  }
+
+  /**
+   * Reduce the hemisphere fill as environment lighting comes in: its sky colour fades to black,
+   * leaving only the ground-bounce half of the hemisphere. Called at the end of the release lighting update,
+   * after the hemisphere has its full release values.
+   */
+  private applyEnvLightingToHemisphere(): void {
+    this.envLightHemiBase = this.hemi.intensity;
+    this.envLightHemiSky.copy(this.hemi.color);
+    const w = this.envLightLevel();
+    if (w <= 0) return;
+    // Sky colour -> black: an upward face then gets nothing from the hemisphere (the env supplies
+    // the sky), a downward face keeps groundColour x intensity (ground bounce), a vertical face half.
+    this.hemi.color.multiplyScalar(1 - w);
+  }
+
+  private refreshEnvIntensityOverrides(): void {
+    const now = this.nowMs();
+    const key = this.streamKey();
+    if (key === this.envLightScanKey && now - this.envLightLastScanMs < 1000) return;
+    this.envLightScanKey = key;
+    this.envLightLastScanMs = now;
+    const env = this.envLightActive ? this.envLightShown : null;
+    const intensity = this.scene.environmentIntensity;
+    const scaled: THREE.Material[] = [];
+    this.scene.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      for (const m of mats) {
+        if (!m) continue;
+        this.envLightOverrides.apply(m, env, intensity, (x) => this.isSeaMaterial(x));
+        if (env && !this.isSeaMaterial(m) && (m as THREE.MeshStandardMaterial).envMap === env) scaled.push(m);
+      }
+    });
+    this.envLightScaled = scaled;
+  }
+
+  /**
+   * The sea keeps its own envMap and drops the PMREM diffuse irradiance, relying on the hemisphere
+   * sky fill. When environment lighting fades that fill out, give the sea back the PMREM diffuse,
+   * scaled like scene.environmentIntensity, so the water keeps its sky fill.
+   */
+  private applySeaSkyDiffuse(): void {
+    const scale = this.envLightActive ? this.envLightCalibrated * this.envLightLevel() : 0;
+    for (const m of this.seaMaterials) setCalmSeaSkyDiffuse(m, scale);
+    const skirt = this.seaSkirt?.material as THREE.Material | undefined;
+    if (skirt) setCalmSeaSkyDiffuse(skirt, scale);
+  }
+
+  private disableEnvLighting(): void {
+    if (this.scene.environment) this.scene.environment = null;
+    this.applySeaSkyDiffuse();
+    this.scene.environmentIntensity = 1;
+    this.envLightOverrides.restoreAll();
+    this.envLightScaled = [];
+    this.envLightActive = false;
+    this.envLightWeight = 0;
+    this.envLightFadeStartMs = null;
+    this.envLightBridge = 1;
+    this.envLightBridgePhase = "none";
+    this.envLightPendingSwap = null;
+    this.envLightShown = null;
+  }
+
   private disposeSkyEnvironment(): void {
+    this.disableEnvLighting();
     if (this.seaEnvTimer !== null) clearTimeout(this.seaEnvTimer);
     this.seaEnvTimer = null;
     for (const m of this.seaMaterials) {
@@ -1189,7 +1475,7 @@ export class EnvironmentRenderer {
       setCalmSeaEnvironmentMix(m, this.seaEnvBuilt ? this.seaEnvMix : 0);
       const prev = this.seaEnvRecaptureStartMs !== null ? this.seaEnvPrevMap : null;
       setCalmSeaPreviousEnvironment(m, prev ?? env, prev ? this.seaEnvRecaptureMix : 0);
-    }
+    }  this.applySeaSkyDiffuse();
   }
 
   private applyReleaseAerial(): void {
