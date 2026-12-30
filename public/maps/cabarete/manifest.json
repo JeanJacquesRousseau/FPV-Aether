@@ -21,6 +21,8 @@
     "cellM": 20
   },
   "buildingsUrl": "/maps/cabarete/buildings.json",
+  "waterUrl": "/maps/cabarete/water.json",
+  "surfacesUrl": "/maps/cabarete/surfaces.json",
   "chunks": [
     {
       "id": "-4_-7",
@@ -1546,6 +1548,5 @@
     }
   ],
   "googleHeightOffsetM": 0,
-  "osmBuildingCount": 1009,
-  "waterUrl": "/maps/cabarete/water.json"
+  "osmBuildingCount": 1009
 }

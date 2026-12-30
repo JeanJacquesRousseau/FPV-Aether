@@ -17,6 +17,7 @@ import { createFlightModel } from "./physics/registry";
 import type { AetherPhysicsV1Model } from "./physics/aetherPhysicsV1";
 import type { CollisionWorld, FlightModel, SpawnPose } from "./physics/types";
 import { CameraRig, cameraConfigFromMount, cameraMountOf, clampCameraTilt } from "./render/cameras";
+import { nedToRender } from "./coords/nedRender";
 import { disposeAircraftVisual, loadAircraftVisual, updateAircraftVisual } from "./render/aircraftVisual";
 import { createRenderer, resizeRenderer } from "./render/renderer";
 import { EnvironmentModel } from "./environment/environment";
@@ -62,6 +63,7 @@ import {
 } from "./release/profile";
 import { PUERTO_PLATA_CALM_SUNNY } from "./environment/releasePreset";
 import { BUILD_SHA } from "./buildInfo";
+import { appBaseUrl, assetUrl } from "./assetUrl";
 
 export async function startApp(): Promise<void> {
   const canvas = requireElement<HTMLCanvasElement>("sim-canvas");
@@ -470,6 +472,7 @@ export async function startApp(): Promise<void> {
         if (obj instanceof THREE.LOD) obj.update(rig.active());
       });
       rig.update(state, visual.root, frameDt);
+      applyFreeCamera(rig.active());
       world.setStreamingFocus(state.position, state.velocity);
       world.update(rig.active(), renderer);
       environmentRenderer.registerMaterials(world.getRoot());
@@ -665,12 +668,26 @@ export async function startApp(): Promise<void> {
     if (!world) return;
     const spawn = world.getSpawnPoints().find((item) => item.id === spawnId) ?? world.getSpawnPoints()[0];
     if (!spawn) return;
-    const ground = world.getGroundDown(spawn.position.x, spawn.position.y);
+    const hit = world.queryCollision(
+      { x: spawn.position.x, y: spawn.position.y, z: spawn.position.z - 40 },
+      { x: 0, y: 0, z: 1 },
+      80,
+    );
+    const terrain = world.getGroundDown(spawn.position.x, spawn.position.y);
+    // A downward hit more than 0.3 m above the terrain is a raised collider, not the promenade.
+    const raised = hit !== null && terrain !== null && hit.point.z < terrain - 0.3;
+    const ground = raised ? terrain : (hit?.point.z ?? terrain);
+    const releaseRest = spawn.id === "pp-malecon-promenade" || spawn.id === "pp-malecon-east" || spawn.id === "pp-malecon-west";
     const pose = {
       position: {
         x: spawn.position.x,
         y: spawn.position.y,
-        z: ground === null ? spawn.position.z : Math.min(spawn.position.z, ground - 0.15),
+        z:
+          ground === null
+            ? spawn.position.z
+            : releaseRest
+              ? ground - 0.15
+              : Math.min(spawn.position.z, ground - 0.15),
       },
       yawRad: spawn.yawRad,
     };
@@ -1028,6 +1045,8 @@ export async function startApp(): Promise<void> {
       flying,
       simTimeS: loop ? loop.getCurrentState().time : 0,
       envTimeS: envModel.state.timeS,
+      baseUrl: appBaseUrl(),
+      versionUrl: assetUrl("/version.json"),
     };
   }
 
@@ -1212,7 +1231,7 @@ function renderAttributions(open: Attribution[], google: Attribution[]): void {
   for (const item of items) {
     if (item.type === "image") {
       const img = document.createElement("img");
-      img.src = item.url;
+      img.src = assetUrl(item.url);
       img.alt = item.alt;
       img.height = 18;
       detail.append(img);
@@ -1367,6 +1386,34 @@ function syncCameraTiltLimits(aircraft: AircraftDefinition, settings?: InputSett
   input.max = String(mount.maxTiltDeg ?? aircraft.camera.maxTiltDeg);
   const tilt = settings?.cameraUptiltDeg ?? mount.defaultUpTiltDeg ?? aircraft.camera.uptiltDeg;
   input.value = String(tilt);
+}
+
+/** Dev-only screenshot camera. Ignored unless `?dev=1&cam=free`. */
+function applyFreeCamera(camera: THREE.Camera): void {
+  if (!devCatalogFlag()) return;
+  const params = new URLSearchParams(window.location.search);
+  if (params.get("cam") !== "free") return;
+  const north = Number(params.get("n"));
+  const east = Number(params.get("e"));
+  const agl = Number(params.get("agl"));
+  const heading = Number(params.get("heading") ?? "305");
+  const pitch = Number(params.get("pitch") ?? "-18");
+  if (![north, east, agl, heading, pitch].every(Number.isFinite)) return;
+  const down = 9.5 - agl;
+  camera.position.copy(nedToRender({ x: north, y: east, z: down }));
+  const yaw = (heading * Math.PI) / 180;
+  const pitchRad = (pitch * Math.PI) / 180;
+  const look = nedToRender({
+    x: north + Math.cos(yaw) * Math.cos(pitchRad) * 40,
+    y: east + Math.sin(yaw) * Math.cos(pitchRad) * 40,
+    z: down - Math.sin(pitchRad) * 40,
+  });
+  camera.up.set(0, 1, 0);
+  camera.lookAt(look);
+}
+
+function devCatalogFlag(): boolean {
+  return new URLSearchParams(window.location.search).get("dev") === "1";
 }
 
 function cameraConfig(aircraft: AircraftDefinition, settings: InputSettings) {

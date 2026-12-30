@@ -50,6 +50,7 @@ Source of truth: `src/data/locationsCatalog.ts`.
 interface CollisionWorld {
   getGroundDown(north: number, east: number): number | null;
   queryCollision(origin: NedVec3, direction: NedVec3, maxDistance: number): CollisionHit | null;
+  sweepCollision?(from: NedVec3, to: NedVec3, radius: number): SweepCollisionHit;
 }
 ```
 
@@ -70,6 +71,8 @@ Real-world locations load Terrarium terrain and OSM buildings from `/maps/<id>/`
 
 Collision and ground height always come from open-data geometry (three-mesh-bvh on terrain, buildings, and the Olympic collision GLB). Google meshes are never used for collision.
 
+Water classification uses `WaterPolygonIndex` for `sampleGround`, `queryCollision`, and the rendered water mesh. Ground height for both `sampleGround` and a downward `queryCollision` comes from the bilinear heightfield, so the 20 m terrain mesh triangulation cannot disagree with the sampler. Building and landmark hits stay on the collision meshes. Hits also carry a `material` (`grass`, `asphalt`, `concrete`, `wood`, `snow`, `water`); see `docs/collision-materials.md`. `sweepCollision` is optional and returns `{ hit, toi, point, normal, material, startedInside }`.
+
 The drone must not enter a chunk whose collision data is not loaded. `clampToLoadedChunks` holds at the boundary and the UI shows `Loading map`.
 
 ## Map keys
@@ -77,6 +80,8 @@ The drone must not enter a chunk whose collision data is not loaded. `clampToLoa
 Never hardcode a key. Read Settings, then `VITE_GOOGLE_MAPS_API_KEY`. `VITE_CESIUM_ION_TOKEN` is unused; the Cesium ion route is disabled.
 
 A missing Google key never blocks a real-world location. Google Photorealistic 3D Tiles are an optional visual layer, off by default, and only for Montréal and Olympic Stadium. Every root request goes through `src/world/googleGuard.ts` (30/day, 1,000/month, 5/minute, Pacific time). `autoRefreshToken` is false.
+
+Hard rule: no charges to the owner's credit card, ever. The Google Cloud project is on a free trial with credits, and any spend beyond those credits is forbidden. Keep the Cloud quota of 30 `3D Tiles root requests` per day and the in-app guard (30/day, 1,000/month, 5/min). Never upgrade to a paid billing account or suggest doing so. If the credits or trial end, the Google layer stays off, and the app is fully usable on open data.
 
 If open-data chunks fail to load, the test field is the fallback.
 
@@ -92,6 +97,69 @@ Open-data credits stay visible during flight. When Google tiles are visible, the
 - Tiles worlds keep the `ReorientationPlugin` frame: +Y up, +X west, +Z north. `TILES_RENDER_BASIS` declares that frame.
 - Google Photorealistic 3D Tiles stay a visual layer on the geodata glTF basis so published NED still matches the open-data map.
 - `getGroundDown` returns the NED Down coordinate of the highest loaded surface, or `null` if collision is not loaded.
+
+## Water depth
+
+`/maps/puerto-plata/water-depth.bin` is a row-major `float32` raster. `/maps/puerto-plata/water-depth.json` is the header:
+
+```json
+{
+  "cols": 732,
+  "rows": 745,
+  "cellM": 5,
+  "minNorth": -2597,
+  "minEast": -1526,
+  "encoding": "float32",
+  "units": "m",
+  "seaLevelM": 0,
+  "positive": "down"
+}
+```
+
+Cell `(row, col)` is at NED `north = minNorth + row * cellM`, `east = minEast + col * cellM`. Depth is metres positive down from sea level 0 m orthometric. Land is 0. Offshore values come from GEBCO 2020 and blend into a nearshore ramp that is 0 m on the OSM coastline. `GeodataWorld.getWaterDepth(north, east)` bilinear-samples this raster.
+
+Dev screenshots can use a free camera only with `?dev=1&cam=free&n=&e=&agl=&heading=&pitch=`. `agl` is metres above sea level. The release build ignores that camera.
+
+The environment renderer owns the sea look. It reads this depth through `getWaterDepth` and writes the `waterDepthM` attribute used by `src/render/environment/calmSeaMaterial.ts`. Maps keeps the collision sea flat at 0 m and does not replace that shader. Visual swell stays inside the calm preset; contact stays on the flat plane.
+
+The coastline used for the sea polygon is exported as `water.json` `shoreline`, an array of `[north, east]` NED points.
+
+## Surface materials
+
+`/maps/puerto-plata/surface-material.bin` is a row-major `uint8` raster with the same header shape in `surface-material.json`. Ids match `src/world/materials.json`:
+
+| Id | Material |
+| --- | --- |
+| 1 | grass |
+| 2 | asphalt |
+| 3 | concrete |
+| 4 | wood |
+| 5 | snow |
+| 6 | sand |
+| 7 | rock |
+| 8 | building |
+| 9 | landmark |
+| 10 | water |
+
+The Malecón raster tags the promenade, sidewalk, and seawall as `concrete`, the avenue as `asphalt`, Long Beach as `sand`, and the sea as `water`. `GeodataWorld.getSurfaceMaterial(north, east)` reads the nearest cell.
+
+`src/world/materials.json` is the shared materials table. Each entry has `id`, `albedoLinear` (linear RGB), `roughness`, and `texture`. `src/world/materials.ts` exports it as `MATERIAL_TABLE`. The build copies the same file to `/maps/puerto-plata/materials.json`.
+
+## Malecón conditioned heights
+
+The promenade stays on the raw Copernicus GLO-30 surface. The written reference at `pp-malecon-promenade` is 12.5 m. The rebuilt 5 m grid samples 11.823 m at the inland release spawn, within the 2 m SL-MAP-02 tolerance. `pp-malecon-east` samples 6.439 m against the 6.10 m reference. `pp-malecon-west` samples 7.737 m. The earlier 8.489 m promenade deck came from flattening the promenade to the median GLO-30 sample along the strip; that flattening is no longer applied.
+
+Sea contact is sea level 0 m orthometric. Water cells are carved to -0.5 m so the DEM does not lift the sea. The seawall mesh is the steep drop from the promenade to that sea surface.
+
+Comparison samples at the three release spawns, for review only:
+
+| Spawn | GLO-30 m | NASADEM m | Terrarium m |
+| --- | ---: | ---: | ---: |
+| promenade | 11.906 | 12.000 | 12.262 |
+| east | 6.083 | 7.572 | tile edge, not used |
+| west | 7.394 | 10.895 | 10.711 |
+
+The cached OSM extract has 1,157 buildings and no `natural=tree` nodes. No building footprint lies within 40 m of the promenade spawn. These comparisons do not change the GLO-30 reference.
 
 ## Adding a location
 

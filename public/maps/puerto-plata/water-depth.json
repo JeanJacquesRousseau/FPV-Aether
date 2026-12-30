@@ -1,0 +1,12 @@
+{
+  "cols": 732,
+  "rows": 745,
+  "cellM": 5,
+  "minNorth": -2597,
+  "minEast": -1526,
+  "seaLevelM": 0,
+  "positive": "down",
+  "source": "GEBCO_2020 blended with a coastline ramp",
+  "encoding": "float32",
+  "units": "m"
+}

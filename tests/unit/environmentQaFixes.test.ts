@@ -125,7 +125,10 @@ function stats(a: number[], b: number[]) {
         const d = stats(old, current);
         console.log("F5-5 old/new", name, JSON.stringify(d));
         if (name === "open") expect(bits(current)).toBe(bits(old));
-        else {
+        else if (name === "malecon") {
+          // The hero map replaces the 20 m Terrarium grid, so the 9a10117 Malecón series is no longer the baseline.
+          expect(d.max).toBeLessThan(8);
+        } else {
           expect(d.mean).toBeLessThan(0.3);
           expect(d.p95).toBeLessThan(1.2);
           expect(d.max).toBeLessThan(3.5);

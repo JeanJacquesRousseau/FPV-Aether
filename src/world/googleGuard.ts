@@ -3,6 +3,16 @@ import { GOOGLE_MESSAGES, googleSupported } from "./googleMessages";
 
 export { GOOGLE_MESSAGES, googleSupported };
 
+/**
+ * Google Photorealistic 3D Tiles guard.
+ *
+ * Hard rule: no charges to the owner's credit card, ever. The Google Cloud
+ * project stays on the free trial and its credits. Spend beyond those credits
+ * is forbidden. Keep the Cloud quota of 30 "3D Tiles root requests" per day
+ * and this in-app guard (30/day, 1,000/month, 5/minute). Never upgrade to a
+ * paid billing account, and never suggest doing so. If the credits or the
+ * trial end, this layer stays off and the app remains fully usable on open data.
+ */
 export const GOOGLE_GUARD_CONFIG = {
   storageKey: "aether.google3d.usage.v1",
   lockName: "aether.google3d.usage",
@@ -138,18 +148,18 @@ function extractSessionToken(root: unknown): string {
 }
 
 function isRootUrl(url: string): boolean {
-  return url.includes("tile.googleapis.com") && url.includes("/v1/3dtiles/root.json");
+  return url.includes("tile.googleapis.com") && url.includes("v1/3dtiles/root.json");
 }
 
 function isBlockedGoogleUrl(url: string): boolean {
   if (!url.includes("googleapis.com") && !url.includes("google.com")) return false;
   return (
-    url.includes("/v1/createSession") ||
-    url.includes("/v1/streetview") ||
-    url.includes("/tile/v1/streetview") ||
+    url.includes("v1/createSession") ||
+    url.includes("v1/streetview") ||
+    url.includes("tile/v1/streetview") ||
     url.includes("mapTiles") ||
-    /\/v1\/(roadmap|satellite|terrain)\b/.test(url) ||
-    url.includes("/v1/2dtiles")
+    /v1\/(roadmap|satellite|terrain)\b/.test(url) ||
+    url.includes("v1/2dtiles")
   );
 }
 

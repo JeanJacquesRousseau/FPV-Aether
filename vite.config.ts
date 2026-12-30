@@ -1,5 +1,8 @@
+import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig, type Plugin } from "vite";
+import { normalizeBase, prefixRootAbsoluteUrls } from "./src/assetUrl.ts";
 import { THREE_CHUNK_BUDGET_KB, chunkBudgetKb, chunkSizeKb } from "./scripts/chunkBudgets.ts";
 
 function emitDecodersOnce(): Plugin {
@@ -35,14 +38,68 @@ function enforceChunkBudgets(): Plugin {
   };
 }
 
+function assetSourceText(source: string | Uint8Array): string | null {
+  if (typeof source === "string") return source;
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(source);
+  } catch {
+    return null;
+  }
+}
+
+function rewriteBuiltFiles(dir: string, base: string): void {
+  for (const name of readdirSync(dir)) {
+    const path = join(dir, name);
+    if (statSync(path).isDirectory()) {
+      rewriteBuiltFiles(path, base);
+      continue;
+    }
+    if (!/\.(html|js|css|json|svg|webmanifest)$/i.test(name)) continue;
+    const original = readFileSync(path, "utf8");
+    const rewritten = prefixRootAbsoluteUrls(original, base);
+    if (rewritten !== original) writeFileSync(path, rewritten);
+  }
+}
+
+function prefixBuiltBaseUrls(): Plugin {
+  let outDir = "dist";
+  let base = "/";
+  return {
+    name: "prefix-built-base-urls",
+    apply: "build",
+    enforce: "post",
+    configResolved(config) {
+      outDir = config.build.outDir;
+      base = normalizeBase(config.base);
+    },
+    generateBundle(_options, bundle) {
+      if (base === "/") return;
+      for (const item of Object.values(bundle)) {
+        if (item.type === "chunk") {
+          item.code = prefixRootAbsoluteUrls(item.code, base);
+          continue;
+        }
+        if (!/\.(html|js|css|json|svg|webmanifest)$/i.test(item.fileName)) continue;
+        const text = assetSourceText(item.source);
+        if (text === null) continue;
+        item.source = prefixRootAbsoluteUrls(text, base);
+      }
+    },
+    closeBundle() {
+      if (base === "/") return;
+      rewriteBuiltFiles(outDir, base);
+    },
+  };
+}
+
 export default defineConfig({
-  base: "/",
+  base: normalizeBase(process.env.AETHER_BASE),
   resolve: {
     alias: {
       "@dji-fpv-builder": fileURLToPath(new URL("./models/dji-fpv/buildDjiFpv.ts", import.meta.url)),
     },
   },
-  plugins: [emitDecodersOnce(), enforceChunkBudgets()],
+  plugins: [emitDecodersOnce(), enforceChunkBudgets(), prefixBuiltBaseUrls()],
   server: {
     host: "127.0.0.1",
     port: 5173,
@@ -63,6 +120,9 @@ export default defineConfig({
       output: {
         manualChunks(id) {
           const normalized = id.replaceAll("\\", "/");
+          if (normalized.includes("/node_modules/three/examples/") || normalized.includes("/node_modules/three/addons/")) {
+            return "three-addons";
+          }
           if (normalized.includes("/node_modules/three/")) return "three";
         },
       },

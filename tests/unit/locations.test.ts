@@ -23,7 +23,7 @@ describe("locations catalog", () => {
       "mtl-olympic-stadium",
     ]);
     const spawnIds = catalog.locations.flatMap((location) => location.spawns.map((spawn) => spawn.id));
-    expect(spawnIds).toHaveLength(10);
+    expect(spawnIds).toHaveLength(16);
     for (const location of catalog.locations) {
       expect(location.frame).toEqual({ world: "NED", body: "FRD", anchor: "origin" });
       expect(location).not.toHaveProperty("provisional");
@@ -38,7 +38,7 @@ describe("locations catalog", () => {
         }
       }
     }
-    expect(resolveSpawn(catalog.locations[1]!).id).toBe("pp-fortaleza-san-felipe");
+    expect(resolveSpawn(catalog.locations[1]!).id).toBe("pp-malecon-promenade");
   });
 
   it("rejects a catalog that still uses a single spawn field", () => {

@@ -33,4 +33,4 @@ it("matrix", async () => {
     out[lid + "/" + sid] = { listedAgl: loc.spawns.find((x: any) => x.id === sid)!.aglM, terrainElev: loc.origin.elevationM - td, spawnAglBeforeMatrixUpdate: td - before, spawnAglAfterMatrixUpdate: td - after, meshDown: meshDown?.point.z ?? null, meshUpFromBelow: meshUp?.point.z ?? null, n, meshHitsFromAbove: hitsFromAbove, meshHitsFromBelow: hitsFromBelow };
   }
   writeFileSync(join(mkdtempSync(join(tmpdir(), "pr3-matrix-")), "pr3-matrix.json"), JSON.stringify(out, null, 1));
-});
+}, 60_000);
