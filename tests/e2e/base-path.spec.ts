@@ -3,6 +3,7 @@ import { createReadStream, existsSync, statSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { extname, join, normalize } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
+import { expectSimReady } from "./simReady";
 
 const previewPort = 4187;
 const previewOrigin = `http://127.0.0.1:${previewPort}`;
@@ -77,7 +78,6 @@ async function nedDownM(page: Page): Promise<number> {
 }
 
 test.describe("cloudflare /fpv/ build", () => {
-  test.describe.configure({ mode: "serial" });
   let server: Server | null = null;
   let build: ChildProcess | null = null;
 
@@ -95,6 +95,7 @@ test.describe("cloudflare /fpv/ build", () => {
 
   test.afterAll(() => {
     server?.close();
+    server?.closeAllConnections();
   });
 
   test("loads under /fpv/, reaches simReady, and takes off from the keyboard", async ({ page }) => {
@@ -111,7 +112,7 @@ test.describe("cloudflare /fpv/ build", () => {
 
     await page.goto(`${previewOrigin}/fpv/`);
     await expect(page.getByTestId("main-menu")).toBeVisible();
-    await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady), { timeout: 30_000 }).toBe("true");
+    await expectSimReady(page);
     expect(errors, errors.join("\n")).toEqual([]);
     expect(missing, missing.join("\n")).toEqual([]);
 

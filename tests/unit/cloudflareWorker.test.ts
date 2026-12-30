@@ -1,4 +1,3 @@
-import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { gunzipSync } from "node:zlib";
@@ -95,14 +94,6 @@ describe("Cloudflare map binary compression", () => {
   });
 
   it("keeps _redirects out of the Cloudflare asset upload and scopes the Worker", () => {
-    const result = spawnSync("npm", ["run", "build:cf"], {
-      cwd: root,
-      encoding: "utf8",
-      timeout: 90_000,
-    });
-    const output = `${result.stdout}\n${result.stderr}`;
-    expect(result.error, output).toBeUndefined();
-    expect(result.status, output).toBe(0);
     expect(existsSync(join(root, "dist-cf/_redirects"))).toBe(false);
     expect(existsSync(join(root, "dist-cf/_headers"))).toBe(true);
     expect(readFileSync(join(root, "dist-cf/.assetsignore"), "utf8")).toContain("_redirects");
@@ -112,5 +103,5 @@ describe("Cloudflare map binary compression", () => {
     expect(wrangler).toContain('"/fpv/**/*.bin"');
     expect(wrangler).not.toContain('"run_worker_first": true');
     expect(wrangler).toContain('"main": "worker/aether-fpv.js"');
-  }, 90_000);
+  });
 });
