@@ -298,8 +298,9 @@ export function buildMaleconHero(
           east >= playable.minEast &&
           east <= playable.maxEast;
         const local = insidePlayable ? sampleTerrainHeight(grid, north, east) : null;
-        // Keep the coarse backdrop under the playable surface.
-        let drawn = local === null ? height - 1 : Math.min(height, local, local <= 0.2 ? -0.4 : local) - 1.5;
+        // Outside the detailed heightfield the backdrop is the ground, so draw it at its own height.
+        // Inside the heightfield the coarse mesh stays underneath the playable surface.
+        let drawn = local === null ? height : Math.min(height, local, local <= 0.2 ? -0.4 : local) - 1.5;
         if (isWater(north, east)) drawn = Math.min(drawn, -0.6);
         positions.push(north, east, backdrop.originElev - drawn);
         waterFlags.push(isWater(north, east));
