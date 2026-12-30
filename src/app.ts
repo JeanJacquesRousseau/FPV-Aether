@@ -39,6 +39,7 @@ import { requireElement } from "./ui/dom";
 import { DebugOverlay } from "./ui/debugOverlay";
 import { nextFlightMode, selectableFlightModes } from "./ui/flightModes";
 import { Osd } from "./ui/osd";
+import { attitudeFromQuat } from "./ui/osd/attitude";
 import { SettingsPanel } from "./ui/settingsPanel";
 import type { WeatherPanel } from "./ui/weatherPanel";
 import { GOOGLE_MESSAGES, googleSupported } from "./world/googleMessages";
@@ -977,6 +978,7 @@ export async function startApp(): Promise<void> {
       setFlightMode: (mode: string) => void;
       resetPose: () => void;
       analogBoxes: () => { id: string; x: number; y: number; w: number; h: number }[];
+      attitude: () => { pitchDeg: number; rollDeg: number } | null;
     };
   }).__AETHER_TEST__ = {
     advance(seconds: number): number {
@@ -1019,6 +1021,12 @@ export async function startApp(): Promise<void> {
     },
     analogBoxes() {
       return osd.analogBoxes();
+    },
+    attitude() {
+      if (!loop) return null;
+      const q = loop.getInterpolatedState().orientation;
+      const attitude = attitudeFromQuat(q);
+      return { pitchDeg: attitude.pitchDeg, rollDeg: attitude.rollDeg };
     },
     setOsdLook(look: "dji" | "analog") {
       settings.osdLook = look;

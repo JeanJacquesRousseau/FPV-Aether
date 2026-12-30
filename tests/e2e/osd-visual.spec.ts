@@ -51,13 +51,22 @@ test.beforeAll(async () => {
   previewUrl = `http://127.0.0.1:${previewPort}`;
   preview = spawn(
     "npx",
-    ["vite", "preview", "--host", "127.0.0.1", "--port", String(previewPort), "--strictPort"],
+    ["vite", "preview", "--host", "127.0.0.1", "--port", String(previewPort), "--strictPort", "--bypass-lock"],
     { cwd: process.cwd(), stdio: "pipe" },
   );
-  preview.on("exit", (code) => {
-    if (code && code !== 0) preview = null;
+  let previewLog = "";
+  preview.stderr?.on("data", (chunk) => {
+    previewLog += String(chunk);
   });
-  await waitForPreview(previewUrl, 30_000);
+  preview.stdout?.on("data", (chunk) => {
+    previewLog += String(chunk);
+  });
+  try {
+    await waitForPreview(previewUrl, 60_000);
+  } catch (error) {
+    preview.kill("SIGTERM");
+    throw new Error(`${error instanceof Error ? error.message : error}\n${previewLog}`);
+  }
 });
 
 test.afterAll(() => {
@@ -225,6 +234,12 @@ for (const viewport of BOUNDS_VIEWPORTS) {
       await page.evaluate(() => document.body.classList.remove("osd-capture"));
       await osdCall(page, "setOsdLook", look);
       await page.waitForTimeout(look === "analog" ? 800 : 300);
+      if (look === "analog") {
+        await expect.poll(async () => page.evaluate(() => {
+          const hook = (window as unknown as { __AETHER_TEST__?: { analogBoxes: () => unknown[] } }).__AETHER_TEST__;
+          return hook?.analogBoxes().length ?? 0;
+        }), { timeout: 15_000 }).toBeGreaterThan(4);
+      }
       await expect(page.getByTestId("flight-bar")).toBeVisible();
       const report = await page.evaluate((mode) => {
         const toolbar = document.querySelector("[data-testid=flight-bar]")!.getBoundingClientRect();
@@ -254,6 +269,45 @@ for (const viewport of BOUNDS_VIEWPORTS) {
       expect(report, report.join(", ")).toEqual([]);
     });
   }
+}
+
+test("horizon follows live pitch and roll after a Sport landing", async ({ page }) => {
+  test.setTimeout(120_000);
+  await openFlight(page, 1280, 720);
+  await page.evaluate(() => document.body.classList.remove("osd-capture"));
+  await osdCall(page, "setFlightMode", "sport");
+  await expect.poll(async () => page.locator("#osd-horizon").evaluate((node) => (node as HTMLElement).style.transform)).toContain("translateY");
+  const level = await horizonError(page);
+  expect(level.pitchPx).toBeLessThan(8);
+  expect(Math.abs(level.rollDeg)).toBeLessThan(4);
+
+  await page.keyboard.press("Space");
+  await page.keyboard.down("KeyR");
+  await page.waitForTimeout(3500);
+  await page.keyboard.up("KeyR");
+  await page.keyboard.down("KeyF");
+  await page.waitForTimeout(4500);
+  await page.keyboard.up("KeyF");
+  await page.waitForTimeout(1200);
+  const landed = await horizonError(page);
+  expect(landed.pitchPx, `pitch offset ${landed.pitchPx}`).toBeLessThan(6);
+  expect(landed.rollDeg, `roll offset ${landed.rollDeg}`).toBeLessThan(3);
+});
+
+async function horizonError(page: Page): Promise<{ pitchPx: number; rollDeg: number }> {
+  return page.evaluate(() => {
+    const horizon = document.getElementById("osd-horizon");
+    const frame = document.querySelector("[data-testid=goggle-frame]");
+    const pitchText = document.getElementById("osd-pitch")?.textContent ?? "0";
+    const pitchDeg = Number(pitchText.replace("°", ""));
+    const transform = horizon?.style.transform ?? "";
+    const y = Number((transform.match(/translateY\(([-\d.]+)px\)/) || [])[1] ?? NaN);
+    const roll = Number((transform.match(/rotate\(([-\d.]+)deg\)/) || [])[1] ?? NaN);
+    const live = (window as unknown as { __AETHER_TEST__?: { attitude: () => { pitchDeg: number; rollDeg: number } | null } }).__AETHER_TEST__?.attitude();
+    const expectedY = (live?.pitchDeg ?? pitchDeg) * ((frame?.clientHeight ?? 0) / 90);
+    const expectedRoll = -(live?.rollDeg ?? 0);
+    return { pitchPx: Math.abs(y - expectedY), rollDeg: Math.abs(roll - expectedRoll) };
+  });
 }
 
 test("digital OSD anchors sit on the reference layout at 1920x1080", async ({ page }) => {
