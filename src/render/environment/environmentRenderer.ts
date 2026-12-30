@@ -11,7 +11,7 @@ import { PUERTO_PLATA_CALM_SUNNY } from "../../environment/releasePreset";
 import {
   AutoExposure, clearSkyLighting, toneMappingExposureForEv100, type ClearSkyInputs,
 } from "../../environment/clearSky";
-import { applyCalmSea, createSeaHorizonSkirt, setCalmSeaTime, type WaterDepthSampler } from "./calmSeaMaterial";
+import { applyCalmSea, createSeaHorizonSkirt, seaHorizonSkirtY, setCalmSeaTime, type WaterDepthSampler } from "./calmSeaMaterial";
 import { applyMapMaterialAlbedos, materialTableFromWorld, meanTableAlbedo } from "./materialAlbedo";
 import { clampSceneEvToDjiFpv, type DjiColourProfile } from "../../environment/djiFpvCamera";
 import { applyAerialPerspective, createReleaseSkyMaterial } from "./releaseSky";
@@ -390,7 +390,9 @@ export class EnvironmentRenderer {
       if (this.releaseSky) this.releaseSky.uniforms.uCameraAltM!.value = Math.max(0.5, camera.position.y);
       this.followShadowCamera(camera);
       this.placeReleaseSun();
-      if (this.seaSkirt) this.seaSkirt.position.set(camera.position.x, -0.25, camera.position.z);
+      if (this.seaSkirt) {
+        this.seaSkirt.position.set(camera.position.x, seaHorizonSkirtY(this.location.origin.elevationM), camera.position.z);
+      }
       for (const m of this.seaMaterials) setCalmSeaTime(m, simTimeS);
       if (this.world && this.world !== this.seaWorld) this.attachReleaseSea();
     }
@@ -725,7 +727,7 @@ export class EnvironmentRenderer {
     applyMapMaterialAlbedos(this.world.getRoot(), table);
     this.mapGroundAlbedo = meanTableAlbedo(table);
     if (!this.seaSkirt) {
-      this.seaSkirt = createSeaHorizonSkirt();
+      this.seaSkirt = createSeaHorizonSkirt(40000, this.location.origin.elevationM);
       this.scene.add(this.seaSkirt);
       const mat = this.seaSkirt.material as THREE.MeshStandardMaterial;
       this.seaMaterials.push(mat);
