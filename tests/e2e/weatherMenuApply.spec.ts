@@ -15,7 +15,7 @@ const debug = (page: Page) =>
 test("F5-19: menu Apply is instant and F5-18 reset keeps the saved preset", async ({ page }) => {
   // Puerto Plata reload and flight reset exceed the default 30 s on a 1-worker software GL runner.
   test.setTimeout(60_000);
-  await page.goto("/?dev=1");
+  await page.goto("/?dev=1&skipMenu=1");
   await expectSimReady(page);
   await page.getByTestId("location-selector").selectOption("puerto-plata");
   await expectSimReady(page);

@@ -3,7 +3,7 @@ import { expectSimReady } from "./simReady";
 
 test("Cabarete shoreline shows water instead of collision terrain", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto("/?dev=1");
+  await page.goto("/?dev=1&skipMenu=1");
   await expectSimReady(page);
   await page.getByTestId("location-selector").selectOption("cabarete");
   await expect(page.getByTestId("location-selector")).toHaveValue("cabarete");

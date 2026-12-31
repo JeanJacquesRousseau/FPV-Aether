@@ -89,7 +89,7 @@ for (const viewport of VIEWPORTS) {
         if (storageBlocked) await blockStorage(page);
         await page.setViewportSize(viewport);
         test.setTimeout(60_000);
-        await page.goto("/?dev=1");
+        await page.goto("/?dev=1&skipMenu=1");
         await expectSimReady(page);
         await page.getByTestId("location-selector").selectOption("mtl-olympic-stadium");
         await expect(page.getByTestId("location-selector")).toHaveValue("mtl-olympic-stadium");

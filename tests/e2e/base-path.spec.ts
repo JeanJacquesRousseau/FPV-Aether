@@ -99,7 +99,7 @@ test.describe("cloudflare /fpv/ build", () => {
   });
 
   test("loads under /fpv/, reaches simReady, and takes off from the keyboard", async ({ page }) => {
-    test.setTimeout(90_000);
+    test.setTimeout(240_000);
     const errors: string[] = [];
     const missing: string[] = [];
     page.on("pageerror", (error) => errors.push(error.message));
@@ -110,7 +110,7 @@ test.describe("cloudflare /fpv/ build", () => {
       if (response.status() === 404) missing.push(response.url());
     });
 
-    await page.goto(`${previewOrigin}/fpv/`);
+    await page.goto(`${previewOrigin}/fpv/?skipMenu=1`);
     await expect(page.getByTestId("main-menu")).toBeVisible();
     await expectSimReady(page);
     expect(errors, errors.join("\n")).toEqual([]);

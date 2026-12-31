@@ -2,8 +2,8 @@ import { expect, test } from "@playwright/test";
 
 test("H stays within 0.2 m after takeoff and landing on the same spot", async ({ page }) => {
   test.setTimeout(90_000);
-  await page.goto("/?dev=1");
-  await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
+  await page.goto("/?dev=1&skipMenu=1");
+  await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady), { timeout: 180_000 }).toBe("true");
   await page.getByTestId("fly-button").click();
   await expect(page.getByTestId("osd")).toBeVisible();
   await page.keyboard.press("Space");

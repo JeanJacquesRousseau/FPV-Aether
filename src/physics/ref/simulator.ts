@@ -3,7 +3,7 @@
  */
 import type { AircraftParams, FlightModeId, ModeLimits } from "./aircraft-params.schema";
 import { v3, vsub, qrotate, qrotateInv, qToEuler, rad2deg, Pt1, clamp, G } from "./math";
-import type { Vec3 } from "./math";
+import type { Quat, Vec3 } from "./math";
 import { RigidBody } from "./rigidbody";
 import { Motor } from "./motor";
 import { Battery } from "./battery";
@@ -137,6 +137,11 @@ export class Simulator {
   private feetTouched = false;
   disarmReason: DisarmReason = "none";
   private wasTouching = false;
+  /** Rest sleep holds an upright idle craft so contact sweeps do not run every millisecond. */
+  private sleepSteps = 0;
+  private sleeping = false;
+  private sleepPose: { p: Vec3; q: Quat } | null = null;
+  private lastPilot: PilotInput = { roll: 0, pitch: 0, yaw: 0, throttle: 0 };
 
   constructor(public params: AircraftParams, opt: SimOptions = {}) {
     this.dt = opt.dt ?? 0.001;
@@ -223,6 +228,9 @@ export class Simulator {
     this.feetTouched = false;
     this.disarmReason = "none";
     this.wasTouching = false;
+    this.sleepSteps = 0;
+    this.sleeping = false;
+    this.sleepPose = null;
   }
 
   /**
@@ -258,6 +266,9 @@ export class Simulator {
     this.body.s.v = v3();
     this.body.s.w = v3();
     this.contact.reset();
+    this.sleepSteps = 0;
+    this.sleeping = false;
+    this.sleepPose = null;
   }
 
   /** Pilot arm/disarm edge. Re-arming after a crash requires throttle at minimum and the aircraft not moving fast. */
@@ -275,6 +286,8 @@ export class Simulator {
 
   /** True while any contact sphere touches the world. */
   get onGround(): boolean { return !!this.lastContact?.touching; }
+  /** True while an upright idle craft is held and contact sweeps are skipped. */
+  get resting(): boolean { return this.sleeping; }
 
   /** Reset aircraft and environment together (contract ordering rule 1). */
   resetAll(seed?: number): void {
@@ -303,6 +316,7 @@ export class Simulator {
 
   /** Advance one physics step. */
   step(inputRaw: PilotInput): void {
+    this.lastPilot = inputRaw;
     const dt = this.dt;
     this.ctrlAcc += dt;
     const runCtrl = this.heldOut === null || dt >= this.controlPeriodS - 1e-12 || this.ctrlAcc >= this.controlPeriodS - 1e-12;
@@ -494,9 +508,61 @@ export class Simulator {
     }
     const pBefore = { ...this.body.s.p };
     this.body.step(Fw, v3(tx, ty, tz), dt);
+    if (this.world && this.holdRestSleep(sumT)) {
+      this.time += dt;
+      this.steps++;
+      return;
+    }
     if (this.world) this.resolveContact(pBefore, dt, sumT);
+    this.noteRestSleep(sumT);
     this.time += dt;
     this.steps++;
+  }
+
+  private pilotIdle(): boolean {
+    const input = this.lastPilot;
+    return input.throttle <= 0.05 && Math.abs(input.roll) <= 0.05 && Math.abs(input.pitch) <= 0.05 && Math.abs(input.yaw) <= 0.05;
+  }
+
+  private uprightAndSlow(): boolean {
+    const bz = qrotate(this.body.s.q, v3(0, 0, 1));
+    const tilt = rad2deg(Math.acos(Math.max(-1, Math.min(1, bz.z))));
+    const speed = Math.hypot(this.body.s.v.x, this.body.s.v.y, this.body.s.v.z);
+    const rate = Math.hypot(this.body.s.w.x, this.body.s.w.y, this.body.s.w.z);
+    return tilt <= 8 && speed <= 0.05 && rate <= 0.2;
+  }
+
+  /** Hold a settled idle craft. Wake on throttle, stick input, tilt, or lost contact. */
+  private holdRestSleep(thrustN: number): boolean {
+    if (!this.sleeping || !this.sleepPose) return false;
+    const weight = this.body.mass * 9.80665;
+    if (!this.pilotIdle() || thrustN > weight * 0.55 || !this.onGround) {
+      this.sleeping = false;
+      this.sleepSteps = 0;
+      this.sleepPose = null;
+      return false;
+    }
+    this.body.s.p = { ...this.sleepPose.p };
+    this.body.s.q = { ...this.sleepPose.q };
+    this.body.s.v = v3();
+    this.body.s.w = v3();
+    return true;
+  }
+
+  private noteRestSleep(thrustN: number): void {
+    const weight = this.body.mass * 9.80665;
+    const idle = this.pilotIdle() && thrustN <= weight * 0.55 && this.onGround && this.uprightAndSlow();
+    if (!idle) {
+      this.sleepSteps = 0;
+      this.sleeping = false;
+      this.sleepPose = null;
+      return;
+    }
+    this.sleepSteps += 1;
+    if (this.sleepSteps >= 40) {
+      this.sleeping = true;
+      this.sleepPose = { p: { ...this.body.s.p }, q: { ...this.body.s.q } };
+    }
   }
 
   private resolveContact(pBefore: Vec3, dt: number, thrustN: number): void {

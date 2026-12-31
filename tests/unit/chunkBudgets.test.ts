@@ -13,7 +13,7 @@ describe("chunk budgets", () => {
     expect(chunkBudgetKb("assets/index-abc.js")).toBe(INDEX_CHUNK_BUDGET_KB);
     expect(chunkBudgetKb("assets/googleVisualLayer-abc.js")).toBe(DEFAULT_CHUNK_BUDGET_KB);
     expect(THREE_CHUNK_BUDGET_KB).toBe(800);
-    expect(INDEX_CHUNK_BUDGET_KB).toBe(310);
+    expect(INDEX_CHUNK_BUDGET_KB).toBe(300);
     expect(DEFAULT_CHUNK_BUDGET_KB).toBe(500);
   });
 

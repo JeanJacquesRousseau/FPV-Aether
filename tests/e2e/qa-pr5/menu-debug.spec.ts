@@ -12,7 +12,7 @@ const press = (page: Page, i: number, down: boolean) => page.evaluate(([i, down]
 const vis = (page: Page) => page.getByTestId("weather-panel").isVisible();
 test("debug menu buttons", async ({ page }) => {
   const o: any = {};
-  await mockPad(page); await page.goto("/?dev=1");
+  await mockPad(page); await page.goto("/?dev=1&skipMenu=1");
   await expectSimReady(page);
   await page.getByTestId("fly-button").click(); await page.waitForTimeout(800);
   const open = async () => { if (!(await vis(page))) { await press(page, 9, true); await page.waitForTimeout(200); await press(page, 9, false); await page.waitForTimeout(300); } return vis(page); };

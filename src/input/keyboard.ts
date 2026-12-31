@@ -41,6 +41,7 @@ export class KeyboardInput {
   private weatherEdge = false;
   private tiltEdge = 0;
   private menuHeld = new Set<string>();
+  private readonly menuEdges = new Set<string>();
 
   constructor(private readonly target: Window) {
     this.target.addEventListener("keydown", this.onKeyDown);
@@ -125,8 +126,8 @@ export class KeyboardInput {
   }
 
   private takeMenu(code: string): boolean {
-    if (!this.down.has(code) || this.menuHeld.has(code)) return false;
-    this.menuHeld.add(code);
+    if (!this.menuEdges.has(code)) return false;
+    this.menuEdges.delete(code);
     return true;
   }
 
@@ -141,6 +142,7 @@ export class KeyboardInput {
       return;
     }
     this.down.add(event.code);
+    this.menuEdges.add(event.code);
     if (event.code === "Space") {
       event.preventDefault();
       this.armEdge = true;

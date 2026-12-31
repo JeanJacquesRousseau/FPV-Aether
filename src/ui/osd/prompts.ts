@@ -66,6 +66,7 @@ export function resolvePrompt(input: PromptInput): OsdPrompt | null {
   if (input.armFlash) return { text: input.armFlash, tone: "info" };
   if (!input.armed) {
     if (refused) return refused;
+    if (input.armHint?.startsWith("Loading")) return { text: input.armHint, tone: "warn" };
     if (input.armHint === "THROTTLE") return { text: "Lower throttle to arm", tone: "warn" };
     if (input.armHint === "BIND AXES") return { text: "Calibrate the controller to start motors", tone: "warn" };
     // "Motors locked" is the short disarmed prompt used on this HUD.

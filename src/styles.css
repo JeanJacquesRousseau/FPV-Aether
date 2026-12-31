@@ -1,13 +1,19 @@
 :root {
   color-scheme: dark;
-  --bg: #0b1014;
-  --panel: rgba(8, 12, 16, 0.82);
-  --line: rgba(180, 220, 210, 0.28);
-  --text: #e7f2ee;
-  --muted: #9bb0aa;
-  --accent: #7dffa6;
-  --warn: #ffd27a;
-  --danger: #ff8d8d;
+  --bg: #262626;
+  --chrome: #1f1f1f;
+  --surface: #2e2e2e;
+  --raised: #333333;
+  --divider: #454545;
+  --border: #767676;
+  --text: #f2f2f2;
+  --muted: #c4c4c4;
+  --accent: #39ff7a;
+  --accent-core: #d8ffe4;
+  --warn: #ff9f43;
+  --danger: #ff8a80;
+  --panel: var(--surface);
+  --line: var(--divider);
   font-family: "IBM Plex Sans", "Segoe UI", sans-serif;
 }
 
@@ -67,8 +73,8 @@ label {
 select, input, button {
   font: inherit;
   color: var(--text);
-  background: #121a20;
-  border: 1px solid var(--line);
+  background: var(--raised);
+  border: 1px solid var(--border);
   border-radius: 6px;
   padding: 6px 8px;
 }
@@ -114,7 +120,7 @@ button:hover { border-color: var(--accent); }
   position: relative;
   max-width: 100%;
   padding: 8px 12px;
-  background: rgba(60, 42, 8, 0.92);
+  background: var(--chrome);
   border: 1px solid var(--warn);
   color: var(--warn);
   border-radius: 8px;
@@ -258,8 +264,8 @@ fieldset {
   max-height: calc(100dvh - 16px);
   overflow: auto;
   padding: 28px 24px;
-  background: rgba(8, 12, 16, 0.9);
-  border: 1px solid var(--line);
+  background: var(--surface);
+  border: 1px solid var(--border);
   border-radius: 16px;
   display: flex;
   flex-direction: column;
@@ -268,8 +274,9 @@ fieldset {
 
 .menu-card h1 {
   margin: 0;
-  font-size: 42px;
+  font-size: 48px;
   letter-spacing: 0.02em;
+  color: var(--text);
 }
 
 .eyebrow {
@@ -459,6 +466,38 @@ body.weather-open:not(.flying) .weather {
 }
 
 .hidden { display: none !important; }
+
+.menu-time-ends { display: flex; justify-content: space-between; margin: 0; color: var(--muted); font-size: 12px; }
+.menu-footer { margin-top: 12px; color: var(--muted); font-size: 12px; }
+
+.graphics-panel {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg);
+  color: var(--text);
+}
+.graphics-card {
+  width: min(440px, calc(100% - 32px));
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.graphics-card h1 { margin: 0 0 8px; font-size: 22px; }
+.graphics-card p { margin: 0 0 16px; color: var(--muted); }
+.graphics-actions { display: flex; gap: 8px; }
+.graphics-actions button {
+  padding: 8px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--raised);
+  color: var(--text);
+}
+.graphics-actions button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .armed { color: var(--accent); }
 .disarmed { color: var(--danger); }
 .failsafe { color: var(--warn); }
@@ -504,6 +543,46 @@ body.weather-open:not(.flying) .weather {
   .menu-card h1 { font-size: 22px; }
   .lede, .eyebrow { display: none; }
 }
+
+.menu-card {
+  font-family: "Aether Barlow", "Segoe UI", sans-serif;
+  background: var(--surface);
+  color: var(--text);
+}
+.menu-card h1 { color: var(--text); }
+.menu-actions { display: flex; flex-direction: column; gap: 14px; margin: 22px 0 18px; }
+.menu-actions button {
+  background: var(--raised);
+  border-color: var(--border);
+  color: var(--text);
+  min-height: 52px;
+  font-size: 20px;
+}
+.menu-selection { margin: 0; color: var(--muted); }
+.menu-corner { display: flex; justify-content: space-between; gap: 12px; margin-top: 8px; }
+.menu-quiet {
+  background: transparent;
+  border-color: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  padding: 4px 0;
+}
+.setup-row { display: flex; justify-content: space-between; gap: 12px; margin: 0; color: var(--text); }
+.setup-row span { color: var(--muted); }
+.menu-focus, .menu-actions button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  background: var(--raised);
+  border-color: var(--accent);
+  color: var(--accent-core);
+}
+.preload-meter { height: 4px; background: var(--divider); margin-top: 10px; }
+.preload-bar { height: 100%; width: 0; background: var(--accent); }
+.control-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.control-table td { border-bottom: 1px solid rgba(255,255,255,0.18); padding: 4px 0; }
+.ds4-diagram { width: min(100%, 420px); height: 120px; }
+.menu-card { max-height: min(92vh, 920px); overflow: auto; }
+.menu-legacy.hidden { display: none; }
 
 @media (max-height: 260px) {
   .menu { padding-top: 32px; }

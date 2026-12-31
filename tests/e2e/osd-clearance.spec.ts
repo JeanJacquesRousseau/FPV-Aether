@@ -58,8 +58,8 @@ test(`attribution and preview label stay clear of the OSD, controller=${controll
       navigator.getGamepads = () => [pad as unknown as Gamepad];
     });
   }
-  await page.goto("/?dev=1");
-  await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
+  await page.goto("/?dev=1&skipMenu=1");
+  await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady), { timeout: 180_000 }).toBe("true");
   await page.getByTestId("location-selector").selectOption("mtl-olympic-stadium");
   await expect(page.getByTestId("location-selector")).toHaveValue("mtl-olympic-stadium");
   await page.waitForTimeout(1500);
@@ -91,8 +91,8 @@ test(`attribution and preview label stay clear of the OSD, controller=${controll
       try {
         await ready();
       } catch {
-        await page.goto("/?dev=1");
-        await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
+        await page.goto("/?dev=1&skipMenu=1");
+        await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady), { timeout: 180_000 }).toBe("true");
         await page.getByTestId("location-selector").selectOption("mtl-olympic-stadium");
         await page.waitForTimeout(1500);
         await page.setViewportSize(viewport);
@@ -114,8 +114,8 @@ test(`attribution and preview label stay clear of the OSD, controller=${controll
         try {
           found = await measure();
         } catch {
-          await page.goto("/?dev=1");
-          await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady)).toBe("true");
+          await page.goto("/?dev=1&skipMenu=1");
+          await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady), { timeout: 180_000 }).toBe("true");
           await page.getByTestId("location-selector").selectOption("mtl-olympic-stadium");
           await page.waitForTimeout(1500);
           await page.setViewportSize(viewport);

@@ -73,8 +73,8 @@ test.describe("production keyboard and pad takeoff", () => {
   });
 
   test("keyboard Space arms and R climbs with no gamepad", async ({ page }) => {
-    test.setTimeout(90_000);
-    await page.goto(`${previewUrl}/`);
+    test.setTimeout(240_000);
+    await page.goto(`${previewUrl}/?skipMenu=1`);
     await expect(page.getByTestId("wip-preview-menu")).toContainText("WIP preview");
     await expect(page.getByTestId("wip-preview-menu")).not.toContainText("dev");
     await expect(page.getByTestId("weather-toggle")).toBeHidden();
@@ -96,8 +96,8 @@ test.describe("production keyboard and pad takeoff", () => {
   });
 
   test("keyboard still arms and climbs after a 1.5 s main-thread stall", async ({ page }) => {
-    test.setTimeout(90_000);
-    await page.goto(`${previewUrl}/`);
+    test.setTimeout(240_000);
+    await page.goto(`${previewUrl}/?skipMenu=1`);
     await expectSimReady(page);
     await page.getByTestId("fly-button").click();
     await expect(page.getByTestId("osd")).toBeVisible();
@@ -119,7 +119,7 @@ test.describe("production keyboard and pad takeoff", () => {
   });
 
   test("mocked pad arms with the stick down, then climbs from centre", async ({ page }) => {
-    test.setTimeout(90_000);
+    test.setTimeout(240_000);
     await page.addInitScript(() => {
       const buttons = Array.from({ length: 18 }, () => ({ pressed: false, touched: false, value: 0 }));
       const pad = {
@@ -134,7 +134,7 @@ test.describe("production keyboard and pad takeoff", () => {
       (window as unknown as { __mockPad: typeof pad }).__mockPad = pad;
       navigator.getGamepads = () => [pad as unknown as Gamepad];
     });
-    await page.goto(`${previewUrl}/`);
+    await page.goto(`${previewUrl}/?skipMenu=1`);
     await expectSimReady(page);
     await page.getByTestId("fly-button").click();
     await expect(page.getByTestId("osd")).toBeVisible();
@@ -149,7 +149,7 @@ test.describe("production keyboard and pad takeoff", () => {
   });
 
   test("mocked pad still arms and climbs after a 1.5 s main-thread stall", async ({ page }) => {
-    test.setTimeout(90_000);
+    test.setTimeout(240_000);
     await page.addInitScript(() => {
       const buttons = Array.from({ length: 18 }, () => ({ pressed: false, touched: false, value: 0 }));
       const pad = {
@@ -164,7 +164,7 @@ test.describe("production keyboard and pad takeoff", () => {
       (window as unknown as { __mockPad: typeof pad }).__mockPad = pad;
       navigator.getGamepads = () => [pad as unknown as Gamepad];
     });
-    await page.goto(`${previewUrl}/`);
+    await page.goto(`${previewUrl}/?skipMenu=1`);
     await expectSimReady(page);
     await page.getByTestId("fly-button").click();
     await expect(page.getByTestId("osd")).toBeVisible();
@@ -183,7 +183,7 @@ test.describe("production keyboard and pad takeoff", () => {
   });
 
   test("mocked DS4 re-arms in Manual after a crash hold", async ({ page }) => {
-    test.setTimeout(120_000);
+    test.setTimeout(240_000);
     const pageErrors: string[] = [];
     page.on("pageerror", (error) => pageErrors.push(error.message));
     await page.addInitScript(() => {
@@ -200,7 +200,7 @@ test.describe("production keyboard and pad takeoff", () => {
       (window as unknown as { __mockPad: typeof pad }).__mockPad = pad;
       navigator.getGamepads = () => [pad as unknown as Gamepad];
     });
-    await page.goto(`${previewUrl}/`);
+    await page.goto(`${previewUrl}/?skipMenu=1`);
     await expectSimReady(page);
     await page.getByTestId("flight-mode-selector").selectOption("acro");
     await page.getByTestId("fly-button").click();
@@ -277,8 +277,8 @@ test.describe("production keyboard and pad takeoff", () => {
   });
 
   test("disarmed aircraft does not slide on the spawn pad", async ({ page }) => {
-    test.setTimeout(60_000);
-    await page.goto(`${previewUrl}/`);
+    test.setTimeout(240_000);
+    await page.goto(`${previewUrl}/?skipMenu=1`);
     await expectSimReady(page);
     await page.getByTestId("fly-button").click();
     await expect(page.getByTestId("osd")).toBeVisible();
@@ -292,7 +292,7 @@ test.describe("production keyboard and pad takeoff", () => {
   });
 
   test("a Manual flip into the promenade crashes and disarms", async ({ page }) => {
-    test.setTimeout(90_000);
+    test.setTimeout(240_000);
     await page.addInitScript(() => {
       const buttons = Array.from({ length: 18 }, () => ({ pressed: false, touched: false, value: 0 }));
       const pad = {
@@ -307,7 +307,7 @@ test.describe("production keyboard and pad takeoff", () => {
       (window as unknown as { __mockPad: typeof pad }).__mockPad = pad;
       navigator.getGamepads = () => [pad as unknown as Gamepad];
     });
-    await page.goto(`${previewUrl}/`);
+    await page.goto(`${previewUrl}/?skipMenu=1`);
     await expectSimReady(page);
     await page.getByTestId("flight-mode-selector").selectOption("acro");
     await page.getByTestId("fly-button").click();

@@ -40,7 +40,7 @@ test("production release build starts, flies, and keeps the terrain lit", async 
       if (message.type() === "error") errors.push(message.text());
     });
 
-    await page.goto(`${previewUrl}/`);
+    await page.goto(`${previewUrl}/?skipMenu=1`);
     await expect(page.getByTestId("main-menu")).toBeVisible();
     await expect(page.getByTestId("release-summary")).toHaveText("DJI FPV · Puerto Plata Malecón · Calm & sunny");
     await expectSimReady(page);

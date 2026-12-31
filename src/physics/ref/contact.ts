@@ -24,7 +24,7 @@ import { v3, vadd, vsub, vscale, vdot, vcross, qrotate, qrotateInv, clamp } from
 import type { Vec3, Quat } from "./math";
 import { RigidBody } from "./rigidbody";
 import { MATERIALS } from "./collision";
-import type { CollisionQuery, SurfaceMaterial } from "./collision";
+import type { CollisionQuery, ContactSample, SurfaceMaterial, SweepHit } from "./collision";
 import type { AircraftParams } from "./aircraft-params.schema";
 
 export interface ContactSphere {
@@ -121,12 +121,19 @@ interface BodyAccess { s: { p: Vec3; v: Vec3; q: Quat; w: Vec3 }; mass: number; 
 /** Started-inside penetration at or above which the body is pushed out along the normal, m. */
 const DEEP_INSIDE_M = 0.002;
 
+/** Reuse a contact query only when the sphere pose is unchanged, so the replay stays bit-identical. */
+function samePoint(a: Vec3, b: Vec3): boolean {
+  return a.x === b.x && a.y === b.y && a.z === b.z;
+}
+
 export class ContactSolver {
   spheres: ContactSphere[];
   private prev: Vec3[] = [];
   /** Aircraft with explicit supporting feet use the resting solver for slow ground contacts. */
   stableFeet = false;
   last: ContactReport = { touching: false, contacts: 0, impactNormalSpeed: 0, normalForceN: 0, material: null, maxPenetration: 0 };
+  private sweepCache: Array<{ from: Vec3; to: Vec3; r: number; hit: SweepHit | null } | null> = [];
+  private queryCache: Array<{ p: Vec3; r: number; hit: ContactSample | null } | null> = [];
 
   constructor(public body: RigidBody, spheres: ContactSphere[]) {
     this.spheres = spheres;
@@ -135,6 +142,8 @@ export class ContactSolver {
 
   reset(): void {
     this.prev = this.spheres.map((s) => this.worldCentre(s));
+    this.sweepCache = this.spheres.map(() => null);
+    this.queryCache = this.spheres.map(() => null);
     this.last = { touching: false, contacts: 0, impactNormalSpeed: 0, normalForceN: 0, material: null, maxPenetration: 0 };
   }
 
@@ -198,7 +207,13 @@ export class ContactSolver {
     // Shallow started-inside contacts (normal resting compression) stay with the resting penalty solver.
     const sweeps = this.spheres.map((s, i) => {
       const prev = this.prev[i] ?? this.worldCentre(s);
-      return world.sweepSphere(prev, this.worldCentre(s), s.r + CONTACT.margin);
+      const next = this.worldCentre(s);
+      const radius = s.r + CONTACT.margin;
+      const cached = this.sweepCache[i];
+      if (cached && cached.r === radius && samePoint(cached.from, prev) && samePoint(cached.to, next)) return cached.hit;
+      const hit = world.sweepSphere(prev, next, radius);
+      this.sweepCache[i] = { from: { ...prev }, to: { ...next }, r: radius, hit };
+      return hit;
     });
     this.spheres.forEach((s, i) => {
       const h = sweeps[i];
@@ -269,7 +284,9 @@ export class ContactSolver {
     this.spheres.forEach((s, i) => {
       if (handled.has(i)) return;
       const c = this.worldCentre(s);
-      const q = world.querySphere(c, s.r);
+      const cached = this.queryCache[i];
+      const q = cached && cached.r === s.r && samePoint(cached.p, c) ? cached.hit : world.querySphere(c, s.r);
+      if (!(cached && cached.r === s.r && samePoint(cached.p, c))) this.queryCache[i] = { p: { ...c }, r: s.r, hit: q };
       if (!q || (s.kind === "wall" && Math.abs(q.normal.z) >= CONTACT.wallNormalZ)) return;
       const n = q.normal;
       const rW = vsub(c, b.p);
