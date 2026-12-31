@@ -77,6 +77,8 @@ export class GeodataWorld implements World {
   private waterPolygons: WaterPolygon[] = [];
   private waterIndex = new WaterPolygonIndex([]);
   private grassMap: THREE.Texture | null = null;
+  private plasterMap: THREE.Texture | null = null;
+  private dressWalls: ((root: THREE.Object3D, texture: THREE.Texture | null, originElev: number) => void) | null = null;
   private surfacePolygons: SurfacePolygon[] = [];
   private surfaceWays: SurfaceWay[] = [];
   private buildingCells = new Map<string, BuildingFootprint[]>();
@@ -201,7 +203,11 @@ export class GeodataWorld implements World {
       const bounds = this.manifest?.bounds?.playable?.ned;
       const built = buildMaleconHero(this.hero, this.grid, backdrop, bounds, (north, east) => this.waterIndex.contains(north, east));
       this.visualRoot.add(built.visual);
-      const { dressMalecon } = await import("./maleconArt");
+      const { dressMalecon, dressBuildingWalls } = await import("./maleconArt");
+      const renderer = context.renderer as THREE.WebGLRenderer & {
+        capabilities?: { getMaxAnisotropy?: () => number };
+      };
+      const maxAnisotropy = renderer.capabilities?.getMaxAnisotropy?.() ?? 8;
       const art = await dressMalecon(
         this.hero,
         this.grid,
@@ -209,7 +215,12 @@ export class GeodataWorld implements World {
         (north, east) => this.waterIndex.contains(north, east),
         this.buildings,
         this.surfaceWays,
+        maxAnisotropy,
       );
+      this.plasterMap = (art.userData.plaster as THREE.Texture | null) ?? null;
+      this.dressWalls = dressBuildingWalls;
+      // Chunks streamed after this point are dressed in buildChunk. Initial chunks are already present.
+      dressBuildingWalls(this.visualRoot, this.plasterMap, this.grid.originElev);
       this.grassMap = (art.userData.grass as THREE.Texture | null) ?? null;
       const hidden = (art.userData.hide as string[] | undefined) ?? [];
       built.visual.traverse((obj) => {
@@ -264,6 +275,8 @@ export class GeodataWorld implements World {
     this.surfaceWays = [];
     this.buildingCells.clear();
     this.hero = null;
+    this.plasterMap = null;
+    this.dressWalls = null;
     this.depthHeader = null;
     this.depthValues = null;
     this.materialHeader = null;
@@ -628,8 +641,8 @@ export class GeodataWorld implements World {
     const centreE = (es ?? 0) * size + size / 2;
     const dist = Math.hypot(centreN - this.focus.x, centreE - this.focus.y);
     // Near chunks stay on the 1.25 m grid so the rendered shore stays within 0.1 m of the heightfield.
-    if (dist < 340) return 4;
-    if (dist < 760) return 2;
+    if (dist < 300) return 4;
+    if (dist < 520) return 2;
     return 1;
   }
 
@@ -643,8 +656,8 @@ export class GeodataWorld implements World {
   ): { land: THREE.Mesh | null; water: THREE.Mesh | null } {
     const divisor = band >= 4 ? 4 : band >= 2 ? 2 : 1;
     const surfaces = buildTerrainSurfaces(this.grid!, minN, minE, size, waterAt, divisor, {
-      mixedDepth: band >= 4 ? 3 : band >= 2 ? 2 : 1,
-      bentDepth: band >= 4 ? 2 : band >= 2 ? 1 : 0,
+      mixedDepth: band >= 4 ? 2 : band >= 2 ? 2 : 1,
+      bentDepth: band >= 4 ? 1 : band >= 2 ? 1 : 0,
     });
     if (surfaces.land) {
       surfaces.land.name = `terrain-${id}`;
@@ -771,6 +784,8 @@ export class GeodataWorld implements World {
       const mesh = buildBuildingsMesh(buildings, this.grid);
       mesh.name = `buildings-${id}`;
       this.visualRoot.add(mesh);
+      // Lighthouse and fort views stream these chunks after the first dress pass.
+      if (this.dressWalls && this.grid) this.dressWalls(mesh, this.plasterMap, this.grid.originElev);
       const collision = mesh.clone();
       collision.name = `collision-buildings-${id}`;
       this.collisionRoot.add(collision);

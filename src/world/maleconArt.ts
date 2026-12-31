@@ -20,15 +20,18 @@ export async function dressMalecon(
   isWater: (north: number, east: number) => boolean = () => false,
   buildings: Array<{ ring: Array<[number, number]>; heightM: number; facade?: string }> = [],
   ways: SurfaceWay[] = [],
+  maxAnisotropy = 8,
 ): Promise<THREE.Group> {
   const group = new THREE.Group();
   group.name = "malecon-art";
   artBackdrop = backdrop;
-  const textures = await loadTextures();
+  const textures = await loadTextures(maxAnisotropy);
   hidePlaceholders(group);
   group.userData.grass = textures.grass ?? null;
+  group.userData.plaster = textures.plaster ?? null;
 
-  const tile = material(textures.tile ?? textures.concrete ?? null, 0xcfc6b8, 1.85);
+  // concrete_tiles_02 has six pavers across the map. 5.4 m keeps each tile about 0.9 m.
+  const tile = material(textures.tile ?? textures.concrete ?? null, 0xcfc6b8, 5.4);
   tile.color.set("#FFFFFF");
   tile.roughness = 0.9;
   const roadMat = material(textures.asphalt ?? null, 0x4a4d52, 6);
@@ -39,7 +42,9 @@ export async function dressMalecon(
   tile.polygonOffset = true;
   tile.polygonOffsetFactor = -2;
   tile.polygonOffsetUnits = -2;
-  group.add(fillRing(hero.promenade, grid, 0.06, tile, "art-promenade", 3.5, 5));
+  // The settled FPV camera sits about 7 cm above the terrain. A 6 cm lift put the paving
+  // inside the 1 cm near plane, so the bottom of the frame clipped to the grass below.
+  group.add(fillRing(hero.promenade, grid, 0.02, tile, "art-promenade", 3.5, 5));
   group.add(fillRing(hero.sidewalk, grid, 0.04, material(textures.concrete ?? null, 0xd8d0c4, 2.4), "art-sidewalk"));
   group.add(kerbs(hero.promenade, grid));
   group.add(osmRoads(ways, grid, hero, textures.asphalt ?? null, textures.concrete ?? null));
@@ -49,7 +54,7 @@ export async function dressMalecon(
   group.add(facades(buildings, grid, hero.road));
   group.add(lamps(hero, grid));
   group.add(benches(hero, grid));
-  group.add(fortArt(hero, grid, textures.fort ?? null));
+  group.add(fortArt(hero, grid, textures.fort ?? null, isWater));
   group.add(lighthouseArt(hero, grid, textures.plaster ?? null));
   group.add(amphitheatreArt(hero, grid, textures.plaster ?? null, isWater));
   group.add(luperonArt(grid));
@@ -70,7 +75,7 @@ function hidePlaceholders(group: THREE.Group): void {
   ];
 }
 
-async function loadTextures(): Promise<Record<string, THREE.Texture | null>> {
+async function loadTextures(maxAnisotropy: number): Promise<Record<string, THREE.Texture | null>> {
   if (typeof document === "undefined") {
     return { asphalt: null, concrete: null, sand: null, fort: null, plaster: null, grass: null, tile: null };
   }
@@ -83,12 +88,15 @@ async function loadTextures(): Promise<Record<string, THREE.Texture | null>> {
           texture.colorSpace = THREE.SRGBColorSpace;
           texture.wrapS = THREE.RepeatWrapping;
           texture.wrapT = THREE.RepeatWrapping;
-          texture.anisotropy = name === "concrete_tiles_02" ? 8 : 4;
+          texture.anisotropy = name === "concrete_tiles_02" ? maxAnisotropy : Math.min(8, maxAnisotropy);
           if (name === "concrete_tiles_02") {
-            // Chase views look along the promenade. Mipmaps average the joints away.
-            texture.generateMipmaps = false;
-            texture.minFilter = THREE.LinearFilter;
+            // Grazing chase views need mipmaps plus the renderer's max anisotropy to keep the joints.
+            texture.generateMipmaps = true;
+            texture.minFilter = THREE.LinearMipmapLinearFilter;
             texture.magFilter = THREE.LinearFilter;
+            // The CC0 grout is only a few texels wide. At the settled chase height those
+            // joints collapse into the tile colour, so widen them to about 6 cm.
+            widenTileJoints(texture);
           }
           resolve(texture);
         },
@@ -109,10 +117,83 @@ async function loadTextures(): Promise<Record<string, THREE.Texture | null>> {
   return { asphalt, concrete, sand, fort, plaster, grass, tile };
 }
 
+/**
+ * Widen the long grout lines of concrete_tiles_02. Speckles stay put.
+ * 1024 px covers 5.4 m, so a 6 px radius is about a 6 cm joint.
+ */
+function widenTileJoints(texture: THREE.Texture): void {
+  const image = texture.image as { width?: number; height?: number } | undefined;
+  if (!image?.width || !image.height || typeof document === "undefined") return;
+  const canvas = document.createElement("canvas");
+  canvas.width = image.width;
+  canvas.height = image.height;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  if (!ctx) return;
+  ctx.drawImage(image as CanvasImageSource, 0, 0);
+  const src = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  const w = canvas.width;
+  const h = canvas.height;
+  const lum = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i++) {
+    const o = i * 4;
+    lum[i] = (src.data[o]! + src.data[o + 1]! + src.data[o + 2]!) / 3;
+  }
+  const dark = (x: number, y: number) => lum[((y + h) % h) * w + ((x + w) % w)]! < 88;
+  const joint = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      if (!dark(x, y)) continue;
+      let row = 0;
+      let col = 0;
+      for (let k = -8; k <= 8; k++) {
+        if (dark(x + k, y)) row++;
+        if (dark(x, y + k)) col++;
+      }
+      if (row >= 10 || col >= 10) joint[y * w + x] = 1;
+    }
+  }
+  const radius = 6;
+  const wide = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      if (joint[y * w + x] !== 1) continue;
+      for (let dy = -radius; dy <= radius; dy++) {
+        for (let dx = -radius; dx <= radius; dx++) {
+          if (dx * dx + dy * dy > radius * radius) continue;
+          wide[((y + dy + h) % h) * w + ((x + dx + w) % w)] = 1;
+        }
+      }
+    }
+  }
+  const out = ctx.createImageData(w, h);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const o = (y * w + x) * 4;
+      if (wide[y * w + x] === 1) {
+        out.data[o] = 36;
+        out.data[o + 1] = 32;
+        out.data[o + 2] = 28;
+      } else {
+        out.data[o] = src.data[o]!;
+        out.data[o + 1] = src.data[o + 1]!;
+        out.data[o + 2] = src.data[o + 2]!;
+      }
+      out.data[o + 3] = 255;
+    }
+  }
+  ctx.putImageData(out, 0, 0);
+  texture.image = canvas;
+  texture.needsUpdate = true;
+}
+
 function material(texture: THREE.Texture | null, color: number, tileM: number): THREE.MeshStandardMaterial {
   const map = texture?.clone() ?? null;
   if (map) {
     map.repeat.set(1 / tileM, 1 / tileM);
+    map.anisotropy = texture?.anisotropy ?? map.anisotropy;
+    map.generateMipmaps = true;
+    map.minFilter = THREE.LinearMipmapLinearFilter;
+    map.magFilter = THREE.LinearFilter;
     map.needsUpdate = true;
   }
   return new THREE.MeshStandardMaterial({ color: map ? 0xffffff : color, map, roughness: 0.86, metalness: 0.02 });
@@ -448,7 +529,9 @@ function facades(
   const near = buildings.filter((building) => {
     const north = building.ring.reduce((sum, point) => sum + point[0], 0) / building.ring.length;
     const east = building.ring.reduce((sum, point) => sum + point[1], 0) / building.ring.length;
-    return road.some((point) => Math.hypot(point[0] - north, point[1] - east) < 140);
+    if (road.some((point) => Math.hypot(point[0] - north, point[1] - east) < 140)) return true;
+    // The lighthouse camera sits beside way/253191786. Dress that wall so it is not a blank slab.
+    return Math.hypot(north + 121.1, east - 128.4) < 80 || Math.hypot(north + 6.5, east - 15.6) < 70;
   });
   const windowGeo = new THREE.BoxGeometry(0.1, 1.05, 1.35);
   const doorGeo = new THREE.BoxGeometry(0.12, 1.2, 2.2);
@@ -468,13 +551,17 @@ function facades(
   let trimCount = 0;
   near.forEach((building) => {
     const ring = building.ring[0] && building.ring[0][0] === building.ring[building.ring.length - 1]?.[0] ? building.ring.slice(0, -1) : building.ring;
+    const centreN = ring.reduce((sum, point) => sum + point[0], 0) / ring.length;
+    const centreE = ring.reduce((sum, point) => sum + point[1], 0) / ring.length;
+    // way/253191786 sits beside the lighthouse camera and more than 55 m off the road.
+    const landmarkFace = Math.hypot(centreN + 109.8, centreE - 146.2) < 30;
     for (let edge = 0; edge < ring.length; edge++) {
       const a = ring[edge]!;
       const b = ring[(edge + 1) % ring.length]!;
       const north = (a[0] + b[0]) / 2;
       const east = (a[1] + b[1]) / 2;
       const roadDistance = Math.min(...road.map((point) => Math.hypot(point[0] - north, point[1] - east)));
-      if (roadDistance > 55) continue;
+      if (roadDistance > 55 && !landmarkFace) continue;
       const ground = Math.min(...ring.map(([n, e]) => sampleTerrainHeight(grid, n, e) ?? grid.originElev));
       const base = grid.originElev - ground;
       const heading = Math.atan2(b[1] - a[1], b[0] - a[0]);
@@ -645,13 +732,21 @@ function benches(hero: MaleconHeroData, grid: TerrainGrid): THREE.InstancedMesh 
   return mesh;
 }
 
-function fortArt(hero: MaleconHeroData, grid: TerrainGrid, texture: THREE.Texture | null): THREE.Group {
+function fortArt(
+  hero: MaleconHeroData,
+  grid: TerrainGrid,
+  texture: THREE.Texture | null,
+  isWater: (north: number, east: number) => boolean,
+): THREE.Group {
   const group = new THREE.Group();
   group.name = "art-fortaleza";
   const fort = hero.landmarks.find((item) => item.kind === "fort");
   if (!fort?.ring) return group;
   const mat = material(texture, 0xc4b396, 4);
   mat.side = THREE.DoubleSide;
+  const plinthMat = material(texture, 0x6d6458, 4);
+  plinthMat.color.set("#8d8478");
+  plinthMat.side = THREE.DoubleSide;
   const ring = fort.ring;
   const open = ring[0] && ring[ring.length - 1] && ring[0][0] === ring[ring.length - 1]![0] ? ring.slice(0, -1) : ring;
   const platform = fortPlatformHeights(ring, grid);
@@ -661,7 +756,7 @@ function fortArt(hero: MaleconHeroData, grid: TerrainGrid, texture: THREE.Textur
   const centreN = open.reduce((sum, point) => sum + point[0], 0) / open.length;
   const centreE = open.reduce((sum, point) => sum + point[1], 0) / open.length;
   // Plinth fills the slope up to a level deck. Walls then rise a full 8–10 m on every face.
-  const plinth = new THREE.Mesh(thickWall(open, centreN, centreE, 1.7, base, deck), mat);
+  const plinth = new THREE.Mesh(thickWall(open, centreN, centreE, 1.7, base, deck), plinthMat);
   // The plinth is the fort base: it runs from the lowest footprint sample up to the level deck.
   plinth.name = "art-fortaleza";
   group.add(plinth);
@@ -672,13 +767,75 @@ function fortArt(hero: MaleconHeroData, grid: TerrainGrid, texture: THREE.Textur
   const roof = new THREE.Mesh(extrude(ring, deck - wallH + 0.04, deck - wallH), mat);
   roof.name = "fort-roof";
   group.add(roof);
-  const parapet = new THREE.Mesh(thickWall(open, centreN, centreE, 0.55, deck - wallH, deck - wallH - 0.7), mat);
+  const parapet = new THREE.Mesh(thickWall(open, centreN, centreE, 0.55, deck - wallH, deck - wallH - 0.45), mat);
   parapet.name = "fort-parapet";
   group.add(parapet);
-  const keep = new THREE.Mesh(new THREE.BoxGeometry(16, 12, 5.2), mat);
-  keep.position.set(centreN, centreE, deck - wallH - 2.6);
+  const merlonGeo = new THREE.BoxGeometry(1.05, 1.15, 1.25);
+  const merlons: THREE.Matrix4[] = [];
+  const dummy = new THREE.Object3D();
+  let gate: { north: number; east: number; yaw: number } | null = null;
+  let gateNorth = Infinity;
+  for (let i = 0; i < open.length; i++) {
+    const a = open[i]!;
+    const b = open[(i + 1) % open.length]!;
+    const span = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const midN = (a[0] + b[0]) / 2;
+    const midE = (a[1] + b[1]) / 2;
+    if (span > 8 && midN < gateNorth) {
+      gateNorth = midN;
+      gate = { north: midN, east: midE, yaw: Math.atan2(b[1] - a[1], b[0] - a[0]) };
+    }
+    const steps = Math.max(1, Math.round(span / 1.7));
+    for (let step = 0; step < steps; step++) {
+      if (step % 2 === 1) continue;
+      const t = (step + 0.5) / steps;
+      const north = a[0] + (b[0] - a[0]) * t;
+      const east = a[1] + (b[1] - a[1]) * t;
+      if (gate && Math.hypot(north - gate.north, east - gate.east) < 2.4) continue;
+      dummy.position.set(north, east, deck - wallH - 1.15);
+      dummy.rotation.set(0, 0, Math.atan2(b[1] - a[1], b[0] - a[0]));
+      dummy.updateMatrix();
+      merlons.push(dummy.matrix.clone());
+    }
+  }
+  const merlonMesh = new THREE.InstancedMesh(merlonGeo, mat, Math.max(merlons.length, 1));
+  merlons.forEach((matrix, index) => merlonMesh.setMatrixAt(index, matrix));
+  merlonMesh.count = merlons.length;
+  merlonMesh.name = "fort-merlons";
+  group.add(merlonMesh);
+  if (gate) {
+    const outwardN = gate.north - centreN;
+    const outwardE = gate.east - centreE;
+    const outward = Math.hypot(outwardN, outwardE) || 1;
+    const nOut = outwardN / outward;
+    const eOut = outwardE / outward;
+    // Door faces out of the south wall. Box axes are north, east, down.
+    const gateMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(0.45, 4.2, 5.0),
+      new THREE.MeshStandardMaterial({ color: 0x2a241c, roughness: 0.7 }),
+    );
+    gateMesh.position.set(gate.north + nOut * 1.95, gate.east + eOut * 1.95, deck - 2.5);
+    // Thin box axis is north; add a quarter turn so the door faces out of the wall.
+    gateMesh.rotation.z = gate.yaw + Math.PI / 2;
+    gateMesh.name = "fort-gate";
+    group.add(gateMesh);
+    const surround = new THREE.Mesh(new THREE.BoxGeometry(0.28, 5.4, 5.9), mat);
+    surround.position.set(gate.north + nOut * 1.78, gate.east + eOut * 1.78, deck - 2.95);
+    surround.rotation.z = gate.yaw + Math.PI / 2;
+    surround.name = "fort-gate-surround";
+    group.add(surround);
+  }
+  // The fort-close camera sits below the parapet. A 9 m keep stays hidden behind the south wall;
+  // 16 m clears that sightline so the keep reads above the walls.
+  const keepH = 16;
+  const keep = new THREE.Mesh(new THREE.BoxGeometry(14, 11, keepH), mat);
+  keep.position.set(centreN, centreE, deck - wallH - keepH / 2);
   keep.name = "fort-keep";
   group.add(keep);
+  const keepRoof = new THREE.Mesh(new THREE.BoxGeometry(15.2, 12.2, 0.45), mat);
+  keepRoof.position.set(centreN, centreE, deck - wallH - keepH - 0.2);
+  keepRoof.name = "fort-keep-roof";
+  group.add(keepRoof);
   const corners = open
     .map((point, index) => {
       const prev = open[(index + open.length - 1) % open.length]!;
@@ -693,19 +850,65 @@ function fortArt(hero: MaleconHeroData, grid: TerrainGrid, texture: THREE.Textur
     .sort((a, b) => b.turn - a.turn)
     .slice(0, 4);
   for (const corner of corners) {
-    const [north, east] = corner.point;
-    // Keep the bastion inside the footprint so collision stays on the roof ring.
+    let north = corner.point[0];
+    let east = corner.point[1];
+    // Sit the bastion on the OSM corner so the drum reads from outside. Collision stays on the roof ring.
+    let radius = 5.1;
     const inwardN = centreN - north;
     const inwardE = centreE - east;
-    const span = Math.hypot(inwardN, inwardE) || 1;
-    const radius = 4.2;
-    const turret = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius + 0.35, wallH + 1.4, 16), mat);
+    const inward = Math.hypot(inwardN, inwardE) || 1;
+    // The seaward corner sits on the water index. Pull the drum inland until its rim is dry.
+    for (let attempt = 0; attempt < 12; attempt++) {
+      let wet = false;
+      const rim = radius + 0.7;
+      for (let a = 0; a < 24; a++) {
+        const ang = (a / 24) * Math.PI * 2;
+        if (isWater(north + Math.cos(ang) * rim, east + Math.sin(ang) * rim)) wet = true;
+      }
+      if (!wet) break;
+      radius = Math.max(3.4, radius - 0.2);
+      north += (inwardN / inward) * 0.3;
+      east += (inwardE / inward) * 0.3;
+    }
+    const turret = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius + 0.45, wallH + 2.2, 18), mat);
     turret.rotation.x = Math.PI / 2;
-    turret.position.set(north + (inwardN / span) * radius, east + (inwardE / span) * radius, deck - (wallH + 1.4) / 2);
+    turret.position.set(north, east, deck - (wallH + 2.2) / 2);
     turret.name = "fort-bastion";
     group.add(turret);
   }
   return group;
+}
+
+/** Give OSM building walls a plaster map. Vertex colours still carry the facade palette. */
+export function dressBuildingWalls(root: THREE.Object3D, texture: THREE.Texture | null, originElev: number): void {
+  if (!texture) return;
+  root.traverse((obj) => {
+    const mesh = obj as THREE.Mesh;
+    if (!mesh.isMesh || !mesh.name.startsWith("buildings-")) return;
+    const position = mesh.geometry.getAttribute("position");
+    if (!position) return;
+    const uvs = new Float32Array(position.count * 2);
+    for (let i = 0; i < position.count; i++) {
+      const north = position.getX(i);
+      const east = position.getY(i);
+      const elev = originElev - position.getZ(i);
+      uvs[i * 2] = (north + east) / 2.4;
+      uvs[i * 2 + 1] = elev / 2.4;
+    }
+    mesh.geometry.setAttribute("uv", new THREE.BufferAttribute(uvs, 2));
+    const material = mesh.material;
+    if (!(material instanceof THREE.MeshStandardMaterial)) return;
+    const map = texture.clone();
+    map.wrapS = THREE.RepeatWrapping;
+    map.wrapT = THREE.RepeatWrapping;
+    map.anisotropy = texture.anisotropy;
+    map.generateMipmaps = true;
+    map.minFilter = THREE.LinearMipmapLinearFilter;
+    map.needsUpdate = true;
+    material.map = map;
+    material.color.set(0xffffff);
+    material.needsUpdate = true;
+  });
 }
 
 function thickWall(
