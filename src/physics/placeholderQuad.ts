@@ -16,7 +16,7 @@ export class PlaceholderQuadModel implements FlightModel {
   init(aircraft: AircraftDefinition, spawn: SpawnPose): void {
     this.aircraft = aircraft;
     this.params = paramsFromAircraft(aircraft);
-    this.state = createSpawnState(spawn, spawn.position.y - this.params.collisionRadius, this.params.collisionRadius);
+    this.state = createSpawnState(spawn, spawn.position.z + this.params.collisionRadius, this.params.collisionRadius);
   }
 
   step(inputs: FlightInputs, dt: number, world: CollisionWorld): void {
@@ -37,7 +37,11 @@ export class PlaceholderQuadModel implements FlightModel {
     if (!this.aircraft || !this.params) {
       throw new Error("PlaceholderQuadModel.reset called before init");
     }
-    this.state = createSpawnState(spawn, spawn.position.y - this.params.collisionRadius, this.params.collisionRadius);
+    this.state = createSpawnState(spawn, spawn.position.z + this.params.collisionRadius, this.params.collisionRadius);
+  }
+
+  overrideState(state: RigidBodyState): void {
+    this.state = cloneState(state);
   }
 
   getCollisionRadius(): number {

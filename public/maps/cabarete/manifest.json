@@ -1,0 +1,1552 @@
+{
+  "locationId": "cabarete",
+  "version": 1,
+  "frame": {
+    "world": "NED",
+    "body": "FRD",
+    "anchor": "origin"
+  },
+  "origin": {
+    "lat": 19.750546,
+    "lon": -70.407649,
+    "elevationM": 6.2
+  },
+  "chunkSizeM": 512,
+  "terrain": {
+    "url": "/maps/cabarete/terrain.bin",
+    "cols": 254,
+    "rows": 247,
+    "minNorth": -1800,
+    "minEast": -3240,
+    "cellM": 20
+  },
+  "buildingsUrl": "/maps/cabarete/buildings.json",
+  "waterUrl": "/maps/cabarete/water.json",
+  "surfacesUrl": "/maps/cabarete/surfaces.json",
+  "chunks": [
+    {
+      "id": "-4_-7",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        -2048,
+        -3584,
+        -1536,
+        -3072
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-4_-6",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        -2048,
+        -3072,
+        -1536,
+        -2560
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-4_-5",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        -2048,
+        -2560,
+        -1536,
+        -2048
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-4_-4",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        -2048,
+        -2048,
+        -1536,
+        -1536
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-4_-3",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        -2048,
+        -1536,
+        -1536,
+        -1024
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-4_-2",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        -2048,
+        -1024,
+        -1536,
+        -512
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-4_-1",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        -2048,
+        -512,
+        -1536,
+        0
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-4_0",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        -2048,
+        0,
+        -1536,
+        512
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-4_1",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        -2048,
+        512,
+        -1536,
+        1024
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-4_2",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        -2048,
+        1024,
+        -1536,
+        1536
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-4_3",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        -2048,
+        1536,
+        -1536,
+        2048
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-3_-7",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        -1536,
+        -3584,
+        -1024,
+        -3072
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-3_-6",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        -1536,
+        -3072,
+        -1024,
+        -2560
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-3_-5",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        -1536,
+        -2560,
+        -1024,
+        -2048
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-3_-4",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        -1536,
+        -2048,
+        -1024,
+        -1536
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-3_-3",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        -1536,
+        -1536,
+        -1024,
+        -1024
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-3_-2",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        -1536,
+        -1024,
+        -1024,
+        -512
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-3_-1",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        -1536,
+        -512,
+        -1024,
+        0
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-3_0",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        -1536,
+        0,
+        -1024,
+        512
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-3_1",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        -1536,
+        512,
+        -1024,
+        1024
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-3_2",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        -1536,
+        1024,
+        -1024,
+        1536
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-3_3",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        -1536,
+        1536,
+        -1024,
+        2048
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-2_-7",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        -1024,
+        -3584,
+        -512,
+        -3072
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-2_-6",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        -1024,
+        -3072,
+        -512,
+        -2560
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-2_-5",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        -1024,
+        -2560,
+        -512,
+        -2048
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-2_-4",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        -1024,
+        -2048,
+        -512,
+        -1536
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-2_-3",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        -1024,
+        -1536,
+        -512,
+        -1024
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-2_-2",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        -1024,
+        -1024,
+        -512,
+        -512
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-2_-1",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        -1024,
+        -512,
+        -512,
+        0
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-2_0",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        -1024,
+        0,
+        -512,
+        512
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-2_1",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        -1024,
+        512,
+        -512,
+        1024
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-2_2",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        -1024,
+        1024,
+        -512,
+        1536
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-2_3",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        -1024,
+        1536,
+        -512,
+        2048
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-1_-7",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        -512,
+        -3584,
+        0,
+        -3072
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-1_-6",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        -512,
+        -3072,
+        0,
+        -2560
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-1_-5",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        -512,
+        -2560,
+        0,
+        -2048
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-1_-4",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        -512,
+        -2048,
+        0,
+        -1536
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-1_-3",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        -512,
+        -1536,
+        0,
+        -1024
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-1_-2",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        -512,
+        -1024,
+        0,
+        -512
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-1_-1",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        -512,
+        -512,
+        0,
+        0
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-1_0",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        -512,
+        0,
+        0,
+        512
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-1_1",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        -512,
+        512,
+        0,
+        1024
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-1_2",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        -512,
+        1024,
+        0,
+        1536
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "-1_3",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        -512,
+        1536,
+        0,
+        2048
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "0_-7",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        0,
+        -3584,
+        512,
+        -3072
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "0_-6",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        0,
+        -3072,
+        512,
+        -2560
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "0_-5",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        0,
+        -2560,
+        512,
+        -2048
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "0_-4",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        0,
+        -2048,
+        512,
+        -1536
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "0_-3",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        0,
+        -1536,
+        512,
+        -1024
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "0_-2",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        0,
+        -1024,
+        512,
+        -512
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "0_-1",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        0,
+        -512,
+        512,
+        0
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "0_0",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        0,
+        0,
+        512,
+        512
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "0_1",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        0,
+        512,
+        512,
+        1024
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "0_2",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        0,
+        1024,
+        512,
+        1536
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "0_3",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        0,
+        1536,
+        512,
+        2048
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "1_-7",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        512,
+        -3584,
+        1024,
+        -3072
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "1_-6",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        512,
+        -3072,
+        1024,
+        -2560
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "1_-5",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        512,
+        -2560,
+        1024,
+        -2048
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "1_-4",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        512,
+        -2048,
+        1024,
+        -1536
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "1_-3",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        512,
+        -1536,
+        1024,
+        -1024
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "1_-2",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        512,
+        -1024,
+        1024,
+        -512
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "1_-1",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        512,
+        -512,
+        1024,
+        0
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "1_0",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        512,
+        0,
+        1024,
+        512
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "1_1",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        512,
+        512,
+        1024,
+        1024
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "1_2",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        512,
+        1024,
+        1024,
+        1536
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "1_3",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        512,
+        1536,
+        1024,
+        2048
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "2_-7",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        1024,
+        -3584,
+        1536,
+        -3072
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "2_-6",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        1024,
+        -3072,
+        1536,
+        -2560
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "2_-5",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        1024,
+        -2560,
+        1536,
+        -2048
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "2_-4",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        1024,
+        -2048,
+        1536,
+        -1536
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "2_-3",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        1024,
+        -1536,
+        1536,
+        -1024
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "2_-2",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        1024,
+        -1024,
+        1536,
+        -512
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "2_-1",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        1024,
+        -512,
+        1536,
+        0
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "2_0",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        1024,
+        0,
+        1536,
+        512
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "2_1",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        1024,
+        512,
+        1536,
+        1024
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "2_2",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        1024,
+        1024,
+        1536,
+        1536
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "2_3",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        1024,
+        1536,
+        1536,
+        2048
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "3_-7",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        1536,
+        -3584,
+        2048,
+        -3072
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "3_-6",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        1536,
+        -3072,
+        2048,
+        -2560
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "3_-5",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        1536,
+        -2560,
+        2048,
+        -2048
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "3_-4",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        1536,
+        -2048,
+        2048,
+        -1536
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "3_-3",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        1536,
+        -1536,
+        2048,
+        -1024
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "3_-2",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        1536,
+        -1024,
+        2048,
+        -512
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "3_-1",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        1536,
+        -512,
+        2048,
+        0
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "3_0",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        1536,
+        0,
+        2048,
+        512
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "3_1",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        1536,
+        512,
+        2048,
+        1024
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "3_2",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        1536,
+        1024,
+        2048,
+        1536
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "3_3",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        1536,
+        1536,
+        2048,
+        2048
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "4_-7",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        2048,
+        -3584,
+        2560,
+        -3072
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "4_-6",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        2048,
+        -3072,
+        2560,
+        -2560
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "4_-5",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        2048,
+        -2560,
+        2560,
+        -2048
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "4_-4",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        2048,
+        -2048,
+        2560,
+        -1536
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "4_-3",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        2048,
+        -1536,
+        2560,
+        -1024
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "4_-2",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        2048,
+        -1024,
+        2560,
+        -512
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "4_-1",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        2048,
+        -512,
+        2560,
+        0
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "4_0",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        2048,
+        0,
+        2560,
+        512
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "4_1",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        2048,
+        512,
+        2560,
+        1024
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "4_2",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        2048,
+        1024,
+        2560,
+        1536
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "4_3",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        2048,
+        1536,
+        2560,
+        2048
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "5_-7",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        2560,
+        -3584,
+        3072,
+        -3072
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "5_-6",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        2560,
+        -3072,
+        3072,
+        -2560
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "5_-5",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        2560,
+        -2560,
+        3072,
+        -2048
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "5_-4",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        2560,
+        -2048,
+        3072,
+        -1536
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "5_-3",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        2560,
+        -1536,
+        3072,
+        -1024
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "5_-2",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        2560,
+        -1024,
+        3072,
+        -512
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "5_-1",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        2560,
+        -512,
+        3072,
+        0
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "5_0",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        2560,
+        0,
+        3072,
+        512
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "5_1",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        2560,
+        512,
+        3072,
+        1024
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "5_2",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        2560,
+        1024,
+        3072,
+        1536
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "5_3",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        2560,
+        1536,
+        3072,
+        2048
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "6_-7",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        3072,
+        -3584,
+        3584,
+        -3072
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "6_-6",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        3072,
+        -3072,
+        3584,
+        -2560
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "6_-5",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        3072,
+        -2560,
+        3584,
+        -2048
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "6_-4",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        3072,
+        -2048,
+        3584,
+        -1536
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "6_-3",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        3072,
+        -1536,
+        3584,
+        -1024
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "6_-2",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        3072,
+        -1024,
+        3584,
+        -512
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "6_-1",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        3072,
+        -512,
+        3584,
+        0
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "6_0",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        3072,
+        0,
+        3584,
+        512
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "6_1",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        3072,
+        512,
+        3584,
+        1024
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "6_2",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        3072,
+        1024,
+        3584,
+        1536
+      ],
+      "lod": 0,
+      "collision": true
+    },
+    {
+      "id": "6_3",
+      "url": "/maps/cabarete/terrain.bin",
+      "boundsLocal": [
+        3072,
+        1536,
+        3584,
+        2048
+      ],
+      "lod": 0,
+      "collision": true
+    }
+  ],
+  "landmarks": [],
+  "spawns": [
+    {
+      "id": "cab-beach",
+      "name": "Cabarete Beach",
+      "lat": 19.750546,
+      "lon": -70.407649,
+      "altM": 16.2,
+      "headingDeg": 315,
+      "aglM": 10,
+      "terrainElevationM": 6.2,
+      "source": "https://www.openstreetmap.org/node/14330514359"
+    },
+    {
+      "id": "cab-kite-beach",
+      "name": "Kite Beach",
+      "lat": 19.762408,
+      "lon": -70.421362,
+      "altM": 20.3,
+      "headingDeg": 0,
+      "aglM": 10,
+      "terrainElevationM": 10.3,
+      "source": "https://www.openstreetmap.org/node/297984327"
+    }
+  ],
+  "spawnChecks": [
+    {
+      "id": "cab-beach",
+      "north": 0,
+      "east": 0,
+      "sampledElevationM": 5.667619495359155,
+      "catalogElevationM": 6.2,
+      "deltaM": -0.5323805046408454
+    },
+    {
+      "id": "cab-kite-beach",
+      "north": 1313.1986365717278,
+      "east": -1437.1685692421304,
+      "sampledElevationM": 9.721308684444917,
+      "catalogElevationM": 10.3,
+      "deltaM": -0.5786913155550835
+    }
+  ],
+  "datasets": [
+    {
+      "name": "OpenStreetMap",
+      "version": "overpass-extract",
+      "license": "ODbL-1.0",
+      "licenseUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
+      "attribution": "© OpenStreetMap contributors",
+      "sourceUrl": "https://www.openstreetmap.org/copyright",
+      "changes": "Extracted building footprints and extruded them for Aether FPV.",
+      "commercialUse": true
+    },
+    {
+      "name": "AWS Terrain Tiles",
+      "version": "z14",
+      "license": "public domain",
+      "licenseUrl": "https://www.usgs.gov/information-policies-and-instructions/copyrights-and-credits",
+      "attribution": "Terrain: SRTM and GMTED2010 data courtesy of the U.S. Geological Survey, via AWS Terrain Tiles.",
+      "sourceUrl": "https://registry.opendata.aws/terrain-tiles/",
+      "changes": "Decoded Terrarium tiles into local NED heightfields.",
+      "commercialUse": true,
+      "imagerySources": [
+        "srtm/N19W071.tif, gmted/10N090W_20101117_gmted_mea075.tif",
+        "srtm/N19W071.tif"
+      ],
+      "usgs": true
+    }
+  ],
+  "googleHeightOffsetM": 0,
+  "osmBuildingCount": 1009
+}

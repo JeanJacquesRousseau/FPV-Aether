@@ -1,7 +1,11 @@
 import * as THREE from "three";
-import type { CollisionHit, Vec3 } from "../physics/types";
+import { GLTF_RENDER_BASIS } from "../physics/frames";
+import { quatFromYaw } from "../physics/math";
+import type { CollisionHit, GroundSample, NativeSweepHit, Vec3 } from "../physics/types";
 import { buildBvh, installBvh } from "./bvh";
-import { groundHeightFromRay, raycastRoot } from "./raycast";
+import { groundDownFromRay, raycastNed } from "./nedCollision";
+import { invalidateSphereSweepCache, sweepSphereNed } from "./sphereSweep";
+import { alwaysReadySafety, type ClampMotionInput, type ClampMotionResult, type StreamingHold } from "./streamingSafety";
 import type { SpawnPoint, World, WorldLoadContext, WorldLoadResult } from "./types";
 
 function makeGridTexture(): THREE.CanvasTexture {
@@ -67,18 +71,15 @@ function addBox(root: THREE.Group, x: number, y: number, z: number, sx: number, 
 export class TestFieldWorld implements World {
   readonly id = "test-field";
   readonly kind = "procedural" as const;
+  readonly renderBasis = GLTF_RENDER_BASIS;
   private readonly root = new THREE.Group();
   private loaded = false;
+  private readonly safety = alwaysReadySafety();
 
   async load(context: WorldLoadContext): Promise<WorldLoadResult> {
     installBvh();
     this.unload();
     this.root.name = "test-field";
-
-    const hemi = new THREE.HemisphereLight(0xe7f3ff, 0x6a7358, 1.15);
-    const sun = new THREE.DirectionalLight(0xfff6e4, 1.45);
-    sun.position.set(40, 80, 20);
-    this.root.add(hemi, sun);
 
     const ground = new THREE.Mesh(
       new THREE.PlaneGeometry(800, 800),
@@ -104,12 +105,11 @@ export class TestFieldWorld implements World {
     tower.position.set(22, 3, -22);
     this.root.add(tower);
 
-    context.scene.background = new THREE.Color(0x87b5d9);
-    context.scene.fog = new THREE.Fog(0x87b5d9, 80, 420);
     context.scene.add(this.root);
     buildBvh(this.root);
+    invalidateSphereSweepCache(this.root);
     this.loaded = true;
-    return { ok: true, fallbackReason: null, attributions: [] };
+    return { ok: true, fallbackReason: null, attributions: [], attributionItems: [] };
   }
 
   unload(): void {
@@ -128,25 +128,51 @@ export class TestFieldWorld implements World {
   }
 
   getSpawnPoints(): SpawnPoint[] {
-    return [{ id: "pad", position: { x: 0, y: 0.2, z: 0 }, yawRad: 0 }];
+    return [{ id: "pad", position: { x: 0, y: 0, z: -1.2 }, yawRad: 0, orientation: quatFromYaw(0) }];
   }
 
   getRoot(): THREE.Object3D {
     return this.root;
   }
 
-  update(): void {
-    // Procedural field is static.
+  update(): void {}
+
+  setStreamingFocus(): void {}
+
+  getGroundDown(north: number, east: number): number | null {
+    if (!this.loaded) return 0;
+    return groundDownFromRay(this.root, north, east, 80, 160) ?? 0;
   }
 
-  getGroundHeight(x: number, z: number): number {
-    if (!this.loaded) return 0;
-    const height = groundHeightFromRay(this.root, x, z, 80, 160);
-    return height ?? 0;
+  getGroundHeight(north: number, east: number): number {
+    return this.getGroundDown(north, east) ?? 0;
+  }
+
+  sampleGround(north: number, east: number): GroundSample {
+    const down = this.getGroundDown(north, east);
+    if (down === null) return { loaded: false, down: null, surface: null, water: false };
+    return { loaded: true, down, surface: "terrain", water: false };
   }
 
   queryCollision(origin: Vec3, direction: Vec3, maxDistance: number): CollisionHit | null {
     if (!this.loaded) return null;
-    return raycastRoot(this.root, origin, direction, maxDistance);
+    return raycastNed(this.root, origin, direction, maxDistance);
+  }
+
+  sweepCollision(from: Vec3, to: Vec3, radius: number): NativeSweepHit | null {
+    if (!this.loaded) return null;
+    return sweepSphereNed(this.root, from, to, radius);
+  }
+
+  isCollisionReady(position: Vec3, radiusM?: number): boolean {
+    return this.safety.isCollisionReady(position, radiusM);
+  }
+
+  clampToLoadedChunks(input: ClampMotionInput): ClampMotionResult {
+    return this.safety.clampToLoadedChunks(input);
+  }
+
+  getStreamingHold(): StreamingHold {
+    return this.safety.getStreamingHold();
   }
 }

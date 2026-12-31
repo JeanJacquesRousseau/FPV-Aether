@@ -15,7 +15,7 @@ describe("simulation loop", () => {
     const catalog = parseAircraftCatalog(JSON.parse(readFileSync(join(root, "public/data/aircraft.json"), "utf8")));
     const aircraft = catalog.aircraft[0]!;
     const model = new PlaceholderQuadModel();
-    model.init(aircraft, { position: { x: 0, y: 1, z: 0 }, yawRad: 0 });
+    model.init(aircraft, { position: { x: 0, y: 0, z: -1 }, yawRad: 0 });
     const loop = new SimulationLoop(model, new FlatWorld());
     let steps = 0;
     // One second of 60 Hz frames should produce about PHYSICS_HZ steps.
@@ -40,7 +40,7 @@ describe("simulation loop", () => {
     const catalog = parseAircraftCatalog(JSON.parse(readFileSync(join(root, "public/data/aircraft.json"), "utf8")));
     const aircraft = catalog.aircraft[0]!;
     const model = new PlaceholderQuadModel();
-    model.init(aircraft, { position: { x: 0, y: 1, z: 0 }, yawRad: 0 });
+    model.init(aircraft, { position: { x: 0, y: 0, z: -1 }, yawRad: 0 });
     const loop = new SimulationLoop(model, new FlatWorld(), { physicsHz: 500 });
     let steps = 0;
     for (let i = 0; i < 60; i++) {
@@ -63,7 +63,7 @@ describe("simulation loop", () => {
     const catalog = parseAircraftCatalog(JSON.parse(readFileSync(join(root, "public/data/aircraft.json"), "utf8")));
     const aircraft = catalog.aircraft[0]!;
     const model = new PlaceholderQuadModel();
-    model.init(aircraft, { position: { x: 0, y: 1, z: 0 }, yawRad: 0 });
+    model.init(aircraft, { position: { x: 0, y: 0, z: -1 }, yawRad: 0 });
     const loop = new SimulationLoop(model, new FlatWorld());
     const steps = loop.advance(2, () => ({
       throttle: 0,
@@ -88,5 +88,34 @@ describe("simulation loop", () => {
     }));
     expect(limited).toBe(10);
     expect(configurable.getStats().droppedTimeS).toBeGreaterThan(0);
+  });
+
+  it("lets a 250 ms slow frame catch up when the live loop allows 250 steps", () => {
+    const catalog = parseAircraftCatalog(JSON.parse(readFileSync(join(root, "public/data/aircraft.json"), "utf8")));
+    const aircraft = catalog.aircraft[0]!;
+    const model = new PlaceholderQuadModel();
+    model.init(aircraft, { position: { x: 0, y: 0, z: -1 }, yawRad: 0 });
+    const loop = new SimulationLoop(model, new FlatWorld(), { maxStepsPerFrame: 250 });
+    const steps = loop.advance(0.25, () => ({
+      throttle: 0,
+      roll: 0,
+      pitch: 0,
+      yaw: 0,
+      armed: false,
+      environment: CALM_ENVIRONMENT,
+    }));
+    expect(steps).toBeGreaterThanOrEqual(249);
+    expect(steps).toBeLessThanOrEqual(250);
+    expect(loop.getStats().droppedTimeS).toBeLessThan(PHYSICS_DT);
+    const stalled = loop.advance(1.5, () => ({
+      throttle: 0,
+      roll: 0,
+      pitch: 0,
+      yaw: 0,
+      armed: false,
+      environment: CALM_ENVIRONMENT,
+    }));
+    expect(stalled).toBe(250);
+    expect(loop.getStats().droppedTimeS).toBeGreaterThan(1);
   });
 });

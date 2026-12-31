@@ -14,7 +14,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
 
 function freestyle() {
   const catalog = parseAircraftCatalog(JSON.parse(readFileSync(join(root, "public/data/aircraft.json"), "utf8")));
-  const craft = catalog.aircraft.find((item) => item.id === "freestyle-5in");
+  const craft = catalog.aircraft.find((item) => item.id === "generic-5-freestyle");
   if (!craft) throw new Error("missing freestyle");
   return craft;
 }
@@ -35,7 +35,7 @@ function run(steps: number): RigidBodyState {
   const aircraft = freestyle();
   const model = new PlaceholderQuadModel();
   const world = new FlatWorld(0);
-  model.init(aircraft, { position: { x: 0, y: 1.2, z: 0 }, yawRad: 0 });
+  model.init(aircraft, { position: { x: 0, y: 0, z: -1.2 }, yawRad: 0 });
   for (let i = 0; i < steps; i++) {
     model.step(sequence(i), PHYSICS_DT, world);
   }
@@ -48,7 +48,7 @@ describe("placeholder physics determinism", () => {
     const b = run(1500);
     expect(a).toEqual(b);
     expect(Object.is(a.position.x, b.position.x)).toBe(true);
-    expect(Object.is(a.position.y, b.position.y)).toBe(true);
+    expect(Object.is(a.position.z, b.position.z)).toBe(true);
     expect(Object.is(a.orientation.w, b.orientation.w)).toBe(true);
     expect(Object.is(a.time, b.time)).toBe(true);
     expect(a.time).toBeCloseTo(1500 * PHYSICS_DT, 10);
@@ -59,7 +59,7 @@ describe("placeholder physics determinism", () => {
     const params = paramsFromAircraft(aircraft);
     const world = new FlatWorld(0);
     const model = new PlaceholderQuadModel();
-    model.init(aircraft, { position: { x: 0, y: 0.2, z: 0 }, yawRad: 0.2 });
+    model.init(aircraft, { position: { x: 0, y: 0, z: -0.2 }, yawRad: 0.2 });
     const start = model.getState();
     const inputs = sequence(40);
 

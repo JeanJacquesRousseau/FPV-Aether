@@ -1,5 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
+import { resetInputState } from "../../src/input/bindings";
 import { loadSettings, SETTINGS_KEY, SETTINGS_KEY_V1 } from "../../src/input/settings";
+
+beforeEach(() => resetInputState());
 
 function memoryStore(initial: Record<string, string> = {}) {
   const data = { ...initial };
@@ -41,6 +44,19 @@ describe("F24 settings migration", () => {
     expect(settings.incrementalRate).toBe(0.8);
     expect(store.getItem(SETTINGS_KEY)).toContain("dji-mini-3");
     expect(store.getItem(SETTINGS_KEY_V1)).toContain("dji-mini-3");
+  });
+
+  it("defaults a fresh profile to remaining flight time and keeps a saved elapsed choice", () => {
+    const fresh = loadSettings(memoryStore());
+    expect(fresh.osdFlightTime).toBe("remaining");
+    const saved = memoryStore({
+      [SETTINGS_KEY]: JSON.stringify({ osdFlightTime: "elapsed" }),
+    });
+    expect(loadSettings(saved).osdFlightTime).toBe("elapsed");
+    const missing = memoryStore({
+      [SETTINGS_KEY]: JSON.stringify({ osdLook: "dji" }),
+    });
+    expect(loadSettings(missing).osdFlightTime).toBe("remaining");
   });
 
   it("keeps v1 when the v2 write fails", () => {

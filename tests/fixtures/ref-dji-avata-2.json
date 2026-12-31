@@ -1,0 +1,262 @@
+{
+  "schemaVersion": 1,
+  "id": "dji-avata-2",
+  "displayName": "DJI Avata 2",
+  "class": "dji_fpv",
+  "provisional": true,
+  "mass": {
+    "auwKg": 0.377
+  },
+  "geometry": {
+    "wheelbaseM": 0.17401,
+    "propDiameterM": 0.0762,
+    "layout": "quadX",
+    "propsIn": true
+  },
+  "inertia": {
+    "ixx": 0.00039035,
+    "iyy": 0.00048749,
+    "izz": 0.00082976
+  },
+  "propulsion": {
+    "motorKv": 2759,
+    "kT": 3.1767e-07,
+    "kQ": 2.4206e-09,
+    "maxOmegaRadS": 3412.1,
+    "referenceVoltageV": 14.76,
+    "motorTimeConstantUpS": 0.03,
+    "motorTimeConstantDownS": 0.0375,
+    "rotorInertiaKgM2": 1.3681e-06,
+    "idleOutput": 0.055,
+    "electricalEfficiency": 0.8
+  },
+  "aero": {
+    "quadDrag": {
+      "x": 0.010737,
+      "y": 0.012348,
+      "z": 0.0088449
+    },
+    "linRotorDrag": {
+      "x": 0.029343,
+      "y": 0.029343,
+      "z": 0
+    },
+    "rotorDragScalesWithRpm": false
+  },
+  "battery": {
+    "chemistry": "liion",
+    "cells": 4,
+    "capacityMah": 2150,
+    "internalResistanceOhm": 0.044519,
+    "ocvCurvePerCell": [
+      {
+        "soc": 0,
+        "volts": 3.3
+      },
+      {
+        "soc": 0.2,
+        "volts": 3.554
+      },
+      {
+        "soc": 0.5,
+        "volts": 3.69
+      },
+      {
+        "soc": 0.8,
+        "volts": 3.998
+      },
+      {
+        "soc": 1,
+        "volts": 4.25
+      }
+    ],
+    "auxiliaryPowerW": 3,
+    "usableFraction": 0.9
+  },
+  "control": {
+    "firmware": "dji",
+    "modes": [
+      {
+        "mode": "normal",
+        "maxHorizontalSpeedMps": 8.0,
+        "maxAscentSpeedMps": 6.0,
+        "maxDescentSpeedMps": 6.0,
+        "maxTiltDeg": 30,
+        "maxYawRateDps": 100
+      },
+      {
+        "mode": "sport",
+        "maxHorizontalSpeedMps": 16.0,
+        "maxAscentSpeedMps": 9.0,
+        "maxDescentSpeedMps": 9.0,
+        "maxTiltDeg": 45,
+        "maxYawRateDps": 150
+      },
+      {
+        "mode": "acro"
+      }
+    ],
+    "defaultMode": "normal",
+    "rates": {
+      "type": "actual",
+      "rcRate": [
+        20,
+        20,
+        20
+      ],
+      "superRate": [
+        60,
+        60,
+        50
+      ],
+      "expo": [
+        20,
+        20,
+        20
+      ]
+    },
+    "pid": {
+      "roll": [
+        45,
+        80,
+        30,
+        120
+      ],
+      "pitch": [
+        47,
+        84,
+        34,
+        125
+      ],
+      "yaw": [
+        45,
+        80,
+        0,
+        120
+      ],
+      "levelP": 50
+    },
+    "airmode": true,
+    "gyroLpfHz": 150
+  },
+  "sources": {
+    "geometry.layout": {
+      "provenance": "estimate",
+      "source": "Simulation estimate; see top-level catalog assumptions. More specific field entries override this group."
+    },
+    "geometry.propsIn": {
+      "provenance": "estimate",
+      "source": "Simulation estimate; see top-level catalog assumptions. More specific field entries override this group."
+    },
+    "inertia": {
+      "provenance": "estimate",
+      "source": "Simulation estimate; see top-level catalog assumptions. More specific field entries override this group."
+    },
+    "propulsion": {
+      "provenance": "estimate",
+      "source": "Simulation estimate; see top-level catalog assumptions. More specific field entries override this group."
+    },
+    "battery": {
+      "provenance": "estimate",
+      "source": "Simulation estimate; see top-level catalog assumptions. More specific field entries override this group."
+    },
+    "control": {
+      "provenance": "estimate",
+      "source": "Simulation estimate; see top-level catalog assumptions. More specific field entries override this group."
+    },
+    "mass.auwKg": {
+      "provenance": "manufacturer",
+      "source": "https://www.dji.com/avata-2/specs"
+    },
+    "geometry.wheelbaseM": {
+      "provenance": "estimate",
+      "source": "Symmetric quad-X. Use published motor diagonals where available. For other DJI aircraft, estimate diagonal as sqrt((L-D)^2+(W-D)^2) when published dimensions include propellers or ducts, or 0.85*sqrt(L^2+W^2) when unfolded dimensions exclude propellers (approximately the Mavic 3 ratio)."
+    },
+    "geometry.propDiameterM": {
+      "provenance": "manufacturer",
+      "source": "https://support.dji.com/help/content?customId=01700006559&lang=en&spaceId=17"
+    },
+    "battery.capacityMah": {
+      "provenance": "manufacturer",
+      "source": "https://www.dji.com/avata-2/specs"
+    },
+    "battery.chemistry": {
+      "provenance": "manufacturer",
+      "source": "https://www.dji.com/avata-2/specs"
+    },
+    "battery.cells": {
+      "provenance": "derived",
+      "source": "https://www.dji.com/avata-2/specs",
+      "note": "Cell count stated by DJI or inferred from pack voltage."
+    },
+    "control.firmware": {
+      "provenance": "manufacturer",
+      "source": "https://www.dji.com/avata-2/specs"
+    },
+    "control.modes.0.maxHorizontalSpeedMps": {
+      "provenance": "manufacturer",
+      "source": "https://www.dji.com/avata-2/specs"
+    },
+    "control.modes.0.maxAscentSpeedMps": {
+      "provenance": "manufacturer",
+      "source": "https://www.dji.com/avata-2/specs"
+    },
+    "control.modes.0.maxDescentSpeedMps": {
+      "provenance": "manufacturer",
+      "source": "https://www.dji.com/avata-2/specs"
+    },
+    "control.modes.1.maxHorizontalSpeedMps": {
+      "provenance": "manufacturer",
+      "source": "https://www.dji.com/avata-2/specs"
+    },
+    "control.modes.1.maxAscentSpeedMps": {
+      "provenance": "manufacturer",
+      "source": "https://www.dji.com/avata-2/specs"
+    },
+    "control.modes.1.maxDescentSpeedMps": {
+      "provenance": "manufacturer",
+      "source": "https://www.dji.com/avata-2/specs"
+    },
+    "propulsion.kT": {
+      "provenance": "derived",
+      "source": "Derived simulation value; see top-level assumptions.motors.",
+      "note": "Not a measured aircraft value."
+    },
+    "propulsion.kQ": {
+      "provenance": "estimate",
+      "source": "Derived simulation value; see top-level assumptions.motors.",
+      "note": "Not a measured aircraft value."
+    },
+    "propulsion.motorTimeConstantUpS": {
+      "provenance": "estimate",
+      "source": "Derived simulation value; see top-level assumptions.motors.",
+      "note": "Not a measured aircraft value."
+    },
+    "propulsion.motorTimeConstantDownS": {
+      "provenance": "estimate",
+      "source": "Derived simulation value; see top-level assumptions.motors.",
+      "note": "Not a measured aircraft value."
+    },
+    "control.modes.0.maxTiltDeg": {
+      "provenance": "estimate",
+      "source": "Simulation default; no published value used for this per-mode limit."
+    },
+    "control.modes.0.maxYawRateDps": {
+      "provenance": "estimate",
+      "source": "Simulation default; no published value used for this per-mode limit."
+    },
+    "control.modes.1.maxTiltDeg": {
+      "provenance": "estimate",
+      "source": "Simulation default; no published value used for this per-mode limit."
+    },
+    "control.modes.1.maxYawRateDps": {
+      "provenance": "estimate",
+      "source": "Simulation default; no published value used for this per-mode limit."
+    },
+    "aero": {
+      "provenance": "derived",
+      "source": "Steady level flight at the existing reference speed and tilt; see top-level assumptions.correctedDrag.",
+      "note": "Derived from estimated calibration conditions; not a measured drag value."
+    }
+  }
+}

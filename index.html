@@ -4,9 +4,209 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Aether FPV</title>
-    <link rel="stylesheet" href="/src/styles.css" />
+    <meta name="theme-color" content="#1f1f1f" />
+    <link rel="manifest" href="%BASE_URL%manifest.webmanifest" />
+    <link rel="icon" href="%BASE_URL%favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="%BASE_URL%favicon.ico" sizes="any" />
+    <!-- startup-preloads -->
+    <style>
+      html, body { margin: 0; height: 100%; background: #262626; color: #f2f2f2; }
+      #boot-loader {
+        position: fixed; inset: 0; z-index: 40;
+        display: flex; align-items: center; justify-content: center;
+        background: #262626;
+        font-family: "Segoe UI", sans-serif;
+        transition: opacity 400ms ease;
+      }
+      #boot-loader.boot-handoff { opacity: 0; pointer-events: none; }
+      #boot-loader[hidden] { display: none; }
+      .boot-card { width: min(440px, calc(100% - 32px)); text-align: center; }
+      .boot-kicker { margin: 0; letter-spacing: 0.18em; text-transform: uppercase; color: #39ff7a; font-size: 12px; }
+      .boot-card h1 { margin: 8px 0 4px; font-size: 48px; font-weight: 600; letter-spacing: 0.02em; color: #f2f2f2; }
+      .boot-sub { margin: 0 0 18px; color: #c4c4c4; font-size: 14px; }
+      .boot-drone { width: 168px; height: 92px; margin: 0 auto 16px; display: block; filter: drop-shadow(0 0 3px #39ff7a); }
+      .boot-prop { transform-box: fill-box; transform-origin: center; will-change: transform; animation: boot-spin 0.45s linear infinite; }
+      .boot-prop-rev { animation-direction: reverse; }
+      @keyframes boot-spin { to { transform: rotate(360deg); } }
+      .boot-meter { height: 6px; border-radius: 99px; background: #454545; overflow: hidden; }
+      #boot-bar { height: 100%; width: 0%; background: #39ff7a; transition: width 240ms ease; }
+      .boot-row { display: flex; justify-content: space-between; margin-top: 8px; color: #f2f2f2; font-size: 13px; }
+      .boot-tips { position: relative; height: 2.6em; margin: 16px 0 0; color: #c4c4c4; font-size: 13px; }
+      .boot-tips span { position: absolute; inset: 0; opacity: 0; animation: boot-tip 24s linear infinite; }
+      .boot-tips span:nth-child(1) { animation-delay: 0s; }
+      .boot-tips span:nth-child(2) { animation-delay: 4s; }
+      .boot-tips span:nth-child(3) { animation-delay: 8s; }
+      .boot-tips span:nth-child(4) { animation-delay: 12s; }
+      .boot-tips span:nth-child(5) { animation-delay: 16s; }
+      .boot-tips span:nth-child(6) { animation-delay: 20s; }
+      @keyframes boot-tip { 0%, 14% { opacity: 1; } 18%, 100% { opacity: 0; } }
+      #boot-start { margin-top: 16px; padding: 8px 18px; border-radius: 8px; border: 1px solid #767676; background: #333333; color: #f2f2f2; }
+      #boot-start:focus-visible { outline: 2px solid #39ff7a; outline-offset: 2px; }
+      @media (prefers-reduced-motion: reduce) {
+        .boot-prop, .boot-tips span { animation: none; }
+        .boot-tips span { opacity: 0; }
+        .boot-tips span:first-child { opacity: 1; }
+        #boot-bar, #boot-loader { transition: none; }
+      }
+    </style>
   </head>
   <body>
+    <div id="boot-loader" data-testid="boot-loader" role="status" aria-live="polite">
+      <div class="boot-card">
+        <svg class="boot-drone" viewBox="0 0 168 92" aria-hidden="true">
+          <g fill="none" stroke="#d8ffe4" stroke-width="2">
+            <rect x="62" y="34" width="44" height="24" rx="6"/>
+            <path d="M62 42 H28 M106 42 H140 M62 50 H34 M106 50 H134"/>
+            <circle cx="28" cy="28" r="16"/>
+            <circle cx="140" cy="28" r="16"/>
+            <circle cx="34" cy="66" r="16"/>
+            <circle cx="134" cy="66" r="16"/>
+          </g>
+          <g class="boot-prop" stroke="#39ff7a" stroke-width="2">
+            <path d="M16 28 H40 M28 16 V40"/>
+          </g>
+          <g class="boot-prop boot-prop-rev" stroke="#39ff7a" stroke-width="2">
+            <path d="M128 28 H152 M140 16 V40"/>
+          </g>
+          <g class="boot-prop boot-prop-rev" stroke="#39ff7a" stroke-width="2">
+            <path d="M22 66 H46 M34 54 V78"/>
+          </g>
+          <g class="boot-prop" stroke="#39ff7a" stroke-width="2">
+            <path d="M122 66 H146 M134 54 V78"/>
+          </g>
+        </svg>
+        <p class="boot-kicker">DJI Goggles</p>
+        <h1>Aether FPV</h1>
+        <p class="boot-sub">Puerto Plata Malecón</p>
+        <div class="boot-meter"><div id="boot-bar"></div></div>
+        <div class="boot-row"><span id="boot-stage" data-testid="boot-stage">Downloading map</span><span id="boot-percent" data-testid="boot-percent">0%</span></div>
+        <p class="boot-tips" data-testid="boot-tips">
+          <span>Space arms · Cross on the DualShock 4</span>
+          <span>R / F throttle · Left stick up and down</span>
+          <span>M changes flight mode · L1</span>
+          <span>C switches camera · the pad camera button</span>
+          <span>H toggles the HUD</span>
+          <span>Options opens the menu</span>
+        </p>
+        <button type="button" id="boot-start" data-testid="boot-start" hidden>Start</button>
+      </div>
+    </div>
+    <script>
+      (function () {
+        var base = "%BASE_URL%";
+        if (!base || base.charAt(base.length - 1) !== "/") base += "/";
+        var bar = document.getElementById("boot-bar");
+        var stageEl = document.getElementById("boot-stage");
+        var pctEl = document.getElementById("boot-percent");
+        var shown = 0;
+        var download = 0;
+        var preload = 0;
+        var finished = false;
+        function paint() {
+          var next = finished ? 100 : Math.min(99, download * 55 + preload * 44);
+          if (next < shown) next = shown;
+          shown = next;
+          if (bar) bar.style.width = shown.toFixed(2) + "%";
+          if (pctEl) pctEl.textContent = Math.round(shown) + "%";
+          document.body.dataset.bootPercent = String(Math.round(shown));
+        }
+        function scriptBytes() {
+          var entries = performance.getEntriesByType("resource");
+          var sum = 0;
+          for (var i = 0; i < entries.length; i++) {
+            var entry = entries[i];
+            if (entry.initiatorType === "script" || /\.m?js($|\?)/.test(entry.name) || entry.name.indexOf("src/") >= 0) {
+              sum += entry.encodedBodySize || entry.transferSize || 0;
+            }
+          }
+          return sum;
+        }
+        document.querySelectorAll('link[rel="preload"][as="image"]').forEach(function (link) {
+          var img = new Image();
+          img.crossOrigin = "anonymous";
+          img.src = link.href;
+        });
+        window.__aetherBoot = {
+          setPreload: function (label, fraction) {
+            preload = Math.max(preload, Math.max(0, Math.min(1, fraction || 0)));
+            if (stageEl && label) stageEl.textContent = label;
+            paint();
+          },
+          ready: function () {
+            finished = true;
+            download = 1;
+            preload = 1;
+            if (stageEl) stageEl.textContent = "Ready";
+            paint();
+          },
+          hide: function () {
+            var root = document.getElementById("boot-loader");
+            if (!root) return;
+            root.classList.add("boot-handoff");
+            var done = function () { root.hidden = true; };
+            if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) done();
+            else window.setTimeout(done, 420);
+          },
+          onStart: function (handler) {
+            var button = document.getElementById("boot-start");
+            if (!button) return;
+            button.hidden = false;
+            button.addEventListener("click", handler);
+          }
+        };
+        paint();
+        var scriptBudget = 0;
+        var assetGot = 0;
+        var assetTotal = 0;
+        function refreshDownload() {
+          var scripts = scriptBytes();
+          var total = assetTotal + scriptBudget;
+          var got = assetGot + Math.min(scripts, scriptBudget || scripts);
+          download = total > 0 ? Math.max(download, Math.min(1, got / total)) : download;
+          paint();
+        }
+        function pull(path, fallback) {
+          return fetch(base + path).then(function (response) {
+            var length = Number(response.headers.get("content-length")) || fallback || 0;
+            if (!response.body || !response.body.getReader) {
+              assetGot += length;
+              refreshDownload();
+              return;
+            }
+            var reader = response.body.getReader();
+            var got = 0;
+            function step() {
+              return reader.read().then(function (chunk) {
+                if (chunk.done) {
+                  if (length > got) assetGot += length - got;
+                  refreshDownload();
+                  return;
+                }
+                got += chunk.value.byteLength;
+                assetGot += chunk.value.byteLength;
+                refreshDownload();
+                return step();
+              });
+            }
+            return step();
+          }).catch(function () {
+            assetGot += fallback || 0;
+            refreshDownload();
+          });
+        }
+        fetch(base + "data/load-manifest.json").then(function (response) { return response.json(); }).then(function (manifest) {
+          scriptBudget = manifest.scriptBytes || 0;
+          var assets = manifest.assets || [];
+          for (var i = 0; i < assets.length; i++) assetTotal += assets[i].bytes || 0;
+          refreshDownload();
+          return Promise.all(assets.map(function (asset) { return pull(asset.path, asset.bytes || 0); }));
+        }).catch(function () {}).then(function () {
+          download = Math.max(download, assetTotal > 0 ? Math.min(1, assetGot / Math.max(assetTotal, 1)) : download);
+          refreshDownload();
+        });
+        window.setInterval(refreshDownload, 200);
+      })();
+    </script>
     <div id="app">
       <canvas id="sim-canvas" data-testid="sim-canvas"></canvas>
 
@@ -15,6 +215,14 @@
           <p class="eyebrow">Browser FPV simulator</p>
           <h1>Aether FPV</h1>
           <p class="lede">Pick an aircraft and a location, then fly. DualShock 4 mode 2, or keyboard.</p>
+          <p id="menu-input-status" class="menu-input-status" data-testid="menu-input-status" role="status"></p>
+          <p id="release-summary" class="hint" data-testid="release-summary">DJI FPV · Puerto Plata Malecón · Calm & sunny</p>
+          <p id="wip-preview-menu" class="wip-preview" data-testid="wip-preview-menu">Aether FPV · WIP preview</p>
+          <label id="slice-time-row">
+            Local time
+            <input id="slice-time" data-testid="slice-time" type="range" min="0" max="23.9833" step="0.0166667" value="9" />
+          </label>
+          <p class="hint">Aether FPV is not affiliated with or endorsed by DJI or the other manufacturers named here.</p>
           <label>
             Aircraft
             <select id="aircraft-selector" data-testid="aircraft-selector"></select>
@@ -23,10 +231,22 @@
             Location
             <select id="location-selector" data-testid="location-selector"></select>
           </label>
+          <label>
+            Spawn
+            <select id="spawn-selector" data-testid="spawn-selector"></select>
+          </label>
+          <label id="lens-row" class="hidden">
+            Camera lens
+            <select id="lens-selector" data-testid="lens-selector"></select>
+          </label>
+          <label>
+            Flight mode
+            <select id="flight-mode-selector" data-testid="flight-mode-selector"></select>
+          </label>
           <p id="menu-aircraft-note" class="hint" data-testid="aircraft-name"></p>
-          <p id="menu-input-status" class="menu-input-status" data-testid="menu-input-status" role="status"></p>
           <div class="row">
             <button type="button" id="fly-button" data-testid="fly-button">Fly</button>
+            <button type="button" id="weather-toggle" class="hidden" data-testid="weather-toggle">Weather</button>
             <button type="button" id="settings-toggle" data-testid="settings-toggle">Settings</button>
           </div>
         </div>
@@ -40,31 +260,56 @@
         <button type="button" id="menu-toggle" data-testid="menu-toggle">Menu</button>
         <button type="button" id="camera-toggle" data-testid="camera-toggle">Chase cam</button>
         <button type="button" id="debug-toggle" data-testid="debug-toggle">Debug</button>
+        <label>
+          Mode
+          <select id="flight-mode-selector-flight" data-testid="flight-mode-selector-flight"></select>
+        </label>
+        <button type="button" id="weather-toggle-flight" class="hidden" data-testid="weather-toggle-flight">Weather</button>
         <button type="button" id="settings-toggle-flight">Settings</button>
+        <button type="button" id="google-toggle" data-testid="google-toggle">Photorealistic 3D (Google)</button>
+        <button type="button" id="credits-toggle" data-testid="credits-toggle">Credits</button>
       </header>
 
-      <div id="map-banner" class="banner hidden" data-testid="map-banner" role="status"></div>
-      <div id="input-hint" class="banner hidden" data-testid="input-hint" role="status"></div>
-      <div id="storage-notice" class="banner hidden" data-testid="storage-notice" role="status"></div>
+      <div id="toast-stack" class="toast-stack" data-testid="toast-stack">
+        <div id="map-banner" class="banner hidden" data-testid="map-banner" role="status" aria-live="polite"></div>
+        <div id="storage-notice" class="banner hidden" data-testid="storage-notice" role="status"></div>
+      </div>
+      <div id="loading-map" class="loading-map hidden" data-testid="loading-map" role="status">Loading map</div>
       <div id="status-line" class="status-line" data-testid="status-line"></div>
-      <div id="attribution" class="attribution hidden" data-testid="attribution"></div>
+      <div id="attribution" class="attribution" data-testid="attribution"></div>
+      <aside id="credits-panel" class="credits hidden" data-testid="credits-panel">
+        <h2>Credits</h2>
+        <ul>
+          <li><a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a> (ODbL 1.0). Building extracts are derived from OSM and remain under ODbL.</li>
+          <li>Terrain: SRTM and GMTED2010 data courtesy of the U.S. Geological Survey, via <a href="https://registry.opendata.aws/terrain-tiles/">AWS Terrain Tiles</a>.</li>
+          <li>produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved. <a href="https://docs.sentinel-hub.com/api/latest/static/files/data/dem/resources/license/License-COPDEM-30.pdf">Copernicus DEM licence</a>.</li>
+          <li>The organisations in charge of the Copernicus programme by law or by delegation do not incur any liability for any use of the Copernicus WorldDEM-30.</li>
+          <li><a href="https://www.gebco.net/data_and_products/gridded_bathymetry_data/">GEBCO Compilation Group, GEBCO 2020 Grid</a> (public domain).</li>
+          <li>Malecón surface maps: Poly Haven <a href="https://polyhaven.com/license">CC0</a> (`asphalt_03`, `brushed_concrete_03`, `coral_fort_wall_01`, `coast_sand_01`) and ambientCG <a href="https://ambientcg.com/view?id=Plaster001">Plaster001</a> (CC0).</li>
+          <li>Puerto Plata landmark models, Aether FPV, placed on OpenStreetMap geometry.</li>
+          <li>Canadian terrain contains information licensed under the <a href="https://open.canada.ca/en/open-government-licence-canada">Open Government Licence – Canada</a>. 3DEP and other terrain data courtesy of the U.S. Geological Survey. Via AWS Terrain Tiles.</li>
+          <li><a href="https://donnees.montreal.ca/dataset/batiments-3d-2020-maquette-lod2-avec-textures">Bâtiments 3D 2020, Ville de Montréal</a>, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Converted and simplified for Aether FPV.</li>
+          <li><a href="https://donnees.montreal.ca/dataset/modele-numerique-de-surface-mns">Modèle numérique de surface, Ville de Montréal</a>, CC BY 4.0. Used for height checks and reference geometry.</li>
+          <li>Olympic Stadium procedural model is project-owned, placed on OSM footprints and checked against Ville de Montréal MNS 2015.</li>
+          <li>Three.js (MIT), three-mesh-bvh (MIT), 3d-tiles-renderer (Apache-2.0).</li>
+        </ul>
+        <button type="button" id="credits-close">Close</button>
+      </aside>
 
-      <div id="osd" class="osd hidden" data-testid="osd" aria-hidden="true">
-        <div class="osd-top">
-          <span id="osd-armed" data-testid="osd-armed">DISARMED</span>
-          <span id="osd-mode">ACRO</span>
-          <span id="osd-timer">00:00.0</span>
-        </div>
-        <div class="crosshair" data-testid="crosshair"></div>
-        <div class="osd-bottom">
-          <span id="osd-voltage">0.0V</span>
-          <span id="osd-throttle">THR 0%</span>
-          <span id="osd-alt">ALT 0.0m</span>
-          <span id="osd-speed">SPD 0.0m/s</span>
+      <p id="wip-preview-hud" class="wip-preview wip-preview-hud hidden" data-testid="wip-preview-hud">Aether FPV · WIP preview</p>
+
+      <div id="goggle-frame" class="goggle-frame" data-testid="goggle-frame">
+        <div id="osd" class="osd hidden" data-testid="osd" aria-hidden="true"></div>
+        <div id="input-hint" class="banner hidden" data-testid="input-hint" role="status"></div>
+        <div id="stick-display" class="stick-display hidden" data-testid="stick-display" aria-hidden="true">
+          <div class="stick-pad"><span id="stick-left" class="stick-knob"></span></div>
+          <div class="stick-pad"><span id="stick-right" class="stick-knob"></span></div>
         </div>
       </div>
 
       <pre id="debug-overlay" class="debug hidden" data-testid="debug-overlay"></pre>
+
+      <aside id="weather-panel" class="weather hidden" data-testid="weather-panel" role="dialog" aria-label="Weather"></aside>
 
       <aside id="settings-panel" class="settings hidden" data-testid="settings-panel">
         <div class="settings-header">
@@ -72,7 +317,7 @@
           <button type="button" id="settings-close">Close</button>
         </div>
         <div class="settings-body">
-        <p class="hint">Saved in this browser. Placeholder aircraft numbers are labeled in the catalog.</p>
+        <p class="hint">Saved in this browser. Catalog entries keep derived values marked as estimates.</p>
 
         <label>
           Throttle mapping
@@ -119,26 +364,63 @@
         </div>
 
         <fieldset>
+          <legend>FPV HUD</legend>
+          <label><input id="osd-visible" data-testid="osd-visible" type="checkbox" /> Show OSD (H)</label>
+          <label>
+            OSD look
+            <select id="osd-look" data-testid="osd-look">
+              <option value="dji">DJI digital</option>
+              <option value="analog">Analog MAX7456</option>
+            </select>
+          </label>
+          <label>
+            Speed units
+            <select id="osd-speed-unit" data-testid="osd-speed-unit">
+              <option value="kmh">km/h</option>
+              <option value="mps">m/s</option>
+            </select>
+          </label>
+          <label>
+            Flight time
+            <select id="osd-flight-time" data-testid="osd-flight-time">
+              <option value="remaining">Remaining</option>
+              <option value="elapsed">Elapsed</option>
+            </select>
+          </label>
+          <label><input id="training-overlays" data-testid="training-overlays" type="checkbox" /> Training overlays (stick display)</label>
+        </fieldset>
+
+        <fieldset>
           <legend>Camera</legend>
-          <label>Uptilt (deg) <input id="cam-uptilt" type="number" min="0" max="60" step="1" /></label>
-          <label>Horizontal FOV (deg) <input id="cam-fov" type="number" min="60" max="160" step="1" /></label>
+          <label>Tilt (deg) <input id="cam-uptilt" type="number" min="-90" max="60" step="1" /></label>
+          <label>Horizontal FOV (deg) <input id="cam-fov" type="number" min="5" max="180" step="1" /></label>
           <button type="button" id="cam-reset-defaults">Use aircraft defaults</button>
         </fieldset>
 
         <fieldset>
           <legend>Map keys</legend>
-          <p class="hint">Stored only in localStorage. Leave empty to keep the test field. Do not paste keys into source files.</p>
+          <p class="hint" id="google-key-hint" data-testid="google-key-hint">Add a Google Maps API key in Settings to enable photorealistic 3D. Showing open-data map.</p>
           <label>Google Maps API key <input id="google-key" type="password" autocomplete="off" /></label>
-          <label>Cesium ion token <input id="cesium-token" type="password" autocomplete="off" /></label>
+          <label>Cesium ion token (unused) <input id="cesium-token" type="password" autocomplete="off" disabled /></label>
           <button type="button" id="save-keys">Save keys and reload location</button>
         </fieldset>
 
         <p class="hint">
-          Keyboard: WASD pitch/roll, Q/E yaw, R/F throttle, Space arm, Backspace reset, C camera, ` debug.
+          Keyboard: WASD pitch/roll, Q/E yaw, R/F throttle, Space arm, Backspace reset, C camera, M flight mode, H HUD, ` debug. L1 cycles flight mode.
           Mode 2: left stick throttle/yaw, right stick pitch/roll.
         </p>
         </div>
       </aside>
+    </div>
+    <div id="graphics-panel" class="graphics-panel hidden" data-testid="graphics-panel" hidden role="alertdialog" aria-labelledby="graphics-title" aria-describedby="graphics-body">
+      <div class="graphics-card">
+        <h1 id="graphics-title" data-testid="graphics-title">WebGL2 is unavailable</h1>
+        <p id="graphics-body" data-testid="graphics-body"></p>
+        <div class="graphics-actions">
+          <button type="button" id="graphics-resume" class="hidden" data-testid="graphics-resume">Resume</button>
+          <button type="button" id="graphics-reload" data-testid="graphics-reload">Reload</button>
+        </div>
+      </div>
     </div>
     <script type="module" src="/src/main.ts"></script>
   </body>

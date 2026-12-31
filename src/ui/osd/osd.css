@@ -1,0 +1,224 @@
+@font-face {
+  font-family: "Aether Barlow";
+  src: url("/fonts/Barlow-Medium.ttf") format("truetype");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Aether Barlow";
+  src: url("/fonts/Barlow-SemiBold.ttf") format("truetype");
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+
+.goggle-frame {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: min(100vw, calc(100vh * 16 / 9));
+  height: min(100vh, calc(100vw * 9 / 16));
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  z-index: 2;
+}
+
+.osd {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+  color: #fff;
+  font-family: "Aether Barlow", "Segoe UI", sans-serif;
+  font-weight: 500;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85), 0 0 1px rgba(0, 0, 0, 0.9);
+  letter-spacing: 0.01em;
+}
+
+.osd-el {
+  position: absolute;
+  white-space: nowrap;
+  line-height: 1;
+}
+
+.osd-mode,
+.osd-home-arrow,
+.osd-armed,
+.osd-prompt,
+.osd-attitude {
+  transform: translate(-50%, -50%);
+}
+
+.osd-mode {
+  font-weight: 600;
+  font-size: calc(var(--osd-fh) * 0.034);
+}
+
+.osd-speed,
+.osd-bitrate,
+.osd-latency,
+.osd-rec,
+.osd-prompt,
+.osd-armed {
+  font-size: calc(var(--osd-fh) * 0.022);
+}
+
+.osd-alt,
+.osd-home-dist,
+.osd-battery,
+.osd-timer,
+.osd-gps,
+.osd-signal,
+.osd-home-arrow {
+  font-size: calc(var(--osd-fh) * 0.026);
+}
+
+.osd-voltage {
+  font-size: calc(var(--osd-fh) * 0.023);
+}
+
+.osd-rec { color: #ff3b30; }
+.osd-warn { color: #ffb020; }
+.osd-critical { color: #ff3b30; }
+
+.osd-prompt:not(:empty),
+.osd-prompt.osd-warn:not(:empty),
+.osd-prompt.osd-critical:not(:empty),
+.osd-armed.osd-warn:not(:empty),
+.osd-armed.osd-critical:not(:empty) {
+  padding: 0.18em 0.55em;
+  border-radius: 0.45em;
+  background: rgba(8, 10, 12, 0.62);
+}
+
+.osd-prompt:empty,
+.osd-armed:empty {
+  padding: 0;
+  background: transparent;
+}
+
+.osd-home-arrow-glyph {
+  display: inline-block;
+  transform-origin: 50% 50%;
+}
+
+.osd-attitude {
+  width: calc(var(--osd-fh) * 0.28);
+  height: calc(var(--osd-fh) * 0.28);
+}
+
+.osd-horizon {
+  position: absolute;
+  left: 8%;
+  right: 8%;
+  top: 50%;
+  height: 2px;
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45);
+  transform-origin: 50% 50%;
+}
+
+.osd-center-mark {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: calc(var(--osd-fh) * 0.028);
+  height: calc(var(--osd-fh) * 0.028);
+  margin-left: calc(var(--osd-fh) * -0.014);
+  margin-top: calc(var(--osd-fh) * -0.014);
+  border: 2px solid rgba(255, 255, 255, 0.95);
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.55);
+}
+
+.osd-center-mark::before,
+.osd-center-mark::after {
+  content: "";
+  position: absolute;
+  background: rgba(255, 255, 255, 0.95);
+}
+
+.osd-center-mark::before {
+  left: 50%;
+  top: -45%;
+  width: 2px;
+  height: 190%;
+  transform: translateX(-50%);
+}
+
+.osd-center-mark::after {
+  top: 50%;
+  left: -45%;
+  height: 2px;
+  width: 190%;
+  transform: translateY(-50%);
+}
+
+.osd.osd-minimal .osd-pitch {
+  display: none;
+}
+
+.osd-pitch {
+  position: absolute;
+  right: 8%;
+  top: 38%;
+  font-size: calc(var(--osd-fh) * 0.024);
+}
+
+.osd-analog-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+}
+
+.osd.osd-analog .osd-digital {
+  display: none;
+}
+
+.osd:not(.osd-analog) .osd-analog-canvas {
+  display: none;
+}
+
+.stick-display {
+  position: absolute;
+  left: 50%;
+  bottom: 18%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 18px;
+  z-index: 3;
+  pointer-events: none;
+}
+
+.stick-pad {
+  width: 54px;
+  height: 54px;
+  border: 1px solid rgba(255, 255, 255, 0.7);
+  position: relative;
+}
+
+.stick-knob {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  margin: -4px 0 0 -4px;
+  background: #fff;
+  border-radius: 50%;
+}
+
+body.osd-capture #flight-bar,
+body.osd-capture .status-line,
+body.osd-capture .attribution,
+body.osd-capture #wip-preview-hud,
+body.osd-capture .toast-stack,
+body.osd-capture #input-hint {
+  display: none !important;
+}
+
+body.fpv-chrome-hidden #flight-bar {
+  display: none !important;
+}

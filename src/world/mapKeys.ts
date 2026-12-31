@@ -18,6 +18,11 @@ export function resolveMapKeys(stored: MapKeys, env: MapKeys = readEnvMapKeys())
   };
 }
 
+export function hasGoogleMapsKey(keys: MapKeys): boolean {
+  return keys.googleMapsApiKey.trim().length > 0;
+}
+
+/** Cesium ion is retained only so old settings still parse. The ion route is disabled. */
 export function hasMapKey(keys: MapKeys): boolean {
-  return keys.googleMapsApiKey.length > 0 || keys.cesiumIonToken.length > 0;
+  return hasGoogleMapsKey(keys);
 }

@@ -1,4 +1,6 @@
 import type { AircraftDefinition } from "../data/aircraftCatalog";
+import { DETAILED_FLIGHT_MODEL_ID, PLACEHOLDER_FLIGHT_MODEL_ID } from "../data/aircraftCatalog";
+import { AetherPhysicsV1Model } from "./aetherPhysicsV1";
 import { PlaceholderQuadModel } from "./placeholderQuad";
 import type { FlightModel } from "./types";
 
@@ -10,10 +12,11 @@ export function registerFlightModel(id: string, factory: FlightModelFactory): vo
   factories.set(id, factory);
 }
 
-export function createFlightModel(aircraft: AircraftDefinition): FlightModel {
-  const factory = factories.get(aircraft.flightModelId);
+export function createFlightModel(aircraft: AircraftDefinition, overrideId?: string | null): FlightModel {
+  const id = overrideId && factories.has(overrideId) ? overrideId : aircraft.flightModelId;
+  const factory = factories.get(id);
   if (!factory) {
-    throw new Error(`No flight model registered for id "${aircraft.flightModelId}"`);
+    throw new Error(`No flight model registered for id "${id}"`);
   }
   return factory();
 }
@@ -22,4 +25,5 @@ export function listFlightModelIds(): string[] {
   return [...factories.keys()];
 }
 
-registerFlightModel("placeholder-quad", () => new PlaceholderQuadModel());
+registerFlightModel(PLACEHOLDER_FLIGHT_MODEL_ID, () => new PlaceholderQuadModel());
+registerFlightModel(DETAILED_FLIGHT_MODEL_ID, () => new AetherPhysicsV1Model());

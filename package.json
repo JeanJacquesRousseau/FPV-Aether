@@ -6,14 +6,21 @@
   "description": "Aether FPV: browser drone simulator foundation with deterministic physics, DualShock 4 input, and swappable worlds.",
   "scripts": {
     "dev": "vite",
-    "prebuild": "node scripts/copy-decoders.mjs",
+    "prebuild": "node scripts/write-build-info.mjs && node scripts/copy-decoders.mjs",
+    "stamp": "node scripts/stamp-build.mjs && node scripts/check-publish-stamp.mjs",
+    "check:stamp": "node scripts/check-publish-stamp.mjs",
     "build": "tsc --noEmit && vite build",
+    "postbuild": "node scripts/restore-build-info.mjs",
+    "build:cf": "node scripts/build-cf.mjs",
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
     "e2e": "playwright test",
+    "e2e:osd": "playwright test -c playwright.osd.config.ts",
     "typecheck": "tsc --noEmit",
-    "postinstall": "node scripts/copy-decoders.mjs"
+    "maps:build": "node scripts/build-maps.mjs",
+    "postinstall": "node scripts/copy-decoders.mjs",
+    "catalog": "node scripts/build-aircraft-catalog.mjs"
   },
   "dependencies": {
     "3d-tiles-renderer": "^0.5.5",
@@ -25,8 +32,11 @@
     "@playwright/test": "^1.66.1",
     "@types/node": "^22.19.2",
     "@types/three": "^0.188.0",
+    "happy-dom": "^21.0.4",
+    "miniflare": "^5.20261217.1",
     "typescript": "^7.1.2",
     "vite": "^8.4.6",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "wrangler": "^4.177.0"
   }
 }

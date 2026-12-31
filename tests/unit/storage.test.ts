@@ -1,6 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
+import { resetInputState } from "../../src/input/bindings";
 import { createSettingsStore } from "../../src/input/storage";
 import { loadSettings, saveSettings } from "../../src/input/settings";
+
+beforeEach(() => resetInputState());
 
 describe("settings storage", () => {
   it("F9: falls back to memory when localStorage throws SecurityError", () => {

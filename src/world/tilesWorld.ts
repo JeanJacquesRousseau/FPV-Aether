@@ -8,13 +8,30 @@ import {
 } from "3d-tiles-renderer/plugins";
 import { DRACOLoader } from "three/addons/loaders/DRACOLoader.js";
 import { KTX2Loader } from "three/addons/loaders/KTX2Loader.js";
-import type { LocationDefinition } from "../data/locationsCatalog";
-import type { CollisionHit, Vec3 } from "../physics/types";
+import { assetUrl } from "../assetUrl";
+import { TILES_RENDER_BASIS } from "../physics/frames";
+import { quatFromYaw } from "../physics/math";
+import type { CollisionHit, NativeSweepHit, Vec3 } from "../physics/types";
 import { buildBvh, installBvh } from "./bvh";
+import { invalidateSphereSweepCache, sweepSphereRoot } from "./sphereSweep";
 import { tilesHeadingToYawRad } from "./heading";
 import { hasMapKey, type MapKeys } from "./mapKeys";
 import { groundHeightFromRay, raycastRoot } from "./raycast";
+import { alwaysReadySafety, type ClampMotionInput, type ClampMotionResult, type StreamingHold } from "./streamingSafety";
 import type { SpawnPoint, World, WorldLoadContext, WorldLoadResult } from "./types";
+
+/** Tiles locations keep the scaffold spawn field and ReorientationPlugin frame. */
+export interface TilesLocation {
+  id: string;
+  name: string;
+  spawn: {
+    lat: number | null;
+    lon: number | null;
+    altM: number;
+    headingDeg: number;
+    aglM: number;
+  };
+}
 
 const GOOGLE_PHOTOREALISTIC_ION_ASSET = "2275207";
 
@@ -25,8 +42,9 @@ const GOOGLE_PHOTOREALISTIC_ION_ASSET = "2275207";
  */
 export class TilesWorld implements World {
   readonly kind = "tiles3d" as const;
+  readonly renderBasis = TILES_RENDER_BASIS;
   readonly id: string;
-  private readonly location: LocationDefinition;
+  private readonly location: TilesLocation;
   private readonly keys: MapKeys;
   private tiles: TilesRenderer | null = null;
   private draco: DRACOLoader | null = null;
@@ -36,8 +54,9 @@ export class TilesWorld implements World {
   private loaded = false;
   private fallbackGroundY = 0;
   private attributions: string[] = [];
+  private readonly safety = alwaysReadySafety();
 
-  constructor(location: LocationDefinition, keys: MapKeys) {
+  constructor(location: TilesLocation, keys: MapKeys) {
     this.location = location;
     this.keys = keys;
     this.id = location.id;
@@ -87,9 +106,9 @@ export class TilesWorld implements World {
       }
 
       this.draco = new DRACOLoader();
-      this.draco.setDecoderPath("/draco/");
+      this.draco.setDecoderPath(assetUrl("/draco/"));
       this.ktx2 = new KTX2Loader();
-      this.ktx2.setTranscoderPath("/basis/");
+      this.ktx2.setTranscoderPath(assetUrl("/basis/"));
       this.ktx2.detectSupport(context.renderer);
       tiles.registerPlugin(
         new GLTFExtensionsPlugin({
@@ -109,6 +128,7 @@ export class TilesWorld implements World {
       tiles.setResolutionFromRenderer(context.camera, context.renderer);
       tiles.addEventListener("load-model", ({ scene }) => {
         buildBvh(scene);
+        invalidateSphereSweepCache(this.root);
       });
 
       this.root = tiles.group;
@@ -165,6 +185,7 @@ export class TilesWorld implements World {
         id: "pad",
         position: { x: 0, y: ground + this.location.spawn.aglM, z: 0 },
         yawRad: tilesHeadingToYawRad(this.location.spawn.headingDeg),
+        orientation: quatFromYaw(0),
       },
     ];
   }
@@ -192,9 +213,33 @@ export class TilesWorld implements World {
     return height ?? this.fallbackGroundY;
   }
 
+  getGroundDown(north: number, east: number): number | null {
+    const render = { x: -east, y: 0, z: north };
+    return -this.getGroundHeight(render.x, render.z);
+  }
+
+  setStreamingFocus(): void {}
+
+  isCollisionReady(position: Vec3, radiusM?: number): boolean {
+    return this.safety.isCollisionReady(position, radiusM);
+  }
+
+  clampToLoadedChunks(input: ClampMotionInput): ClampMotionResult {
+    return this.safety.clampToLoadedChunks(input);
+  }
+
+  getStreamingHold(): StreamingHold {
+    return this.safety.getStreamingHold();
+  }
+
   queryCollision(origin: Vec3, direction: Vec3, maxDistance: number): CollisionHit | null {
     if (!this.loaded) return null;
     return raycastRoot(this.root, origin, direction, maxDistance);
+  }
+
+  sweepCollision(from: Vec3, to: Vec3, radius: number): NativeSweepHit | null {
+    if (!this.loaded) return null;
+    return sweepSphereRoot(this.root, from, to, radius);
   }
 
   private probeGround(): number | null {

@@ -31,6 +31,8 @@ export interface PilotCommand {
   reset: boolean;
   cameraToggle: boolean;
   debugToggle: boolean;
+  modeToggle: boolean;
+  hudToggle: boolean;
 }
 
 export const ARM_THROTTLE_MAX = 0.05;
@@ -52,7 +54,7 @@ export class InputManager {
   private prevButtons: boolean[] = [];
   private lastProcessed: ProcessedInput | null = null;
   private lastCommand: PilotCommand | null = null;
-  private latchedEvents = { reset: false, cameraToggle: false, debugToggle: false };
+  private latchedEvents = { reset: false, cameraToggle: false, debugToggle: false, modeToggle: false, hudToggle: false, tiltDeltaDeg: 0 };
   private readonly store: KeyValueStore | null;
   private readonly readPad: () => RawGamepadSnapshot;
   private readonly now: () => number;
@@ -60,12 +62,25 @@ export class InputManager {
   private bindings: GamepadBindings = defaultBindingsForPad({ id: "", mapping: "standard", axes: [0, 0, 0, 0] });
   private readonly watch = new GamepadWatch();
   private latchedPad: { index: number; id: string } | null = null;
+  private seenPad = false;
   private failsafe = false;
   private failsafeStage: 0 | 1 | 2 = 0;
   private lossStartedMs: number | null = null;
   private requireRearm = false;
   private armBlockReason: string | null = null;
   private timestampWarning = false;
+  private paused = false;
+  private flightMode = "normal";
+  private centredHover = false;
+  private manualHoverThrottle = 0.58;
+  private menuCaptured = false;
+  private menuSticks = true;
+  private waitRelease = false;
+  private prevOptions = false;
+  private menuRepeatAt = 0;
+  private menuHoldDir = { x: 0, y: 0 };
+  private prevMenuButtons: boolean[] = [];
+  private lostWhilePaused = false;
   private armPrevByPad = new Map<string, boolean>();
   private armReleasedSinceGate = new Map<string, boolean>();
   private lastArmPadKey = "";
@@ -73,7 +88,6 @@ export class InputManager {
   private lastPadPresent = false;
   private keyboardArmReleased = false;
   private lastPresentMs: number | null = null;
-  private lastSampleMs: number | null = null;
   private eventLossStartMs: number | null = null;
   private lockedBindings: GamepadBindings | null = null;
   private lockedShape: { axes: number; buttons: number; mapping: string } | null = null;
@@ -110,6 +124,16 @@ export class InputManager {
     this.settings = settings;
   }
 
+  /** Manual mode uses a centred hover stick. Normal and Sport keep altitude-hold at centre. */
+  setFlightMode(mode: string): void {
+    this.flightMode = mode;
+  }
+
+  setCentredHover(enabled: boolean, manualHoverThrottle = 0.5822): void {
+    this.centredHover = enabled;
+    this.manualHoverThrottle = manualHoverThrottle;
+  }
+
   getSettings(): InputSettings {
     return this.settings;
   }
@@ -128,6 +152,10 @@ export class InputManager {
 
   getArmBlockReason(): string | null {
     return this.armBlockReason;
+  }
+
+  setArmBlockReason(reason: string | null): void {
+    this.armBlockReason = reason;
   }
 
   needsBind(): boolean {
@@ -182,17 +210,109 @@ export class InputManager {
     this.calibration.startBind(pad, this.bindings);
   }
 
-  sample(dt = PHYSICS_DT): PilotCommand {
-    const sampleNow = this.now();
-    if (
-      this.armed &&
-      this.lastSampleMs !== null &&
-      (sampleNow - this.lastSampleMs) / 1000 > this.failsafeGraceS
-    ) {
-      if (this.latchedPad) dropConfirmedLayout(this.latchedPad.id, this.latchedPad.index);
-      this.enterFailsafeStage2();
+  setPaused(paused: boolean): void {
+    this.paused = paused;
+    if (!paused) this.waitRelease = true;
+  }
+
+  setMenuCaptured(captured: boolean): void {
+    this.menuCaptured = captured;
+    if (!captured) this.menuSticks = true;
+    this.keyboard.releaseMenuHolds();
+    if (!captured) this.waitRelease = true;
+  }
+
+  /** Weather menus use the D-pad so a held flight stick cannot walk the focus. */
+  setMenuSticks(enabled: boolean): void {
+    this.menuSticks = enabled;
+  }
+
+  isPaused(): boolean {
+    return this.paused;
+  }
+
+  isMenuCaptured(): boolean {
+    return this.menuCaptured;
+  }
+
+  /** Poll once per rendered frame. Safe while physics is paused. */
+  pollMenu(nowMs = this.now()): {
+    openWeather: boolean;
+    disconnected: boolean;
+    moveX: number;
+    moveY: number;
+    select: boolean;
+    cancel: boolean;
+    reset: boolean;
+    tabPrev: boolean;
+    tabNext: boolean;
+    buttonsHeld: boolean;
+  } {
+    const pad = this.readPad();
+    if (pad.connected) this.seenPad = true;
+    // Keyboard menu keys are handled on document by GameMenu. This poll is the Gamepad API path.
+    const keys = {
+      up: false, down: false, left: false, right: false, select: false, cancel: false, reset: false, tabPrev: false, tabNext: false,
+    };
+    if (this.menuCaptured) this.keyboard.consumeMenuEdges();
+    const resolved = resolveInputConfig(this.settings, pad, this.store);
+    const selectButton = resolved.buttons.arm;
+    const cancelButton = resolved.buttons.reset;
+    const resetButton = resolved.buttons.debug;
+    const optionsButton = 9;
+    const options = pad.buttons[optionsButton] === true;
+    const optionsEdge = options && !this.prevOptions;
+    this.prevOptions = options;
+    const weatherKey = this.keyboard.consumeWeatherEdge();
+    const edge = (index: number): boolean => pad.buttons[index] === true && this.prevMenuButtons[index] !== true;
+    const selectEdge = edge(selectButton);
+    const cancelEdge = edge(cancelButton);
+    const resetEdge = edge(resetButton);
+    const tabPrevEdge = edge(4);
+    const tabNextEdge = edge(5);
+    this.prevMenuButtons = pad.buttons.slice();
+    let moveX = keys.right ? 1 : keys.left ? -1 : 0;
+    let moveY = keys.down ? 1 : keys.up ? -1 : 0;
+    const stickX = this.menuSticks ? (pad.axes[resolved.axes.yaw] ?? 0) : 0;
+    const stickY = this.menuSticks ? (pad.axes[resolved.axes.throttle] ?? 0) : 0;
+    const dpadX = (pad.buttons[15] ? 1 : 0) + (pad.buttons[14] ? -1 : 0);
+    const dpadY = (pad.buttons[13] ? 1 : 0) + (pad.buttons[12] ? -1 : 0);
+    const axisX = Math.abs(stickX) > 0.5 ? Math.sign(stickX) : dpadX;
+    const axisY = Math.abs(stickY) > 0.5 ? Math.sign(stickY) : dpadY;
+    if (this.menuCaptured && (axisX !== 0 || axisY !== 0)) {
+      if (axisX !== this.menuHoldDir.x || axisY !== this.menuHoldDir.y) {
+        moveX = axisX;
+        moveY = axisY;
+        this.menuHoldDir = { x: axisX, y: axisY };
+        this.menuRepeatAt = nowMs + 400;
+      } else if (nowMs >= this.menuRepeatAt) {
+        moveX = axisX;
+        moveY = axisY;
+        this.menuRepeatAt = nowMs + 120;
+      }
+    } else if (axisX === 0 && axisY === 0) {
+      this.menuHoldDir = { x: 0, y: 0 };
     }
-    this.lastSampleMs = sampleNow;
+    const buttonsHeld = pad.buttons.some(Boolean) || this.keyboard.anyButtonHeld();
+    if (this.waitRelease && !buttonsHeld) this.waitRelease = false;
+    return {
+      openWeather: optionsEdge || weatherKey,
+      disconnected: this.seenPad && !pad.connected,
+      moveX,
+      moveY,
+      select: keys.select || (this.menuCaptured && selectEdge),
+      cancel: keys.cancel || (this.menuCaptured && cancelEdge),
+      reset: keys.reset || (this.menuCaptured && resetEdge),
+      tabPrev: keys.tabPrev || (this.menuCaptured && tabPrevEdge),
+      tabNext: keys.tabNext || (this.menuCaptured && tabNextEdge),
+      buttonsHeld,
+    };
+  }
+
+  sample(dt = PHYSICS_DT): PilotCommand {
+    // A long frame is not a lost link. Keyboard flight has no link to lose, and a
+    // pad that is still listed stays armed. Loss is handled below from a real
+    // disconnect event or the pad staying absent past the grace period.
 
     const pad = this.readPad();
     this.lastPadPresent = pad.connected;
@@ -207,6 +327,47 @@ export class InputManager {
     setMappingLocked(this.armed);
     const savedBinding = Boolean(this.store && pad.id && loadPadBindings(this.store, pad.id, pad));
     observeRestProof(pad, this.now(), savedBinding);
+
+    if (this.paused || this.menuCaptured) {
+      if (this.armed && presence.lost) this.lostWhilePaused = true;
+      this.prevButtons = pad.buttons;
+      const pausedKeys = this.keyboard.sample();
+      if (pausedKeys.armPressed) this.keyboard.restoreArmEdge();
+      return {
+        throttle: this.lastCommand?.throttle ?? 0,
+        roll: 0,
+        pitch: 0,
+        yaw: 0,
+        armToggle: false,
+        reset: false,
+        cameraToggle: false,
+        debugToggle: false,
+        modeToggle: false,
+        hudToggle: false,
+      };
+    }
+
+    if (this.waitRelease) {
+      const held = pad.buttons.some(Boolean) || this.keyboard.anyButtonHeld();
+      this.prevButtons = pad.buttons;
+      const waitKeys = this.keyboard.sample();
+      if (waitKeys.armPressed) this.keyboard.restoreArmEdge();
+      if (held) {
+        return {
+          throttle: this.lastCommand?.throttle ?? 0,
+          roll: 0,
+          pitch: 0,
+          yaw: 0,
+          armToggle: false,
+          reset: false,
+          cameraToggle: false,
+          debugToggle: false,
+          modeToggle: false,
+          hudToggle: false,
+        };
+      }
+      this.waitRelease = false;
+    }
 
     if (pad.connected && pad.id && !presence.lost) {
       this.lastPresentMs = this.now();
@@ -226,14 +387,17 @@ export class InputManager {
     if (
       this.armed &&
       padLossApplies &&
-      (presence.justLost || shapeLoss || this.eventLossStartMs !== null) &&
+      (presence.justLost || shapeLoss || this.eventLossStartMs !== null || (this.lostWhilePaused && presence.lost)) &&
       this.failsafeStage === 0
     ) {
+      this.lostWhilePaused = false;
       this.failsafeStage = 1;
       this.lossStartedMs = this.eventLossStartMs ?? this.lastPresentMs ?? this.now();
       if (this.latchedPad) dropConfirmedLayout(this.latchedPad.id, this.latchedPad.index);
       this.requireRearm = true;
       this.beginArmGate();
+    } else if (!presence.lost) {
+      this.lostWhilePaused = false;
     }
 
     if (this.failsafeStage === 1) {
@@ -340,7 +504,10 @@ export class InputManager {
       }
       throttle = this.incrementalThrottle;
     } else {
-      throttle = throttleFromAxis(throttleAxis, this.settings.throttleMode);
+      const manual = this.flightMode === "acro" || this.flightMode === "manual";
+      const mode = this.centredHover ? "center-hover" : this.settings.throttleMode;
+      const hover = manual ? this.manualHoverThrottle : 0.5;
+      throttle = throttleFromAxis(throttleAxis, mode, hover);
       this.incrementalThrottle = throttle;
     }
 
@@ -348,6 +515,12 @@ export class InputManager {
     const reset = this.buttonEdge(pad, resolved.buttons.reset) || keys.resetPressed;
     const cameraToggle = this.buttonEdge(pad, resolved.buttons.camera) || keys.cameraPressed;
     const debugToggle = this.buttonEdge(pad, resolved.buttons.debug) || keys.debugPressed;
+    // DualShock 4 L1 cycles flight mode. Keyboard M does the same.
+    const modeToggle = this.buttonEdge(pad, 4) || keys.modePressed;
+    const hudToggle = keys.hudPressed;
+    // DualShock 4 D-pad up/down and keyboard [ ] adjust camera tilt while flying.
+    const tiltDeltaDeg =
+      keys.tiltDeltaDeg + (this.buttonEdge(pad, 12) ? 1 : 0) + (this.buttonEdge(pad, 13) ? -1 : 0);
     this.prevButtons = pad.buttons;
 
     const stickThrottle = throttle;
@@ -369,6 +542,9 @@ export class InputManager {
     }
     if (cameraToggle) this.latchedEvents.cameraToggle = true;
     if (debugToggle) this.latchedEvents.debugToggle = true;
+    if (modeToggle) this.latchedEvents.modeToggle = true;
+    if (hudToggle) this.latchedEvents.hudToggle = true;
+    if (tiltDeltaDeg) this.latchedEvents.tiltDeltaDeg += tiltDeltaDeg;
 
     this.lastProcessed = {
       throttle,
@@ -391,6 +567,8 @@ export class InputManager {
       reset,
       cameraToggle,
       debugToggle,
+      modeToggle,
+      hudToggle,
     };
     this.lastCommand = command;
     return command;
@@ -400,10 +578,26 @@ export class InputManager {
     return this.readPad();
   }
 
-  consumeLatchedEvents(): { reset: boolean; cameraToggle: boolean; debugToggle: boolean } {
+  consumeLatchedEvents(): { reset: boolean; cameraToggle: boolean; debugToggle: boolean; modeToggle: boolean; hudToggle: boolean; tiltDeltaDeg: number } {
     const events = { ...this.latchedEvents };
-    this.latchedEvents = { reset: false, cameraToggle: false, debugToggle: false };
+    this.latchedEvents = { reset: false, cameraToggle: false, debugToggle: false, modeToggle: false, hudToggle: false, tiltDeltaDeg: 0 };
     return events;
+  }
+
+  forceArm(): void {
+    this.armed = true;
+    this.failsafe = false;
+    this.failsafeStage = 0;
+  }
+
+  forceFailsafe(): void {
+    this.failsafe = true;
+    this.armed = false;
+  }
+
+  clearFailsafe(): void {
+    this.failsafe = false;
+    this.failsafeStage = 0;
   }
 
   persistCurrentBindings(): void {
@@ -490,7 +684,7 @@ export class InputManager {
       keyboardActive: false,
       source: "gamepad",
     };
-    return { ...held, armToggle: false, reset: false, cameraToggle: false, debugToggle: false };
+    return { ...held, armToggle: false, reset: false, cameraToggle: false, debugToggle: false, modeToggle: false, hudToggle: false };
   }
 
   private syncBindings(pad: RawGamepadSnapshot): void {

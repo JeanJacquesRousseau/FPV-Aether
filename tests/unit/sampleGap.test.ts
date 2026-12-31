@@ -30,7 +30,7 @@ function arm(clock: { now: number }, readPad: () => RawGamepadSnapshot): InputMa
 }
 
 describe("F33 sample gap while armed", () => {
-  it("disarms after a 1.1 s stall when the pad was silently removed and restored", () => {
+  it("stays armed after a 1.1 s stall when the pad is listed again and no disconnect event fired", () => {
     const clock = { now: 0 };
     let current = pad();
     const input = arm(clock, () => current);
@@ -44,11 +44,11 @@ describe("F33 sample gap while armed", () => {
     clock.now = 1100;
     current = pad({ timestamp: 2 });
     input.sample(0.001);
-    expect(input.isArmed()).toBe(false);
-    expect(input.isFailsafe()).toBe(true);
+    expect(input.isArmed()).toBe(true);
+    expect(input.isFailsafe()).toBe(false);
   });
 
-  it("disarms after a 1.1 s stall even when the pad was never removed", () => {
+  it("stays armed after a 1.1 s stall when the pad was never removed", () => {
     const clock = { now: 0 };
     let current = pad();
     const input = arm(clock, () => current);
@@ -60,11 +60,11 @@ describe("F33 sample gap while armed", () => {
 
     clock.now = 1100;
     input.sample(0.001);
-    expect(input.isArmed()).toBe(false);
-    expect(input.isFailsafe()).toBe(true);
+    expect(input.isArmed()).toBe(true);
+    expect(input.isFailsafe()).toBe(false);
   });
 
-  it("disarms keyboard-only flight after a stall longer than 0.3 s", () => {
+  it("keeps keyboard-only flight armed after a stall longer than 0.3 s", () => {
     const clock = { now: 0 };
     const keys = new EventTarget();
     const none: RawGamepadSnapshot = {
@@ -91,8 +91,8 @@ describe("F33 sample gap while armed", () => {
 
     clock.now = 400;
     input.sample(0.001);
-    expect(input.isArmed()).toBe(false);
-    expect(input.isFailsafe()).toBe(true);
+    expect(input.isArmed()).toBe(true);
+    expect(input.isFailsafe()).toBe(false);
   });
 
   it("stays armed after a 250 ms stall", () => {

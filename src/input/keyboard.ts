@@ -8,6 +8,10 @@ export interface KeyboardState {
   resetPressed: boolean;
   cameraPressed: boolean;
   debugPressed: boolean;
+  modePressed: boolean;
+  hudPressed: boolean;
+  weatherPressed: boolean;
+  tiltDeltaDeg: number;
   anyFlightKey: boolean;
 }
 
@@ -32,6 +36,12 @@ export class KeyboardInput {
   private resetEdge = false;
   private cameraEdge = false;
   private debugEdge = false;
+  private modeEdge = false;
+  private hudEdge = false;
+  private weatherEdge = false;
+  private tiltEdge = 0;
+  private menuHeld = new Set<string>();
+  private readonly menuEdges = new Set<string>();
 
   constructor(private readonly target: Window) {
     this.target.addEventListener("keydown", this.onKeyDown);
@@ -49,6 +59,11 @@ export class KeyboardInput {
     return pressed;
   }
 
+  /** Put a consumed Space edge back so a paused or frozen frame cannot drop the press. */
+  restoreArmEdge(): void {
+    this.armEdge = true;
+  }
+
   sample(): KeyboardState {
     const pitch = (this.held("KeyW") || this.held("ArrowUp") ? 1 : 0) + (this.held("KeyS") || this.held("ArrowDown") ? -1 : 0);
     // Canonical frame: W / ArrowUp = stick forward = pitch +1 = nose down.
@@ -64,17 +79,61 @@ export class KeyboardInput {
       resetPressed: this.resetEdge,
       cameraPressed: this.cameraEdge,
       debugPressed: this.debugEdge,
+      modePressed: this.modeEdge,
+      hudPressed: this.hudEdge,
+      weatherPressed: this.weatherEdge,
+      tiltDeltaDeg: this.tiltEdge,
       anyFlightKey: [...FLIGHT_KEYS].some((code) => this.down.has(code)),
     };
     this.armEdge = false;
     this.resetEdge = false;
     this.cameraEdge = false;
     this.debugEdge = false;
+    this.modeEdge = false;
+    this.hudEdge = false;
+    this.weatherEdge = false;
+    this.tiltEdge = 0;
     return state;
   }
 
-  private held(code: string): boolean {
+  held(code: string): boolean {
     return this.down.has(code);
+  }
+
+  consumeWeatherEdge(): boolean {
+    const pressed = this.weatherEdge;
+    this.weatherEdge = false;
+    return pressed;
+  }
+
+  consumeMenuEdges(): { up: boolean; down: boolean; left: boolean; right: boolean; select: boolean; cancel: boolean; reset: boolean; tabPrev: boolean; tabNext: boolean } {
+    const edges = {
+      up: this.takeMenu("ArrowUp") || this.takeMenu("KeyW"),
+      down: this.takeMenu("ArrowDown") || this.takeMenu("KeyS"),
+      left: this.takeMenu("ArrowLeft") || this.takeMenu("KeyA"),
+      right: this.takeMenu("ArrowRight") || this.takeMenu("KeyD"),
+      select: this.takeMenu("Enter") || this.takeMenu("Space"),
+      cancel: this.takeMenu("Escape"),
+      reset: this.takeMenu("KeyR"),
+      tabPrev: this.takeMenu("KeyQ"),
+      tabNext: this.takeMenu("KeyE"),
+    };
+    return edges;
+  }
+
+  anyButtonHeld(): boolean {
+    return this.down.size > 0;
+  }
+
+  private takeMenu(code: string): boolean {
+    if (!this.menuEdges.has(code)) return false;
+    this.menuEdges.delete(code);
+    return true;
+  }
+
+  releaseMenuHolds(): void {
+    this.menuHeld.clear();
+    for (const code of this.down) this.menuHeld.add(code);
   }
 
   private readonly onKeyDown = (event: KeyboardEvent): void => {
@@ -83,6 +142,7 @@ export class KeyboardInput {
       return;
     }
     this.down.add(event.code);
+    this.menuEdges.add(event.code);
     if (event.code === "Space") {
       event.preventDefault();
       this.armEdge = true;
@@ -93,10 +153,21 @@ export class KeyboardInput {
       this.cameraEdge = true;
     } else if (event.code === "Backquote") {
       this.debugEdge = true;
+    } else if (event.code === "KeyM") {
+      this.modeEdge = true;
+    } else if (event.code === "KeyH") {
+      this.hudEdge = true;
+    } else if (event.code === "KeyP") {
+      this.weatherEdge = true;
+    } else if (event.code === "BracketRight" || event.code === "Equal") {
+      this.tiltEdge += 1;
+    } else if (event.code === "BracketLeft" || event.code === "Minus") {
+      this.tiltEdge -= 1;
     }
   };
 
   private readonly onKeyUp = (event: KeyboardEvent): void => {
     this.down.delete(event.code);
+    this.menuHeld.delete(event.code);
   };
 }

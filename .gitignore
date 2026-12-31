@@ -1,5 +1,7 @@
 node_modules
 dist
+dist-cf
+.wrangler
 test-results
 playwright-report
 blob-report
@@ -11,3 +13,6 @@ playwright/.cache
 !.env.example
 public/draco
 public/basis
+public/version.json
+models/dji-fpv/reference-local/
+models/dji-fpv/screens/compare-*.png

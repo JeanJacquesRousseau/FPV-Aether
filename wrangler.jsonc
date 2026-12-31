@@ -1,0 +1,15 @@
+{
+  // Static-assets Worker for https://davidpatry.com/fpv/.
+  // Build with `npm run build:cf` so files live under dist-cf/fpv/.
+  // The Worker gzips map .bin files and redirects /fpv to /fpv/.
+  // Other /fpv/ files stay static assets; _headers supplies CSP, frame, and cache headers.
+  // Deploy credentials are supplied separately; this file has no account id or secrets.
+  "name": "aether-fpv",
+  "main": "worker/aether-fpv.js",
+  "compatibility_date": "2026-12-30",
+  "assets": {
+    "directory": "./dist-cf",
+    "binding": "ASSETS",
+    "run_worker_first": ["/fpv", "/fpv/*.bin", "/fpv/**/*.bin"]
+  }
+}
