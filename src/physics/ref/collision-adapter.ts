@@ -84,8 +84,8 @@ export class RaycastCollisionAdapter implements CollisionQuery {
   }
 
   /** Native swept sphere, normalising both the v1.3.2 and the legacy return shapes. */
-  private nativeSweep(p0: Vec3, p1: Vec3, r: number): SweepHit | null {
-    const h = this.world.sweepCollision!(p0, p1, r);
+  private nativeSweep(p0: Vec3, p1: Vec3, r: number, fetched?: NativeSweepResult | RayHit | null): SweepHit | null {
+    const h = fetched === undefined ? this.world.sweepCollision!(p0, p1, r) : fetched;
     if (!h) return null;
     const len = Math.hypot(p1.x - p0.x, p1.y - p0.y, p1.z - p0.z);
     let toi: number;
@@ -115,12 +115,18 @@ export class RaycastCollisionAdapter implements CollisionQuery {
 
   querySphere(p: Vec3, r: number): ContactSample | null {
     if (this.world.sweepCollision) {
-      const hit = this.sweepSphere(p, p, r);
+      // Read the raw sweep once. nativeSweep maps an unknown name to the default material,
+      // which would otherwise look resolved and skip the surface raycasts.
+      const raw = this.world.sweepCollision(p, p, r);
+      const hit = this.nativeSweep(p, p, r, raw);
       if (!hit) return null;
       let material = hit.material;
       let surface = hit.surface;
+      const rawMaterial = raw && "material" in raw ? raw.material : null;
+      const rawSurface = raw?.surface;
       // Native sweeps may omit a usable material. Raycasts still carry the surface kind.
-      if (!hit.surface) {
+      // Once the sweep has resolved a known material, the 26 raycasts only repeat that lookup.
+      if (!rawSurface && mapMaterial(rawMaterial) === null) {
         const ray = this.querySphereByRaycast(p, r);
         if (ray) {
           material = ray.material;

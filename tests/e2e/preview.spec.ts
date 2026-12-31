@@ -3,7 +3,7 @@ import { expectSimReady } from "./simReady";
 
 test("selection preview stays visible beside the menu at 1280x800", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto("/?dev=1");
+  await page.goto("/?dev=1&skipMenu=1");
   await expectSimReady(page);
 
   const aircraft = page.getByTestId("aircraft-selector");

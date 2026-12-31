@@ -1,5 +1,5 @@
 export const THREE_CHUNK_BUDGET_KB = 800;
-export const INDEX_CHUNK_BUDGET_KB = 310;
+export const INDEX_CHUNK_BUDGET_KB = 300;
 export const DEFAULT_CHUNK_BUDGET_KB = 500;
 
 export function chunkBudgetKb(fileName: string): number {

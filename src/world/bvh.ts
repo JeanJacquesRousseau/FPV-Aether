@@ -16,6 +16,7 @@ export function installBvh(): void {
 }
 
 export function buildBvh(root: THREE.Object3D): void {
+  const t0 = performance.now();
   root.traverse((obj) => {
     if (!(obj instanceof THREE.Mesh)) return;
     const geometry = obj.geometry;
@@ -23,5 +24,7 @@ export function buildBvh(root: THREE.Object3D): void {
       geometry.computeBoundsTree();
     }
   });
+  const marks = ((globalThis as { __aetherLoadMarks?: Record<string, number> }).__aetherLoadMarks ??= {});
+  marks.bvh = (marks.bvh ?? 0) + (performance.now() - t0);
 }
 

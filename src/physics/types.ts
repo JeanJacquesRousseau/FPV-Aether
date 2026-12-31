@@ -152,14 +152,40 @@ export interface FlightModel {
 }
 
 export function cloneState(state: RigidBodyState): RigidBodyState {
+  return copyState(emptyState(), state);
+}
+
+export function emptyState(): RigidBodyState {
   return {
-    position: { ...state.position },
-    velocity: { ...state.velocity },
-    orientation: { ...state.orientation },
-    angularVelocity: { ...state.angularVelocity },
-    armed: state.armed,
-    throttle: state.throttle,
-    time: state.time,
-    onGround: state.onGround,
+    position: { x: 0, y: 0, z: 0 },
+    velocity: { x: 0, y: 0, z: 0 },
+    orientation: { w: 1, x: 0, y: 0, z: 0 },
+    angularVelocity: { x: 0, y: 0, z: 0 },
+    armed: false,
+    throttle: 0,
+    time: 0,
+    onGround: true,
   };
+}
+
+/** Copy into an existing state so the fixed-step loop does not allocate every millisecond. */
+export function copyState(target: RigidBodyState, state: RigidBodyState): RigidBodyState {
+  target.position.x = state.position.x;
+  target.position.y = state.position.y;
+  target.position.z = state.position.z;
+  target.velocity.x = state.velocity.x;
+  target.velocity.y = state.velocity.y;
+  target.velocity.z = state.velocity.z;
+  target.orientation.w = state.orientation.w;
+  target.orientation.x = state.orientation.x;
+  target.orientation.y = state.orientation.y;
+  target.orientation.z = state.orientation.z;
+  target.angularVelocity.x = state.angularVelocity.x;
+  target.angularVelocity.y = state.angularVelocity.y;
+  target.angularVelocity.z = state.angularVelocity.z;
+  target.armed = state.armed;
+  target.throttle = state.throttle;
+  target.time = state.time;
+  target.onGround = state.onGround;
+  return target;
 }

@@ -73,7 +73,7 @@ test.afterAll(() => {
 
 async function openFlight(page: Page, width: number, height: number): Promise<void> {
   await page.setViewportSize({ width, height });
-  await page.goto(`${previewUrl}/`);
+  await page.goto(`${previewUrl}/?skipMenu=1`);
   await expectSimReady(page);
   await page.getByTestId("fly-button").click();
   await expect(page.getByTestId("osd")).toBeVisible();

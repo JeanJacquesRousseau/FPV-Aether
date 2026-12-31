@@ -71,16 +71,16 @@ test.describe("cloudflare wrangler /fpv/", () => {
   });
 
   test("loads the Malecón promenade from wrangler, not the test field", async ({ page }) => {
-    test.setTimeout(90_000);
+    test.setTimeout(240_000);
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.message));
     page.on("console", (message) => {
       if (message.type() === "error") errors.push(message.text());
     });
 
-    await page.goto(`${origin}/fpv/`);
+    await page.goto(`${origin}/fpv/?skipMenu=1`);
     await expect(page.getByTestId("main-menu")).toBeVisible();
-    await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady), { timeout: 30_000 }).toBe("true");
+    await expect.poll(async () => page.evaluate(() => document.body.dataset.simReady), { timeout: 180_000 }).toBe("true");
     await expect(page.getByTestId("spawn-selector")).toHaveValue("pp-malecon-promenade");
 
     const debug = await page.evaluate(

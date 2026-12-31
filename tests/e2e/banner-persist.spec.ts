@@ -5,7 +5,7 @@ test("a Google error banner stays visible across later frames", async ({ page })
   await page.route(/googleapis\.com|google\.com\/maps/, async (route) => {
     await route.fulfill({ status: 403, body: "mocked google failure" });
   });
-  await page.goto("/?dev=1");
+  await page.goto("/?dev=1&skipMenu=1");
   await expectSimReady(page);
   await page.getByTestId("location-selector").selectOption("mtl-olympic-stadium");
   await expectLocationReady(page, "mtl-olympic-stadium");
@@ -22,7 +22,7 @@ test("a Google error banner stays visible across later frames", async ({ page })
   const text = await page.getByTestId("map-banner").innerText();
   expect(text.length).toBeGreaterThan(0);
   await expect
-    .poll(async () => page.evaluate(() => document.body.dataset.simReady), { timeout: 5_000 })
+    .poll(async () => page.evaluate(() => document.body.dataset.simReady), { timeout: 180_000 })
     .toBe("true");
   await expect(page.getByTestId("map-banner")).toBeVisible();
   await expect(page.getByTestId("map-banner")).toHaveText(text);

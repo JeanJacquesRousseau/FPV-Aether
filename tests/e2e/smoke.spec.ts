@@ -8,7 +8,7 @@ test("Aether FPV loads, renders, and selectors work without console errors", asy
     if (message.type() === "error") errors.push(message.text());
   });
 
-  await page.goto("/?dev=1");
+  await page.goto("/?dev=1&skipMenu=1");
   await expect(page).toHaveTitle("Aether FPV");
   await expect(page.getByTestId("main-menu")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Aether FPV" })).toBeVisible();
@@ -113,7 +113,7 @@ test("weather menu opens from a mocked DualShock 4 and switches presets", async 
     navigator.getGamepads = () => [pad as unknown as Gamepad];
   });
 
-  await page.goto("/?dev=1");
+  await page.goto("/?dev=1&skipMenu=1");
   await expectSimReady(page);
   await page.getByTestId("fly-button").click();
   await expect(page.getByTestId("flight-bar")).toBeVisible();
