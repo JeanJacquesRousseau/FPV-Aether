@@ -8,6 +8,9 @@ export const MATERIAL_TEXTURE_MEANS: Readonly<Record<string, readonly [number, n
   "maps/puerto-plata/textures/beige_wall_001.webp": [0.341407382, 0.258120017, 0.19106965],
   "maps/puerto-plata/textures/brushed_concrete_03.webp": [0.140423367, 0.106477253, 0.0679469302],
   "maps/puerto-plata/textures/coast_sand_01.webp": [0.216540088, 0.164332976, 0.101922635],
+  "maps/puerto-plata/textures/concrete_tiles_02.webp": [0.303934372, 0.261628001, 0.229736633],
   "maps/puerto-plata/textures/coral_fort_wall_01.webp": [0.301822273, 0.299167912, 0.263966848],
+  "maps/puerto-plata/textures/leafy_grass.webp": [0.302290005, 0.222418496, 0.0962031084],
   "maps/puerto-plata/textures/plaster_001.webp": [0.667849211, 0.642540996, 0.617822235],
+  "maps/puerto-plata/textures/promenade_tile.webp": [0.696345664, 0.659198274, 0.580318263],
 };

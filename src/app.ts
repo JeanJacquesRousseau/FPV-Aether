@@ -1099,6 +1099,8 @@ export async function startApp(): Promise<void> {
       armBlockReason: input.getArmBlockReason(),
       armFlash,
       crashHint: model.getCrashHint?.() ?? null,
+      drawCalls: renderer.info.render.calls,
+      triangles: renderer.info.render.triangles,
       speedMps: osd.displayedSpeedMps(),
       position: loop ? { ...loop.getInterpolatedState().position } : null,
       velocity: loop ? { ...loop.getInterpolatedState().velocity } : null,

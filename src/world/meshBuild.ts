@@ -83,6 +83,13 @@ export function buildTerrainChunk(grid: TerrainGrid, minN: number, minE: number,
   return mesh;
 }
 
+export interface TerrainSurfaceDetail {
+  /** Shoreline triangles split while mixed land/water, up to this depth. */
+  mixedDepth?: number;
+  /** Dry triangles split while the centre bends away from the corners. */
+  bentDepth?: number;
+}
+
 export function buildTerrainSurfaces(
   grid: TerrainGrid,
   minN: number,
@@ -90,9 +97,12 @@ export function buildTerrainSurfaces(
   size: number,
   isWater: (north: number, east: number, elevationM: number) => boolean,
   cellDivisor = 1,
+  detail: TerrainSurfaceDetail = {},
 ): { land: THREE.Mesh | null; water: THREE.Mesh | null } {
-  // A divisor of 2 keeps the rendered plane within 0.1 m of the bilinear heightfield.
+  // A divisor of 4 keeps the rendered plane within 0.1 m of the bilinear heightfield.
   // Land and water share one classified grid so shoreline tests run once.
+  const mixedDepth = detail.mixedDepth ?? 6;
+  const bentDepth = detail.bentDepth ?? 3;
   const cell = grid.cellM / cellDivisor;
   const cols = Math.ceil(size / cell) + 1;
   const rows = Math.ceil(size / cell) + 1;
@@ -131,8 +141,27 @@ export function buildTerrainSurfaces(
     return norths.length - 1;
   };
   const emit = (ia: number, ib: number, ic: number, depth: number) => {
-    const mixed = waterAt[ia] !== waterAt[ib] || waterAt[ib] !== waterAt[ic];
-    if (mixed && depth < 4) {
+    const north = (norths[ia]! + norths[ib]! + norths[ic]!) / 3;
+    const east = (easts[ia]! + easts[ib]! + easts[ic]!) / 3;
+    const height = sampleTerrainHeight(grid, north, east) ?? grid.originElev;
+    const centreWet = wetAt(north, east, height);
+    const midWet = (a: number, b: number) => {
+      const midNorth = (norths[a]! + norths[b]!) / 2;
+      const midEast = (easts[a]! + easts[b]!) / 2;
+      const midHeight = sampleTerrainHeight(grid, midNorth, midEast) ?? grid.originElev;
+      return wetAt(midNorth, midEast, midHeight);
+    };
+    // Corners can agree while the shore still crosses the triangle interior.
+    const mixed =
+      waterAt[ia] !== waterAt[ib] ||
+      waterAt[ib] !== waterAt[ic] ||
+      centreWet !== waterAt[ia] ||
+      midWet(ia, ib) !== waterAt[ia] ||
+      midWet(ib, ic) !== waterAt[ib] ||
+      midWet(ic, ia) !== waterAt[ic];
+    const cornerHeight = (heights[ia]! + heights[ib]! + heights[ic]!) / 3;
+    const bent = !centreWet && Math.abs(height - cornerHeight) > 0.04;
+    if ((mixed && depth < mixedDepth) || (bent && depth < bentDepth)) {
       const mid = (a: number, b: number) => addVertex((norths[a]! + norths[b]!) / 2, (easts[a]! + easts[b]!) / 2);
       const ab = mid(ia, ib);
       const bc = mid(ib, ic);
@@ -143,10 +172,7 @@ export function buildTerrainSurfaces(
       emit(ab, bc, ca, depth + 1);
       return;
     }
-    const north = (norths[ia]! + norths[ib]! + norths[ic]!) / 3;
-    const east = (easts[ia]! + easts[ib]! + easts[ic]!) / 3;
-    const height = sampleTerrainHeight(grid, north, east) ?? grid.originElev;
-    if (wetAt(north, east, height)) waterIndex.push(ia, ib, ic);
+    if (centreWet) waterIndex.push(ia, ib, ic);
     else landIndex.push(ia, ib, ic);
   };
   for (let r = 0; r < rows - 1; r++) {
@@ -186,7 +212,7 @@ export function buildBuildingsMesh(buildings: BuildingFootprint[], grid: Terrain
   const positions: number[] = [];
   const colors: number[] = [];
   const indices: number[] = [];
-  const palette = ["#E08C79", "#E8C66B", "#8CC7B5", "#8EBCD9", "#E6DCC8", "#C97856"];
+  const palette = ["#E7C7B4", "#E4D3A2", "#C9D7C2", "#C5D5E4", "#E6DCC8", "#D7B7A4", "#E8B7C4", "#D9C4A0"];
   const paint = (hex: string, count: number) => {
     const color = new THREE.Color(hex);
     for (let i = 0; i < count; i++) colors.push(color.r, color.g, color.b);
