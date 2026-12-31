@@ -77,7 +77,7 @@ The drone must not enter a chunk whose collision data is not loaded. `clampToLoa
 
 ## Map keys
 
-Never hardcode a key. Read Settings, then `VITE_GOOGLE_MAPS_API_KEY`. `VITE_CESIUM_ION_TOKEN` is unused; the Cesium ion route is disabled.
+Never hardcode a key. Read the Google Maps key from Settings only. Do not read `VITE_GOOGLE_MAPS_API_KEY` in client code: Vite inlines `VITE_` values into the browser bundle. `VITE_CESIUM_ION_TOKEN` is unused; the Cesium ion route is disabled.
 
 A missing Google key never blocks a real-world location. Google Photorealistic 3D Tiles are an optional visual layer, off by default, and only for Montréal and Olympic Stadium. Every root request goes through `src/world/googleGuard.ts` (30/day, 1,000/month, 5/minute, Pacific time). `autoRefreshToken` is false.
 

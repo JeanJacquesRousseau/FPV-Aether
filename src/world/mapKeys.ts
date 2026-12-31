@@ -3,14 +3,20 @@ export interface MapKeys {
   cesiumIonToken: string;
 }
 
+const EMPTY_MAP_KEYS: MapKeys = {
+  googleMapsApiKey: "",
+  cesiumIonToken: "",
+};
+
+/**
+ * Published and local builds take map keys from Settings only.
+ * Vite inlines VITE_ values into the browser bundle, so this module never reads them.
+ */
 export function readEnvMapKeys(): MapKeys {
-  return {
-    googleMapsApiKey: (import.meta.env.VITE_GOOGLE_MAPS_API_KEY ?? "").trim(),
-    cesiumIonToken: (import.meta.env.VITE_CESIUM_ION_TOKEN ?? "").trim(),
-  };
+  return { ...EMPTY_MAP_KEYS };
 }
 
-/** Runtime settings win over Vite env so a published build can take a key without baking it in. */
+/** Settings are the only source of a Google Maps key. */
 export function resolveMapKeys(stored: MapKeys, env: MapKeys = readEnvMapKeys()): MapKeys {
   return {
     googleMapsApiKey: stored.googleMapsApiKey.trim() || env.googleMapsApiKey,
